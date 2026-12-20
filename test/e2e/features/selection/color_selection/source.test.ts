@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { layerManager } from '~/features/layer/frasco/LayerManager';
+import { projectSession } from '~/engine';
 import { buildColorSelectionSource } from '~/features/selection/color_selection';
-import { projectStore, setProjectStore } from '~/stores/RuntimeProjectStore';
 import { disposeFrascoRenderer, initFrascoRenderer } from '~/webgl/FrascoRenderer';
-import { buildLayer, resetStore, setupWebGL } from '../../history/helpers';
+import { buildLayer, registerLayers, resetStore, setupWebGL } from '../../history/helpers';
 
 describe('color selection source (e2e)', () => {
   let canvas: HTMLCanvasElement;
@@ -17,22 +16,17 @@ describe('color selection source (e2e)', () => {
     const visible = buildLayer('layer-visible');
 
     resetStore([active, hidden, visible], { width: 1, height: 1 });
-    setProjectStore('layers', 'state', 'activeLayerId', active.id);
+    projectSession.setActiveLayerId(active.id);
 
-    layerManager.registerLayer(active.id, new Uint8ClampedArray([0, 0, 0, 0]), 1, 1, { inputSpace: 'layer' });
-    layerManager.registerLayer(hidden.id, new Uint8ClampedArray([255, 0, 0, 255]), 1, 1, { inputSpace: 'layer' });
-    layerManager.registerLayer(visible.id, new Uint8ClampedArray([0, 255, 0, 255]), 1, 1, { inputSpace: 'layer' });
+    registerLayers([active], 1, 1, new Uint8ClampedArray([0, 0, 0, 0]));
+    registerLayers([hidden], 1, 1, new Uint8ClampedArray([255, 0, 0, 255]));
+    registerLayers([visible], 1, 1, new Uint8ClampedArray([0, 255, 0, 255]));
 
-    initFrascoRenderer(canvas, {
-      width: projectStore.canvas.size.width,
-      height: projectStore.canvas.size.height,
-      layers: projectStore.layers.layers,
-    });
+    initFrascoRenderer(canvas, { width: 1, height: 1 });
   });
 
   afterEach(() => {
     disposeFrascoRenderer();
-    layerManager.disposeAll();
     canvas.remove();
   });
 

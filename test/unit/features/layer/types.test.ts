@@ -1,5 +1,4 @@
-import { LayerType } from '@sledge-pdm/core';
-import { BlendMode } from '@sledge-pdm/frasco';
+import { BlendMode, LayerType } from '@sledge-pdm/core';
 import { describe, expect, it } from 'vitest';
 
 describe('layer types', () => {

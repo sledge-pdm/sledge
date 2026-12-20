@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { busyStore, isBusy, runExclusive } from '~/features/busy';
 import { beginEditSession } from '~/features/edit_session';
 import { saveProject } from '~/features/io/project/ProjectSave';
@@ -9,6 +9,7 @@ import { setIOStore } from '~/stores/EditorStores';
 import { projectStore, setProjectStore } from '~/stores/RuntimeProjectStore';
 import { setPlatform } from '~/utils/platform';
 import { TestMockPlatform } from '~/utils/platform/TestMockPlatform';
+import { disposeWebGLCanvas } from '../../../../support/e2e';
 import { buildLayer, registerLayers, resetStore, setupWebGL } from '../../history/helpers';
 
 const SIZE = 8;
@@ -59,6 +60,11 @@ describe('io/project/save exclusion (e2e)', () => {
     platform.fs.remove = vi.fn(async () => undefined) as any;
     platform.path.appDataDir = vi.fn(async () => 'C:/AppData') as any;
     platform.app.getVersion = vi.fn(async () => '1.2.3') as any;
+  });
+
+  afterEach(() => {
+    disposeWebGLCanvas();
+    document.body.innerHTML = '';
   });
 
   describe('while the destination is still being chosen', () => {

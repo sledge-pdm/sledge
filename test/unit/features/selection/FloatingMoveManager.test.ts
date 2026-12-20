@@ -1,22 +1,12 @@
+import { BlendMode, LayerType } from '@sledge-pdm/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { projectSession } from '~/engine';
 import { selectionManager } from '~/features/selection/SelectionManager';
 import SelectionMask from '~/features/selection/SelectionMask';
-import { setProjectStore } from '~/stores/RuntimeProjectStore';
 
 const mocks = vi.hoisted(() => ({
-  exportRawCanvas: vi.fn(),
-  getLayerOptional: vi.fn(),
-  replaceLayerBuffer: vi.fn(),
   updateFrascoCanvas: vi.fn(),
   logSystemError: vi.fn(),
-}));
-
-vi.mock('~/features/layer/frasco/LayerManager', () => ({
-  layerManager: {
-    exportRawCanvas: mocks.exportRawCanvas,
-    getLayerOptional: mocks.getLayerOptional,
-    replaceLayerBuffer: mocks.replaceLayerBuffer,
-  },
 }));
 
 vi.mock('~/webgl/service', () => ({
@@ -49,20 +39,29 @@ const makeBuffer = (width: number, height: number, color: [number, number, numbe
 
 describe('features/selection/FloatingMoveManager', () => {
   beforeEach(() => {
-    setProjectStore('canvas', 'size', { width: 3, height: 3 });
+    projectSession.resetWithLayers(
+      [
+        {
+          id: 'layer-1',
+          name: 'Layer 1',
+          type: LayerType.Dot,
+          enabled: true,
+          opacity: 1,
+          mode: BlendMode.normal,
+          cutFreeze: false,
+          rgba: makeBuffer(3, 3, [10, 20, 30, 255]),
+        },
+      ],
+      { width: 3, height: 3 }
+    );
     selectionManager.clearAll();
     floatingMoveManager.cancel();
 
-    mocks.exportRawCanvas.mockReset();
-    mocks.getLayerOptional.mockReset();
-    mocks.replaceLayerBuffer.mockReset();
     mocks.updateFrascoCanvas.mockReset();
     mocks.logSystemError.mockReset();
-
-    mocks.exportRawCanvas.mockReturnValue(makeBuffer(3, 3, [10, 20, 30, 255]));
   });
 
-  it('startMove(selection) clears selected area from preview buffer', async () => {
+  it('startMove(selection) opens a floatingMove stage on ProjectSession without mutating committed layer', async () => {
     const mask = new SelectionMask(3, 3);
     mask.setFlag({ x: 1, y: 1 }, 1);
 
@@ -81,8 +80,9 @@ describe('features/selection/FloatingMoveManager', () => {
 
     expect(floatingMoveManager.isMoving()).toBe(true);
     expect(floatingMoveManager.getState()).toBe('selection');
-    expect(pixelAt(floatingMoveManager.getPreviewBuffer()!, 3, 1, 1)).toEqual([0, 0, 0, 0]);
-    expect(pixelAt(floatingMoveManager.getPreviewBuffer()!, 3, 0, 0)).toEqual([10, 20, 30, 255]);
+    expect(projectSession.getStage().kind).toBe('floatingMove');
+    // Committed layer stays untouched until commit()
+    expect(pixelAt(projectSession.exportLayerRgbaSync('layer-1'), 3, 1, 1)).toEqual([10, 20, 30, 255]);
     expect(mocks.updateFrascoCanvas).toHaveBeenCalledWith('floating-move');
   });
 
@@ -105,29 +105,7 @@ describe('features/selection/FloatingMoveManager', () => {
     expect(floatingMoveManager.getOffset()).toEqual({ x: -2, y: 4 });
   });
 
-  it('composes floating buffer onto preview with current offset', async () => {
-    const floating = new Uint8ClampedArray([200, 100, 50, 255]);
-    await floatingMoveManager.startMove(
-      {
-        buffer: floating,
-        width: 1,
-        height: 1,
-        origin: { x: 0, y: 0 },
-        offset: { x: 1, y: 2 },
-      },
-      'pasted',
-      'layer-1'
-    );
-
-    const composed = floatingMoveManager.getCompositePreview()!;
-    expect(pixelAt(composed, 3, 1, 2)).toEqual([200, 100, 50, 255]);
-    expect(pixelAt(composed, 3, 0, 0)).toEqual([10, 20, 30, 255]);
-  });
-
-  it('commit(selection) replaces layer buffer and shifts selection mask', async () => {
-    const layer = { commitHistory: vi.fn() };
-    mocks.getLayerOptional.mockReturnValue(layer);
-
+  it('commit(selection) atomically updates layer pixels + shifted selection mask and is undoable in one step', async () => {
     const selection = new SelectionMask(3, 3);
     selection.setFlag({ x: 0, y: 0 }, 1);
     selectionManager.setBack(selection);
@@ -147,20 +125,22 @@ describe('features/selection/FloatingMoveManager', () => {
 
     floatingMoveManager.commit();
 
-    expect(layer.commitHistory).toHaveBeenCalledTimes(1);
-    expect(mocks.replaceLayerBuffer).toHaveBeenCalledTimes(1);
-    expect(mocks.replaceLayerBuffer.mock.calls[0][0]).toBe('layer-1');
-    expect(mocks.replaceLayerBuffer.mock.calls[0][3]).toBe(3);
-    expect(mocks.replaceLayerBuffer.mock.calls[0][4]).toEqual({ inputSpace: 'canvas' });
+    const committed = projectSession.exportLayerRgbaSync('layer-1');
+    expect(pixelAt(committed, 3, 0, 0)).toEqual([0, 0, 0, 0]);
+    expect(pixelAt(committed, 3, 1, 1)).toEqual([255, 0, 0, 255]);
     expect(selectionManager.getBack()?.get({ x: 1, y: 1 })).toBe(1);
     expect(selectionManager.getBack()?.get({ x: 0, y: 0 })).toBe(0);
     expect(floatingMoveManager.isMoving()).toBe(false);
+
+    // One undo restores BOTH pixels and selection
+    projectSession.undo();
+    const undone = projectSession.exportLayerRgbaSync('layer-1');
+    expect(pixelAt(undone, 3, 0, 0)).toEqual([10, 20, 30, 255]);
+    expect(pixelAt(undone, 3, 1, 1)).toEqual([10, 20, 30, 255]);
+    expect(selectionManager.getBack()?.get({ x: 0, y: 0 })).toBe(1);
   });
 
-  it('commit(pasted) clears selection', async () => {
-    const layer = { commitHistory: vi.fn() };
-    mocks.getLayerOptional.mockReturnValue(layer);
-
+  it('commit(pasted) clears selection and composites pasted buffer', async () => {
     const selection = new SelectionMask(3, 3);
     selection.setFlag({ x: 2, y: 2 }, 1);
     selectionManager.setBack(selection);
@@ -170,7 +150,8 @@ describe('features/selection/FloatingMoveManager', () => {
         buffer: makeBuffer(1, 1, [255, 0, 0, 255]),
         width: 1,
         height: 1,
-        offset: { x: 0, y: 0 },
+        origin: { x: 0, y: 0 },
+        offset: { x: 1, y: 2 },
       },
       'pasted',
       'layer-1'
@@ -178,11 +159,14 @@ describe('features/selection/FloatingMoveManager', () => {
 
     floatingMoveManager.commit();
 
+    const committed = projectSession.exportLayerRgbaSync('layer-1');
+    expect(pixelAt(committed, 3, 1, 2)).toEqual([255, 0, 0, 255]);
+    expect(pixelAt(committed, 3, 0, 0)).toEqual([10, 20, 30, 255]);
     expect(selectionManager.getSelection()).toBeUndefined();
     expect(floatingMoveManager.isMoving()).toBe(false);
   });
 
-  it('cancel(selection) restores original floating area', async () => {
+  it('cancel(selection) restores original floating area and clears stage', async () => {
     const initial = new SelectionMask(3, 3);
     initial.setFlag({ x: 1, y: 0 }, 1);
 
@@ -201,6 +185,7 @@ describe('features/selection/FloatingMoveManager', () => {
     selectionManager.clearAll();
     floatingMoveManager.cancel();
 
+    expect(projectSession.getStage().kind).toBe('idle');
     expect(selectionManager.getBack()?.get({ x: 1, y: 0 })).toBe(1);
     expect(selectionManager.getBack()?.get({ x: 2, y: 1 })).toBe(0);
     expect(floatingMoveManager.isMoving()).toBe(false);

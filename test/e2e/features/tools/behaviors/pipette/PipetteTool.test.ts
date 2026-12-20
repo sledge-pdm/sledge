@@ -3,10 +3,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { currentColor } from '~/features/color';
 import { PaletteType } from '~/features/color/palette';
 import { historyManager } from '~/features/history';
-import { layerManager } from '~/features/layer/frasco/LayerManager';
 import { PipetteTool } from '~/features/tools/behaviors/pipette/PipetteTool';
 import { colorStore, interactStore, setColorStore, setInteractStore } from '~/stores/EditorStores';
-import { buildLayer, resetStore, setupWebGL } from '../../../history/helpers';
+import { disposeWebGLCanvas } from '../../../../../support/e2e';
+import { buildLayer, registerLayers, resetStore, setupWebGL } from '../../../history/helpers';
 
 const args = (x: number, y: number, event?: PointerEvent): Parameters<PipetteTool['onStart']>[0] =>
   ({
@@ -34,12 +34,12 @@ describe('PipetteTool (e2e)', () => {
 
   afterEach(() => {
     historyManager.clearHistory();
-    layerManager.disposeAll();
+    disposeWebGLCanvas();
     canvas.remove();
   });
 
   it('does not pick any color when pointer is outside canvas', () => {
-    layerManager.registerLayer('layer-1', new Uint8ClampedArray([200, 10, 20, 255, 50, 60, 70, 255]), 2, 1, { inputSpace: 'layer' });
+    registerLayers([buildLayer('layer-1')], 2, 1, new Uint8ClampedArray([200, 10, 20, 255, 50, 60, 70, 255]));
     const tool = new PipetteTool();
 
     tool.onStart(args(0, 0));
@@ -56,9 +56,7 @@ describe('PipetteTool (e2e)', () => {
 
   it('picks layer pixel, updates palette/history, and registers color history command', () => {
     const picked: RGBA = [32, 64, 96, 255];
-    layerManager.registerLayer('layer-1', new Uint8ClampedArray([picked[0], picked[1], picked[2], picked[3], 0, 0, 0, 255]), 2, 1, {
-      inputSpace: 'layer',
-    });
+    registerLayers([buildLayer('layer-1')], 2, 1, new Uint8ClampedArray([picked[0], picked[1], picked[2], picked[3], 0, 0, 0, 255]));
     setInteractStore('isPointerOnCanvas', true);
     const tool = new PipetteTool();
 
@@ -68,9 +66,9 @@ describe('PipetteTool (e2e)', () => {
     expect(currentColor()).toEqual(picked);
     expect(colorStore.history[0]).toEqual(picked);
     expect(historyManager.canUndo()).toBe(true);
-    const context = historyManager.getUndoStack().at(-1)?.getContext()?.[0];
-    expect(context?.description).toContain(`#${RGBAToHex([1, 2, 3, 255])}`);
-    expect(context?.description).toContain(`#${RGBAToHex(picked)}`);
+    const label = historyManager.getUndoStack().at(-1)?.label;
+    expect(label).toContain(`#${RGBAToHex([1, 2, 3, 255])}`);
+    expect(label).toContain(`#${RGBAToHex(picked)}`);
     expect(result).toEqual({
       shouldUpdate: false,
       shouldReturnToPrevTool: true,
@@ -80,12 +78,11 @@ describe('PipetteTool (e2e)', () => {
   it('uses latest sampled color from onMove and keeps tool active on shift-end', () => {
     const first: RGBA = [10, 11, 12, 255];
     const second: RGBA = [80, 81, 82, 120];
-    layerManager.registerLayer(
-      'layer-1',
-      new Uint8ClampedArray([first[0], first[1], first[2], first[3], second[0], second[1], second[2], second[3]]),
+    registerLayers(
+      [buildLayer('layer-1')],
       2,
       1,
-      { inputSpace: 'layer' }
+      new Uint8ClampedArray([first[0], first[1], first[2], first[3], second[0], second[1], second[2], second[3]])
     );
     setInteractStore('isPointerOnCanvas', true);
     const tool = new PipetteTool();
@@ -106,12 +103,11 @@ describe('PipetteTool (e2e)', () => {
   it('keeps previously sampled color when pointer leaves canvas during move', () => {
     const first: RGBA = [20, 30, 40, 255];
     const second: RGBA = [70, 80, 90, 255];
-    layerManager.registerLayer(
-      'layer-1',
-      new Uint8ClampedArray([first[0], first[1], first[2], first[3], second[0], second[1], second[2], second[3]]),
+    registerLayers(
+      [buildLayer('layer-1')],
       2,
       1,
-      { inputSpace: 'layer' }
+      new Uint8ClampedArray([first[0], first[1], first[2], first[3], second[0], second[1], second[2], second[3]])
     );
     setInteractStore('isPointerOnCanvas', true);
     const tool = new PipetteTool();
@@ -129,7 +125,7 @@ describe('PipetteTool (e2e)', () => {
   });
 
   it('returns to previous tool on cancel without changing current color', () => {
-    layerManager.registerLayer('layer-1', new Uint8ClampedArray([200, 100, 50, 255, 0, 0, 0, 255]), 2, 1, { inputSpace: 'layer' });
+    registerLayers([buildLayer('layer-1')], 2, 1, new Uint8ClampedArray([200, 100, 50, 255, 0, 0, 0, 255]));
     setInteractStore('isPointerOnCanvas', true);
     const tool = new PipetteTool();
 

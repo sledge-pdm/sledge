@@ -1,8 +1,9 @@
+import { unpackProjectV3 } from '@sledge-pdm/core';
 import { createEffect, createRoot } from 'solid-js';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { projectSession } from '~/engine';
 import { runExclusive } from '~/features/busy';
 import { cancelSave, isSaveInProgress, saveProject } from '~/features/io/project/ProjectSave';
-import { layerManager } from '~/features/layer/frasco/LayerManager';
 import { isProjectChanged, markProjectChanged } from '~/features/project';
 import { CURRENT_PROJECT_VERSION } from '~/features/project/Consts';
 import { ioStore, logStore, setIOStore } from '~/stores/EditorStores';
@@ -10,9 +11,17 @@ import { projectStore, setProjectStore } from '~/stores/RuntimeProjectStore';
 import { eventBus } from '~/utils/EventBus';
 import { setPlatform } from '~/utils/platform';
 import { TestMockPlatform } from '~/utils/platform/TestMockPlatform';
+import { disposeWebGLCanvas } from '../../../../support/e2e';
 import { buildLayer, registerLayers, resetStore, setupWebGL } from '../../history/helpers';
 
 const SIZE = 8;
+
+const makeSeed = (r: number) => {
+  const buf = new Uint8ClampedArray(SIZE * SIZE * 4);
+  buf[0] = r;
+  buf[3] = 255;
+  return buf;
+};
 
 describe('io/project/save progress and cancellation (e2e)', () => {
   let platform: TestMockPlatform;
@@ -25,7 +34,8 @@ describe('io/project/save progress and cancellation (e2e)', () => {
     setupWebGL();
     const layers = [buildLayer('a'), buildLayer('b')];
     resetStore(layers, { width: SIZE, height: SIZE });
-    registerLayers(layers, SIZE, SIZE);
+    registerLayers([layers[0]], SIZE, SIZE, makeSeed(10));
+    registerLayers([layers[1]], SIZE, SIZE, makeSeed(20));
 
     setIOStore('openAs', 'project');
     setIOStore('savedLocation', { path: 'C:/work', name: 'demo.sledge' });
@@ -42,6 +52,12 @@ describe('io/project/save progress and cancellation (e2e)', () => {
     platform.fs.remove = vi.fn(async () => undefined) as any;
     platform.path.appDataDir = vi.fn(async () => 'C:/AppData') as any;
     platform.app.getVersion = vi.fn(async () => '1.2.3') as any;
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    disposeWebGLCanvas();
+    document.body.innerHTML = '';
   });
 
   /** what the bottom bar read at each tick. the line is written before the event, so it is this tick's. */
@@ -106,17 +122,32 @@ describe('io/project/save progress and cancellation (e2e)', () => {
     expect(layerSteps[layerSteps.length - 1]).toEqual({ phase: 'layers', done: 2, total: 2 });
   });
 
-  it('skips cached layers in the count on the second save', async () => {
+  it('reuses unchanged layer tile chunks on the second save', async () => {
+    let firstBytes: Uint8Array | undefined;
+    let secondBytes: Uint8Array | undefined;
+    platform.fs.writeFile = vi.fn(async (_path: string, data: Uint8Array) => {
+      if (!firstBytes) firstBytes = data;
+      else secondBytes = data;
+    }) as any;
+
     await saveProject('demo.sledge', 'C:/work');
 
-    layerManager.getLayer('a').clear([255, 0, 0, 255]);
+    projectSession.replaceLayerPixels('a', makeSeed(255), { register: false });
     const progress = collectProgress();
     await saveProject('demo.sledge', 'C:/work');
     progress.stop();
 
-    // only the edited layer needs compressing, so that is all the progress covers
+    const firstUnpacked = unpackProjectV3(firstBytes!);
+    const secondUnpacked = unpackProjectV3(secondBytes!);
+    const firstLayerBTile = Array.from(firstUnpacked.data.timeline[0].state.layers[1].surface.tiles.values())[0];
+    const secondLayerBTile = Array.from(secondUnpacked.data.timeline[0].state.layers[1].surface.tiles.values())[0];
+    const firstLayerATile = Array.from(firstUnpacked.data.timeline[0].state.layers[0].surface.tiles.values())[0];
+    const secondLayerATile = Array.from(secondUnpacked.data.timeline[0].state.layers[0].surface.tiles.values())[0];
+
+    expect(secondLayerBTile).toBe(firstLayerBTile);
+    expect(secondLayerATile).not.toBe(firstLayerATile);
     const layerSteps = progress.seen.filter((p) => p.phase === 'layers');
-    expect(layerSteps[0].total).toBe(1);
+    expect(layerSteps[layerSteps.length - 1]).toEqual({ phase: 'layers', done: 2, total: 2 });
   });
 
   it('walks the bottom bar through the phases, then reports the result', async () => {
@@ -182,16 +213,19 @@ describe('io/project/save progress and cancellation (e2e)', () => {
     expect(isProjectChanged()).toBe(true);
   });
 
-  it('gives up before rereading the saved file', async () => {
+  it('gives up before snapshots and pack when cancelled mid-export', async () => {
     markProjectChanged();
     const progress = collectProgress();
+    const cancelOnLayers = (e: { phase: string }) => {
+      if (e.phase === 'layers') cancelSave();
+    };
+    eventBus.on('project:saveProgress', cancelOnLayers as any);
 
-    const running = saveProject('demo.sledge', 'C:/work');
-    cancelSave();
-    await running;
+    const result = await saveProject('demo.sledge', 'C:/work');
+    eventBus.off('project:saveProgress', cancelOnLayers as any);
     progress.stop();
 
-    // the snapshot restore and the pack both sit behind an abort check, so neither runs
+    expect(result).toBe('cancelled');
     const phases = progress.seen.map((p) => p.phase);
     expect(phases).toContain('layers');
     expect(phases).not.toContain('snapshots');

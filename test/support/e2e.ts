@@ -1,4 +1,4 @@
-import { layerManager } from '~/features/layer/frasco/LayerManager';
+import { disposeFrascoRenderer, initFrascoRenderer } from '~/webgl/FrascoRenderer';
 
 export type E2EImage = {
   data: Uint8Array;
@@ -15,21 +15,28 @@ export type WebGLCanvasOptions = {
   width?: number;
   height?: number;
   appendToBody?: boolean;
-  setLayerManagerContext?: boolean;
+  attachRenderer?: boolean;
 };
 
 export const createWebGLCanvas = (options: WebGLCanvasOptions = {}): WebGLCanvasHandle => {
-  const { width, height, appendToBody = true, setLayerManagerContext = true } = options;
+  const { width, height, appendToBody = true, attachRenderer = true } = options;
   const canvas = document.createElement('canvas');
   if (width !== undefined) canvas.width = width;
   if (height !== undefined) canvas.height = height;
   if (appendToBody) document.body.appendChild(canvas);
+
+  if (attachRenderer) {
+    const renderer = initFrascoRenderer(canvas, { width, height });
+    return { canvas, gl: renderer.getGLContext() };
+  }
+
   const gl = canvas.getContext('webgl2');
   if (!gl) throw new Error('WebGL2 is not supported in this browser');
-  if (setLayerManagerContext) {
-    layerManager.setContext(gl);
-  }
   return { canvas, gl };
+};
+
+export const disposeWebGLCanvas = (): void => {
+  disposeFrascoRenderer();
 };
 
 export async function loadImageData(path: URL): Promise<E2EImage> {

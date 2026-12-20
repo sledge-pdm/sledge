@@ -1,5 +1,3 @@
-export * from './commands';
-export { CommandsHistoryEntry, type CommandLine } from './entry/CommandsHistoryEntry';
-export { HistoryEntry, type HistoryEntryTypes } from './entry/HistoryEntry';
-export * from './HistoryManager';
-export * from './service';
+export type { HistoryRevisionV3 as HistoryEntry } from '@sledge-pdm/core';
+export { HistoryManager, historyManager, type HistoryStateSnapshot } from './HistoryManager';
+export { tryJumpToRevision, tryRedo, tryUndo } from './service';

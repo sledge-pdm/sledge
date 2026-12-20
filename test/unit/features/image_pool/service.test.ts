@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { projectSession } from '~/engine';
 import { cloneEntry, createEntryFromFile, createEntryFromRawBuffer, getEntry, selectEntry } from '~/features/image_pool/service';
-import { setProjectStore } from '~/stores/RuntimeProjectStore';
 
 class ImageDataStub {
   data: Uint8ClampedArray;
@@ -25,9 +25,7 @@ describe('image_pool service', () => {
   });
 
   beforeEach(() => {
-    setProjectStore('canvas', 'size', { width: 4, height: 4 });
-    setProjectStore('imagePool', 'entries', []);
-    setProjectStore('imagePool', 'state', 'selectedEntryId', undefined);
+    projectSession.resetEmpty({ width: 4, height: 4 });
   });
 
   it('cloneEntry creates deep copy for nested objects', () => {
@@ -67,7 +65,7 @@ describe('image_pool service', () => {
   });
 
   it('createEntryFromRawBuffer applies forceFit scaling to smaller images', async () => {
-    setProjectStore('canvas', 'size', { width: 6, height: 10 });
+    projectSession.resetEmpty({ width: 6, height: 10 });
     const raw = new Uint8Array(2 * 2 * 4);
     const { entry } = await createEntryFromRawBuffer(raw, 2, 2, true);
 
@@ -105,7 +103,7 @@ describe('image_pool service', () => {
       opacity: 1,
       visible: true,
     };
-    setProjectStore('imagePool', 'entries', [entry as any]);
+    projectSession.insertImagePoolItem(entry as any, new Uint8Array([1]), 'image/png', { register: false });
     selectEntry('entry-a');
 
     expect(getEntry('entry-a')?.id).toBe('entry-a');

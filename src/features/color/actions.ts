@@ -1,6 +1,5 @@
-import { RGBA } from '@sledge-pdm/core';
-import { registerCommandsHistory } from '~/features/history';
-import { ColorChangeCommand } from '~/features/history/commands';
+import { RGBA, RGBAToHex } from '@sledge-pdm/core';
+import { projectSession } from '~/engine';
 import { colorStore } from '~/stores/EditorStores';
 import { addColorHistory } from './service';
 
@@ -9,14 +8,24 @@ export interface RegisterColorChangeOptions {
 }
 
 export function registerColorChange(oldColor: RGBA, newColor: RGBA, options?: RegisterColorChangeOptions) {
-  if (oldColor === newColor) return;
+  if (
+    oldColor === newColor ||
+    (oldColor[0] === newColor[0] && oldColor[1] === newColor[1] && oldColor[2] === newColor[2] && oldColor[3] === newColor[3])
+  ) {
+    return;
+  }
 
-  const command = new ColorChangeCommand({
-    palette: colorStore.currentPalette,
+  const oldHex = `#${RGBAToHex(oldColor)}`;
+  const newHex = `#${RGBAToHex(newColor)}`;
+  projectSession.recordColorChange(
+    colorStore.currentPalette,
     oldColor,
     newColor,
-  });
-  registerCommandsHistory(command);
+    colorStore.palettes,
+    colorStore.currentPalette,
+    `${oldHex} -> ${newHex}`,
+    '/assets/icons/actions/color_change.png'
+  );
 
   // add color history
   addColorHistory(newColor, options);

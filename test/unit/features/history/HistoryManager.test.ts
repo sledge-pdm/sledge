@@ -1,34 +1,19 @@
+import { BlendMode, LayerType } from '@sledge-pdm/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HistoryEntry } from '~/features/history';
-import { HistoryManager } from '~/features/history/HistoryManager';
+import { projectSession } from '~/engine';
+import { historyManager } from '~/features/history/HistoryManager';
+import { addLayer, setLayerProp } from '~/features/layer/actions';
 import { isProjectChanged, markProjectSaved } from '~/features/project';
 import { globalConfig, setGlobalConfig } from '~/stores/GlobalStores';
-
-class TestEntry extends HistoryEntry {
-  constructor(
-    private readonly id: string,
-    private readonly log: string[]
-  ) {
-    super();
-  }
-
-  undo(): void {
-    this.log.push(`undo:${this.id}`);
-  }
-
-  redo(): void {
-    this.log.push(`redo:${this.id}`);
-  }
-
-  getContext() {
-    return [{ icon: '/test.png', description: this.id }];
-  }
-}
 
 describe('HistoryManager', () => {
   const initialMax = globalConfig.editor.maxHistoryItemsCount;
 
   beforeEach(() => {
+    projectSession.resetWithLayers(
+      [{ id: 'l1', name: 'Layer 1', type: LayerType.Dot, enabled: true, opacity: 1, mode: BlendMode.normal, cutFreeze: false }],
+      { width: 4, height: 4 }
+    );
     markProjectSaved();
     setGlobalConfig('editor', 'maxHistoryItemsCount', initialMax);
   });
@@ -37,72 +22,61 @@ describe('HistoryManager', () => {
     setGlobalConfig('editor', 'maxHistoryItemsCount', initialMax);
   });
 
-  it('pushes entries, clears redo stack, and marks project dirty', () => {
-    const manager = new HistoryManager();
+  it('pushes revisions, clears redo stack, and marks project dirty', () => {
     const listener = vi.fn();
-    manager.onChange(listener);
+    const unsub = historyManager.onChange(listener);
 
-    manager.addEntry(new TestEntry('a', []));
+    addLayer({ name: 'Layer 2' });
 
-    expect(manager.getUndoStack()).toHaveLength(1);
-    expect(manager.getRedoStack()).toHaveLength(0);
-    expect(manager.canUndo()).toBe(true);
+    expect(historyManager.getUndoStack()).toHaveLength(1);
+    expect(historyManager.getRedoStack()).toHaveLength(0);
+    expect(historyManager.canUndo()).toBe(true);
     expect(isProjectChanged()).toBe(true);
-    expect(listener).toHaveBeenCalledWith({ canUndo: true, canRedo: false });
+    expect(listener).toHaveBeenCalledWith(expect.objectContaining({ canUndo: true, canRedo: false }));
+    unsub();
   });
 
-  it('moves entries between undo/redo stacks on undo and redo', () => {
-    const manager = new HistoryManager();
-    const log: string[] = [];
-    manager.addEntry(new TestEntry('x', log));
+  it('moves revisions between undo/redo stacks on undo and redo', () => {
+    setLayerProp('l1', 'opacity', 0.5);
+    expect(projectSession.getLayer('l1')?.opacity).toBe(0.5);
 
-    manager.undo();
-    expect(log).toEqual(['undo:x']);
-    expect(manager.getUndoStack()).toHaveLength(0);
-    expect(manager.getRedoStack()).toHaveLength(1);
+    historyManager.undo();
+    expect(projectSession.getLayer('l1')?.opacity).toBe(1);
+    expect(historyManager.getUndoStack()).toHaveLength(0);
+    expect(historyManager.getRedoStack()).toHaveLength(1);
 
-    manager.redo();
-    expect(log).toEqual(['undo:x', 'redo:x']);
-    expect(manager.getUndoStack()).toHaveLength(1);
-    expect(manager.getRedoStack()).toHaveLength(0);
+    historyManager.redo();
+    expect(projectSession.getLayer('l1')?.opacity).toBe(0.5);
+    expect(historyManager.getUndoStack()).toHaveLength(1);
+    expect(historyManager.getRedoStack()).toHaveLength(0);
   });
 
-  it('trims oldest undo entry when max history size is reached', () => {
+  it('trims oldest revision when max history size is reached', () => {
     setGlobalConfig('editor', 'maxHistoryItemsCount', 2);
-    const manager = new HistoryManager();
-    const log: string[] = [];
 
-    manager.addEntry(new TestEntry('first', log));
-    manager.addEntry(new TestEntry('second', log));
-    manager.addEntry(new TestEntry('third', log));
+    setLayerProp('l1', 'opacity', 0.8);
+    setLayerProp('l1', 'opacity', 0.6);
+    setLayerProp('l1', 'opacity', 0.4);
 
-    expect(manager.getUndoStack()).toHaveLength(2);
+    expect(historyManager.getUndoStack()).toHaveLength(2);
 
-    manager.undo();
-    manager.undo();
-    expect(log).toEqual(['undo:third', 'undo:second']);
+    historyManager.undo();
+    expect(projectSession.getLayer('l1')?.opacity).toBe(0.6);
+    historyManager.undo();
+    expect(projectSession.getLayer('l1')?.opacity).toBe(0.8);
+    expect(historyManager.canUndo()).toBe(false);
   });
 
-  it('setStacks can skip dirty flag when markDirty is false', () => {
-    const manager = new HistoryManager();
-    markProjectSaved();
+  it('clearHistory resets both stacks while preserving current state', () => {
+    setLayerProp('l1', 'opacity', 0.3);
+    historyManager.undo();
 
-    manager.setStacks([new TestEntry('a', [])], [], { emit: true, markDirty: false });
+    historyManager.clearHistory();
 
-    expect(manager.canUndo()).toBe(true);
-    expect(isProjectChanged()).toBe(false);
-  });
-
-  it('clearHistory resets both stacks', () => {
-    const manager = new HistoryManager();
-    manager.addEntry(new TestEntry('a', []));
-    manager.undo();
-
-    manager.clearHistory();
-
-    expect(manager.getUndoStack()).toHaveLength(0);
-    expect(manager.getRedoStack()).toHaveLength(0);
-    expect(manager.canUndo()).toBe(false);
-    expect(manager.canRedo()).toBe(false);
+    expect(historyManager.getUndoStack()).toHaveLength(0);
+    expect(historyManager.getRedoStack()).toHaveLength(0);
+    expect(historyManager.canUndo()).toBe(false);
+    expect(historyManager.canRedo()).toBe(false);
+    expect(projectSession.getLayer('l1')?.opacity).toBe(1);
   });
 });

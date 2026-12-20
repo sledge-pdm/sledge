@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { historyManager } from '~/features/history';
-import { layerManager } from '~/features/layer/frasco/LayerManager';
 import { selectionManager } from '~/features/selection/SelectionManager';
 import { defaultInteractStore } from '~/stores/editor/InteractStore';
 import { setInteractStore, setToolStore, toolStore } from '~/stores/EditorStores';
-import { buildLayer, resetStore, setupWebGL } from '../../../../history/helpers';
+import { disposeWebGLCanvas } from '../../../../../../support/e2e';
+import { buildLayer, registerLayers, resetStore, setupWebGL } from '../../../../history/helpers';
 
 const args = (x: number, y: number, event?: PointerEvent) => ({
   layerId: 'layer-1',
@@ -35,12 +35,12 @@ describe('LassoSelection (e2e)', () => {
     vi.restoreAllMocks();
     selectionManager.clearAll();
     historyManager.clearHistory();
-    layerManager.disposeAll();
+    disposeWebGLCanvas();
     canvas.remove();
   });
 
   it('builds polygon preview from drag points and commits selection on end', () => {
-    layerManager.registerLayer('layer-1', new Uint8ClampedArray(6 * 6 * 4), 6, 6, { inputSpace: 'layer' });
+    registerLayers([buildLayer('layer-1')], 6, 6, new Uint8ClampedArray(6 * 6 * 4));
     const ToolCtor = toolStore.tools.lassoSelection.behavior.constructor as new () => {
       onStart: (args: any) => { shouldUpdate: boolean };
       onMove: (args: any) => { shouldUpdate: boolean };
@@ -79,7 +79,7 @@ describe('LassoSelection (e2e)', () => {
   });
 
   it('throttles move updates under update interval', () => {
-    layerManager.registerLayer('layer-1', new Uint8ClampedArray(6 * 6 * 4), 6, 6, { inputSpace: 'layer' });
+    registerLayers([buildLayer('layer-1')], 6, 6, new Uint8ClampedArray(6 * 6 * 4));
     const ToolCtor = toolStore.tools.lassoSelection.behavior.constructor as new () => {
       onStart: (args: any) => { shouldUpdate: boolean };
       onMove: (args: any) => { shouldUpdate: boolean };
@@ -100,7 +100,7 @@ describe('LassoSelection (e2e)', () => {
   });
 
   it('cancel clears preview and leaves selection uncommitted', () => {
-    layerManager.registerLayer('layer-1', new Uint8ClampedArray(6 * 6 * 4), 6, 6, { inputSpace: 'layer' });
+    registerLayers([buildLayer('layer-1')], 6, 6, new Uint8ClampedArray(6 * 6 * 4));
     const ToolCtor = toolStore.tools.lassoSelection.behavior.constructor as new () => {
       onStart: (args: any) => { shouldUpdate: boolean };
       onMove: (args: any) => { shouldUpdate: boolean };

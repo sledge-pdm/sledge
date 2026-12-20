@@ -1,4 +1,3 @@
-import { CircleKernel, SquareKernel } from '@sledge-pdm/frasco';
 import { Component, createEffect, createSignal, For, JSX, onCleanup, onMount, Show } from 'solid-js';
 import { floatingMoveManager } from '~/features/selection/FloatingMoveManager';
 import { selectionManager, SelectionUpdateType } from '~/features/selection/SelectionManager';
@@ -143,8 +142,7 @@ const CanvasOverlaySVG: Component = () => {
     const size: number = preset?.size ?? 1;
     const shape: 'circle' | 'square' = preset?.shape ?? 'square';
 
-    const kernel = shape === 'square' ? new SquareKernel() : new CircleKernel();
-    cachedPreview = previewMaskManager.get(kernel, { size, color: [0, 0, 0, 255], opacity: 1 });
+    cachedPreview = previewMaskManager.get(shape, size);
     if (!cachedPreview) {
       cachedLocalPath = undefined;
       return;

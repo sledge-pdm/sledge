@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { currentColor } from '~/features/color';
 import { PaletteType } from '~/features/color/palette';
-import { layerManager } from '~/features/layer/frasco/LayerManager';
 import {
   colorSelectionStore,
   getColorSelectionTargetColor,
@@ -12,7 +11,7 @@ import {
 } from '~/features/selection/color_selection';
 import { PipetteTool } from '~/features/tools/behaviors/pipette/PipetteTool';
 import { colorStore, setColorStore, setInteractStore, setToolStore } from '~/stores/EditorStores';
-import { buildLayer, resetStore } from '../../history/helpers';
+import { buildLayer, registerLayers, resetStore } from '../../history/helpers';
 
 const args = (x: number, y: number, event?: PointerEvent): Parameters<PipetteTool['onStart']>[0] =>
   ({
@@ -26,8 +25,9 @@ const args = (x: number, y: number, event?: PointerEvent): Parameters<PipetteToo
 describe('color selection pick flow (e2e)', () => {
   beforeEach(() => {
     resetColorSelectionState();
-    resetStore([buildLayer('layer-1')], { width: 1, height: 1 });
-    layerManager.registerLayer('layer-1', new Uint8ClampedArray([32, 64, 96, 255]), 1, 1, { inputSpace: 'layer' });
+    const layer = buildLayer('layer-1');
+    resetStore([layer], { width: 1, height: 1 });
+    registerLayers([layer], 1, 1, new Uint8ClampedArray([32, 64, 96, 255]));
 
     setToolStore('activeToolCategory', 'pen');
     setToolStore('prevActiveCategory', undefined);

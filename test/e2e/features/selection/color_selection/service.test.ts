@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { projectSession } from '~/engine';
 import { historyManager } from '~/features/history';
-import { layerManager } from '~/features/layer/frasco/LayerManager';
 import {
   applyColorSelection,
   resetColorSelectionState,
@@ -11,9 +11,8 @@ import {
 } from '~/features/selection/color_selection';
 import { selectionManager } from '~/features/selection/SelectionManager';
 import SelectionMask from '~/features/selection/SelectionMask';
-import { projectStore, setProjectStore } from '~/stores/RuntimeProjectStore';
 import { disposeFrascoRenderer, initFrascoRenderer } from '~/webgl/FrascoRenderer';
-import { buildLayer, resetStore, setupWebGL } from '../../history/helpers';
+import { buildLayer, registerLayers, resetStore, setupWebGL } from '../../history/helpers';
 
 describe('color selection service (e2e)', () => {
   let canvas: HTMLCanvasElement;
@@ -31,14 +30,13 @@ describe('color selection service (e2e)', () => {
     selectionManager.clearAll();
     historyManager.clearHistory();
     disposeFrascoRenderer();
-    layerManager.disposeAll();
     canvas.remove();
   });
 
   it('replaces the existing selection and clears it when no pixels match', () => {
     const layer = buildLayer('layer-1');
     resetStore([layer], { width: 2, height: 1 });
-    layerManager.registerLayer('layer-1', new Uint8ClampedArray([0, 0, 255, 255, 255, 0, 0, 255]), 2, 1, { inputSpace: 'layer' });
+    registerLayers([layer], 2, 1, new Uint8ClampedArray([0, 0, 255, 255, 255, 0, 0, 255]));
 
     setColorSelectionTarget('layer');
     setColorSelectionThreshold(0);
@@ -59,16 +57,12 @@ describe('color selection service (e2e)', () => {
     const visible = buildLayer('layer-visible');
 
     resetStore([active, visible], { width: 1, height: 1 });
-    setProjectStore('layers', 'state', 'activeLayerId', active.id);
+    projectSession.setActiveLayerId(active.id);
 
-    layerManager.registerLayer(active.id, new Uint8ClampedArray([0, 0, 0, 0]), 1, 1, { inputSpace: 'layer' });
-    layerManager.registerLayer(visible.id, new Uint8ClampedArray([0, 255, 0, 255]), 1, 1, { inputSpace: 'layer' });
+    registerLayers([active], 1, 1, new Uint8ClampedArray([0, 0, 0, 0]));
+    registerLayers([visible], 1, 1, new Uint8ClampedArray([0, 255, 0, 255]));
 
-    initFrascoRenderer(canvas, {
-      width: projectStore.canvas.size.width,
-      height: projectStore.canvas.size.height,
-      layers: projectStore.layers.layers,
-    });
+    initFrascoRenderer(canvas, { width: 1, height: 1 });
 
     setColorSelectionThreshold(0);
     setColorSelectionTargetColor([0, 255, 0, 255]);
@@ -85,7 +79,7 @@ describe('color selection service (e2e)', () => {
   it('adds matched pixels onto the existing selection', () => {
     const layer = buildLayer('layer-1');
     resetStore([layer], { width: 2, height: 1 });
-    layerManager.registerLayer('layer-1', new Uint8ClampedArray([0, 0, 255, 255, 255, 0, 0, 255]), 2, 1, { inputSpace: 'layer' });
+    registerLayers([layer], 2, 1, new Uint8ClampedArray([0, 0, 255, 255, 255, 0, 0, 255]));
 
     selectionManager.setBack(new SelectionMask(2, 1, new Uint8Array([1, 0])));
 
@@ -101,7 +95,7 @@ describe('color selection service (e2e)', () => {
   it('subtracts matched pixels from the existing selection', () => {
     const layer = buildLayer('layer-1');
     resetStore([layer], { width: 2, height: 1 });
-    layerManager.registerLayer('layer-1', new Uint8ClampedArray([0, 0, 255, 255, 255, 0, 0, 255]), 2, 1, { inputSpace: 'layer' });
+    registerLayers([layer], 2, 1, new Uint8ClampedArray([0, 0, 255, 255, 255, 0, 0, 255]));
 
     selectionManager.setBack(new SelectionMask(2, 1, new Uint8Array([1, 1])));
 

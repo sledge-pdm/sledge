@@ -1,7 +1,5 @@
-import { HistoryContext, ImagePoolEntry, ImagePoolImage } from '@sledge-pdm/core';
-import { registerCommandsHistory } from '~/features/history';
-import { FrascoLayerCommand, ImagePoolAddCommand, ImagePoolPropsCommand, ImagePoolRemoveCommand } from '~/features/history/commands';
-import { cloneEntry } from './service';
+import { HistoryContext, ImagePoolEntry, ProjectStateV3 } from '@sledge-pdm/core';
+import { projectSession } from '~/engine';
 
 const isSameEntryProps = (a: ImagePoolEntry, b: ImagePoolEntry): boolean => {
   if (a.id !== b.id) return false;
@@ -23,44 +21,39 @@ const isSameEntryProps = (a: ImagePoolEntry, b: ImagePoolEntry): boolean => {
   return true;
 };
 
-export function registerImagePoolAddHistory(entry: ImagePoolEntry, image: ImagePoolImage, index: number) {
-  registerCommandsHistory(
-    new ImagePoolAddCommand({
-      entry: cloneEntry(entry),
-      image,
-      index,
-    })
-  );
-}
-
-export function registerImagePoolRemoveHistory(entry: ImagePoolEntry, image: ImagePoolImage | undefined, index: number) {
-  registerCommandsHistory(
-    new ImagePoolRemoveCommand({
-      entry: cloneEntry(entry),
-      image,
-      index,
-    })
-  );
-}
-
-export function registerEntryUpdate(id: string, before: ImagePoolEntry, after: ImagePoolEntry, options?: { context?: HistoryContext }) {
+/**
+ * Commit an ImagePool entry edit that was previewed via silent updates (`register: false`).
+ * Restores `baselineState` (or constructs before-state) as the previous revision and pushes current state.
+ */
+export function registerEntryUpdate(
+  id: string,
+  before: ImagePoolEntry,
+  after: ImagePoolEntry,
+  options?: { context?: HistoryContext; baselineState?: ProjectStateV3 }
+) {
   if (isSameEntryProps(before, after)) return;
 
-  registerCommandsHistory(
-    new ImagePoolPropsCommand({
-      entryId: id,
-      before,
-      after,
-    }),
-    { context: options?.context }
-  );
-}
+  const currentState = projectSession.getState();
+  const baseline =
+    options?.baselineState ??
+    ({
+      ...currentState,
+      imagePool: currentState.imagePool.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              name: before.descriptionName,
+              base: { ...before.base },
+              transform: { ...before.transform },
+              opacity: before.opacity,
+              visible: before.visible,
+            }
+          : item
+      ),
+    } satisfies ProjectStateV3);
 
-export function registerTransferHistory(layerId: string) {
-  registerCommandsHistory(
-    new FrascoLayerCommand({
-      layerId,
-      context: { tool: 'image' },
-    })
-  );
+  projectSession.commitFromBaseline(baseline, {
+    label: options?.context?.description ?? `update image / ${after.descriptionName ?? id}`,
+    icon: options?.context?.icon ?? '/assets/icons/actions/image.png',
+  });
 }

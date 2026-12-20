@@ -1,6 +1,6 @@
-﻿import { Layer, toUint8ClampedArray } from '@sledge-pdm/core';
+﻿import { Layer } from '@sledge-pdm/core';
+import { projectSession } from '~/engine';
 import { EXPORT_TYPES } from '~/features/io/export/types';
-import { getLayer } from '~/features/layer/frasco/LayerManager';
 import { projectStore } from '~/stores/RuntimeProjectStore';
 import { frascoRenderer } from '~/webgl/FrascoRenderer';
 
@@ -10,9 +10,8 @@ export abstract class Exporter {
 }
 
 export async function convertCanvasToBlob(format: 'png' | 'jpeg' | 'webp_lossy', quality: number = 0.92, scale: number = 1): Promise<Blob> {
-  if (frascoRenderer === undefined) throw new Error('Export Error: Renderer not defined');
-
-  const buffer: Uint8ClampedArray<ArrayBuffer> = new Uint8ClampedArray(frascoRenderer.readPixelsFlipped());
+  const includeBaseLayer = frascoRenderer ? frascoRenderer.getIncludeBaseLayer() : true;
+  const buffer = new Uint8ClampedArray(projectSession.renderCompositeRgbaSync({ includeBaseLayer }));
   const offscreen = getScaledCanvas(buffer, scale);
   const mimeType = EXPORT_TYPES[format].mimeType;
   if (!mimeType) {
@@ -36,9 +35,8 @@ export async function convertLayerToBlob(
   quality: number = 0.92,
   scale: number = 1
 ): Promise<Blob> {
-  if (frascoRenderer === undefined) throw new Error('Export Error: Renderer not defined');
-
-  const buffer = toUint8ClampedArray(getLayer(layer.id).readPixels()) as Uint8ClampedArray<ArrayBuffer>;
+  // Top-down canvas-space RGBA8 directly (fixes legacy upside-down single-layer export)
+  const buffer = new Uint8ClampedArray(projectSession.exportLayerRgbaSync(layer.id));
 
   const offscreen = getScaledCanvas(buffer, scale);
   const mimeType = EXPORT_TYPES[format].mimeType;
@@ -92,9 +90,7 @@ export function getScaledBuffer(buffer: Uint8ClampedArray<ArrayBuffer>, scale: n
   const imgData = new ImageData(buffer, width, height);
   ctx2d.putImageData(imgData, 0, 0);
 
-  let target = offscreen;
   const scaled = document.createElement('canvas');
-
   const scaledWidth = Math.round(width * scale);
   const scaledHeight = Math.round(height * scale);
 
@@ -103,9 +99,6 @@ export function getScaledBuffer(buffer: Uint8ClampedArray<ArrayBuffer>, scale: n
   const ctxScaled = scaled.getContext('2d')!;
   ctxScaled.imageSmoothingEnabled = false;
   ctxScaled.drawImage(offscreen, 0, 0, scaled.width, scaled.height);
-  target = scaled;
 
-  const imageData = target.getContext('2d')!.getImageData(0, 0, scaledWidth, scaledHeight);
-
-  return imageData;
+  return scaled.getContext('2d')!.getImageData(0, 0, scaledWidth, scaledHeight);
 }

@@ -1,6 +1,6 @@
 import { isTransparent, RGBA, RGBAToHex, transparent } from '@sledge-pdm/core';
+import { projectSession } from '~/engine';
 import { currentColor, registerColorChange, setCurrentColor } from '~/features/color';
-import { layerManager } from '~/features/layer/frasco/LayerManager';
 import { logUserInfo } from '~/features/log/service';
 import {
   completeColorSelectionPick,
@@ -21,7 +21,7 @@ export class PipetteTool implements ToolBehavior {
     if (isColorSelectionPicking()) {
       return getColorSelectionPreviewColor(args.position.x, args.position.y);
     }
-    return layerManager.readPixelCanvas(args.layerId, args.position.x, args.position.y);
+    return projectSession.readPixelSync(args.layerId, args.position.x, args.position.y);
   }
 
   onStart(args: ToolArgs): ToolResult {

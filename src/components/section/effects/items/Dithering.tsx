@@ -1,4 +1,3 @@
-import { DitheringEffect } from '@sledge-pdm/frasco';
 import { Dropdown, DropdownOption, Slider } from '@sledge-pdm/ui';
 import { Component } from 'solid-js';
 import { createStore } from 'solid-js/store';
@@ -29,14 +28,12 @@ const Dithering: Component<EffectSectionProps> = (props) => {
     <EffectItem
       title='dithering.'
       onApply={() => {
-        applyEffect(props.selectedLayerId(), 'dithering', (layer) =>
-          DitheringEffect.apply(layer, {
-            mode: options.mode,
-            levels: options.levels,
-            strength: options.strength,
-            context: { tool: 'fx', fxName: 'dithering' },
-          })
-        );
+        applyEffect(props.selectedLayerId(), 'dithering', {
+          kind: 'dithering',
+          mode: options.mode,
+          levels: options.levels,
+          strength: options.strength,
+        });
       }}
     >
       <EffectControl label='mode.'>

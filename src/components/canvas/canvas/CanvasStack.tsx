@@ -96,13 +96,15 @@ const CanvasStack: Component = () => {
   let rafId: number | undefined;
   createEffect(() => {
     const { width, height } = projectStore.canvas.size;
+    if (rafId !== undefined) cancelAnimationFrame(rafId);
     rafId = requestAnimationFrame(() => {
+      rafId = undefined;
       notifyCanvasLayoutReady({ width, height });
     });
   });
 
   onCleanup(() => {
-    if (rafId) cancelAnimationFrame(rafId);
+    if (rafId !== undefined) cancelAnimationFrame(rafId);
   });
 
   return (

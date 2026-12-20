@@ -5,8 +5,9 @@ import { Component, createMemo, JSX, Show } from 'solid-js';
 import ImagePoolGrid from '~/components/section/editor/image_pool/ImagePoolGrid';
 import SectionItem from '~/components/section/SectionItem';
 import { sectionContent } from '~/components/section/SectionStyles';
+import { projectSession } from '~/engine';
 import { getEntry, importImagesFromDialog, removeEntry } from '~/features/image_pool';
-import { projectStore, setProjectStore } from '~/stores/RuntimeProjectStore';
+import { projectStore } from '~/stores/RuntimeProjectStore';
 import { core } from '~/utils/platform';
 
 const imagesSectionsContent = css`
@@ -69,7 +70,7 @@ const Images: Component = () => {
                 checked={projectStore.imagePool.state.preserveAspectRatio}
                 label='preserve ratio.'
                 labelMode='right'
-                onChange={(checked) => setProjectStore('imagePool', 'state', 'preserveAspectRatio', checked)}
+                onChange={(checked) => projectSession.setImagePoolPreserveAspectRatio(checked)}
               />
               <div class={infoContainer}>
                 <InfoRow label='image size'>

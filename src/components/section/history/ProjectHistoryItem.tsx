@@ -8,8 +8,23 @@ const historyRowStyle = css`
   box-sizing: border-box;
   height: auto;
   gap: 8px;
+  padding: 2px 4px;
   align-items: center;
   overflow: hidden;
+  border-radius: 2px;
+  cursor: pointer;
+  &:hover {
+    background-color: var(--color-button-hover, rgba(255, 255, 255, 0.08));
+  }
+`;
+
+const currentRowStyle = css`
+  background-color: var(--color-button-active, rgba(255, 255, 255, 0.14));
+  color: var(--color-active);
+`;
+
+const futureRowStyle = css`
+  opacity: 0.65;
 `;
 
 const indexStyle = css`
@@ -23,19 +38,28 @@ const descriptionStyle = css`
   overflow: visible;
 `;
 
-const HistoryItemRow: Component<{ undo?: boolean; action: HistoryEntry; index?: Accessor<number> | number }> = ({ action, index }) => {
-  const contexts = action?.getContext?.() ?? [];
-  const primary = contexts[0];
-  const icon = primary?.icon ?? '/assets/icons/actions/unknown.png';
-  const description = contexts.length > 0 ? contexts.map((c) => c.description).join('\n') : '<unknown>';
+const HistoryItemRow: Component<{
+  undo?: boolean;
+  action: HistoryEntry;
+  index?: Accessor<number> | number;
+  isCurrent?: boolean;
+  isFuture?: boolean;
+  onClick?: () => void;
+}> = (props) => {
+  const icon = () => props.action?.icon ?? '/assets/icons/actions/unknown.png';
+  const description = () => props.action?.label || '<unknown>';
 
   return (
-    <div class={historyRowStyle} title={description}>
-      <p class={indexStyle}>{typeof index === 'function' ? index() : index}</p>
+    <div
+      class={`${historyRowStyle} ${props.isCurrent ? currentRowStyle : ''} ${props.isFuture ? futureRowStyle : ''}`}
+      title={description()}
+      onClick={() => props.onClick?.()}
+    >
+      <p class={indexStyle}>{typeof props.index === 'function' ? props.index() : props.index}</p>
       <div>
-        <Icon src={icon} color={'var(--color-on-background)'} base={8} scale={1} />
+        <Icon src={icon()} color={props.isCurrent ? 'var(--color-active)' : 'var(--color-on-background)'} base={8} scale={1} />
       </div>
-      <p class={descriptionStyle}>{description}</p>
+      <p class={descriptionStyle}>{description()}</p>
     </div>
   );
 };

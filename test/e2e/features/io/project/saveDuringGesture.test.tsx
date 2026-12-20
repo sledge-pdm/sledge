@@ -1,28 +1,29 @@
+import { unpackProjectV3 } from '@sledge-pdm/core';
 import { render } from 'solid-js/web';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { StrokeCanvas } from '~/components/canvas/canvas/StrokeCanvas';
 import { OnCanvasFrameInteract } from '~/components/canvas/overlays/OnCanvasFrameInteract';
 import LayerListPropsRow from '~/components/section/editor/layer/row/LayerListPropsRow';
+import { projectSession } from '~/engine';
 import { finalizeEditSessions } from '~/features/edit_session';
 import { historyManager } from '~/features/history';
 import { ProjectLoader } from '~/features/io/project/ProjectLoader';
 import { saveProject } from '~/features/io/project/ProjectSave';
-import { layerManager } from '~/features/layer/frasco/LayerManager';
 import { CURRENT_PROJECT_VERSION } from '~/features/project/Consts';
 import { floatingMoveManager } from '~/features/selection/FloatingMoveManager';
 import { selectionManager } from '~/features/selection/SelectionManager';
 import { setActiveToolCategory } from '~/features/tools/ToolController';
 import { setIOStore, toolStore } from '~/stores/EditorStores';
-import { projectStore, setProjectStore } from '~/stores/RuntimeProjectStore';
-import { unpackFromBytes } from '~/utils/msgpackr';
+import { projectStore } from '~/stores/RuntimeProjectStore';
 import { setPlatform } from '~/utils/platform';
 import { TestMockPlatform } from '~/utils/platform/TestMockPlatform';
+import { disposeWebGLCanvas } from '../../../../support/e2e';
 import { buildLayer, registerLayers, resetStore, setupWebGL } from '../../history/helpers';
 
 const SIZE = 16;
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
-const sameBytes = (actual: Uint8Array, expected: Uint8Array) => expect(Array.from(actual)).toEqual(Array.from(expected));
+const sameBytes = (actual: ArrayLike<number>, expected: ArrayLike<number>) => expect(Array.from(actual)).toEqual(Array.from(expected));
 
 /**
  * a save can be asked for from anywhere, including with the pointer still down. what it reads has to be a
@@ -50,7 +51,6 @@ describe('io/project/save started mid-gesture (e2e)', () => {
     setIOStore('savedLocation', { path: 'C:/work', name: 'demo.sledge' });
     setIOStore('loadProjectVersion', { project: CURRENT_PROJECT_VERSION, sledge: '1.0.0' });
     setIOStore('recentFiles', []);
-    setProjectStore('snapshots', []);
 
     written = undefined;
     platform.dialog.save = vi.fn(async () => 'C:/work/demo.sledge') as any;
@@ -72,6 +72,7 @@ describe('io/project/save started mid-gesture (e2e)', () => {
   afterEach(() => {
     dispose?.();
     dispose = undefined;
+    disposeWebGLCanvas();
     document.body.innerHTML = '';
   });
 
@@ -121,29 +122,26 @@ describe('io/project/save started mid-gesture (e2e)', () => {
       setActiveToolCategory('pen');
       const area = mountStrokeCanvas();
 
-      const layer = layerManager.getLayer('a');
-      const blank = layer.readPixels();
+      const blank = projectSession.exportLayerRgbaSync('a');
 
       area.dispatchEvent(pointer('pointerdown', 3, 3));
       window.dispatchEvent(pointer('pointermove', 9, 9));
       await settled();
 
       expect(await saveProject('demo.sledge', 'C:/work')).toBe('saved');
-      const drawn = layerManager.getLayer('a').readPixels();
+      const drawn = projectSession.exportLayerRgbaSync('a');
       // the stroke actually put something down, so the comparisons below mean something
       expect(Array.from(drawn)).not.toEqual(Array.from(blank));
 
-      const project = unpackFromBytes(written!);
-      expect(await ProjectLoader.fromProjectObj({ project }).load()).toMatchObject({ ok: true });
+      expect(await ProjectLoader.fromProjectObj({ project: written! }).load()).toMatchObject({ ok: true });
 
-      const reloaded = layerManager.getLayer('a');
-      sameBytes(reloaded.readPixels(), drawn);
+      sameBytes(projectSession.exportLayerRgbaSync('a'), drawn);
 
       // the entry the stroke registered came through the file, so undo walks back to before the stroke
-      reloaded.undo();
-      sameBytes(reloaded.readPixels(), blank);
-      reloaded.redo();
-      sameBytes(reloaded.readPixels(), drawn);
+      projectSession.undo();
+      sameBytes(projectSession.exportLayerRgbaSync('a'), blank);
+      projectSession.redo();
+      sameBytes(projectSession.exportLayerRgbaSync('a'), drawn);
     });
 
     it('refuses to start a new stroke while the save is running', async () => {
@@ -159,13 +157,13 @@ describe('io/project/save started mid-gesture (e2e)', () => {
       const saving = saveProject('demo.sledge', 'C:/work');
       await settled();
 
-      const before = layerManager.getLayer('a').readPixels();
+      const before = projectSession.exportLayerRgbaSync('a');
       area.dispatchEvent(pointer('pointerdown', 4, 4));
       window.dispatchEvent(pointer('pointermove', 11, 11));
       await settled();
 
       // the layers a save is reading are not drawn into
-      sameBytes(layerManager.getLayer('a').readPixels(), before);
+      sameBytes(projectSession.exportLayerRgbaSync('a'), before);
 
       releaseWrite!();
       await expect(saving).resolves.toBe('saved');
@@ -193,27 +191,29 @@ describe('io/project/save started mid-gesture (e2e)', () => {
     };
 
     it('commits it, so the file holds what the user can see', async () => {
-      const layer = layerManager.getLayer('a');
       // something to move: without it, committing and not committing look identical
-      layer.writePixels(new Uint8ClampedArray([255, 0, 0, 255]), { bounds: { x: 1, y: 1, width: 1, height: 1 } });
-      const beforeMove = layer.readPixels();
+      const seed = new Uint8ClampedArray(SIZE * SIZE * 4);
+      const redIdx = (1 * SIZE + 1) * 4;
+      seed[redIdx] = 255;
+      seed[redIdx + 3] = 255;
+      projectSession.replaceLayerPixels('a', seed, { register: false });
+      const beforeMove = projectSession.exportLayerRgbaSync('a');
 
       startFloatingMove();
       expect(floatingMoveManager.isMoving()).toBe(true);
       // the floating pixels live in an overlay, so the layer itself has not changed yet
-      sameBytes(layerManager.getLayer('a').readPixels(), beforeMove);
+      sameBytes(projectSession.exportLayerRgbaSync('a'), beforeMove);
 
       expect(await saveProject('demo.sledge', 'C:/work')).toBe('saved');
 
       // the move was applied before the bytes were assembled, rather than being left floating over a file
       // that was written without it
       expect(floatingMoveManager.isMoving()).toBe(false);
-      const committed = layerManager.getLayer('a').readPixels();
+      const committed = projectSession.exportLayerRgbaSync('a');
       expect(Array.from(committed)).not.toEqual(Array.from(beforeMove));
 
-      const project = unpackFromBytes(written!);
-      expect(await ProjectLoader.fromProjectObj({ project }).load()).toMatchObject({ ok: true });
-      sameBytes(layerManager.getLayer('a').readPixels(), committed);
+      expect(await ProjectLoader.fromProjectObj({ project: written! }).load()).toMatchObject({ ok: true });
+      sameBytes(projectSession.exportLayerRgbaSync('a'), committed);
     });
   });
 
@@ -308,9 +308,10 @@ describe('io/project/save started mid-gesture (e2e)', () => {
 
       // the entry is in before the save reads, so the file's opacity and its history describe one state
       expect(historyManager.getUndoStack()).toHaveLength(1);
-      const project = unpackFromBytes(written!);
-      expect(project.layers.layers[0].opacity).toBeCloseTo(changedOpacity, 5);
-      expect(project.history.undoStack.length).toBe(1);
+      const unpacked = unpackProjectV3(written!);
+      const headState = unpacked.data.timeline[unpacked.data.cursor].state;
+      expect(headState.layers[0].opacity).toBeCloseTo(changedOpacity, 5);
+      expect(unpacked.data.cursor).toBe(1);
     });
 
     it('does not register it twice when the timer would have fired anyway', async () => {

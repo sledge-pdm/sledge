@@ -1,19 +1,31 @@
-import type { Layer } from '@sledge-pdm/frasco';
+import type { EffectSpec } from '@sledge-pdm/frasco';
+import { projectSession } from '~/engine';
 import { refuseIfExclusiveEditSession } from '~/features/edit_session';
-import { layerManager } from '~/features/layer/frasco/LayerManager';
 import { updateFrascoCanvas } from '~/webgl/service';
 
-export type LayerEffectMutator = (layer: Layer) => void;
+export function applyEffect(layerId: string | undefined, fxName: string, spec: EffectSpec): boolean {
+  if (!layerId) return false;
+  if (refuseIfExclusiveEditSession(`applying ${fxName}`)) return false;
 
-export function applyEffect(layerId: string | undefined, fxName: string, mutator: LayerEffectMutator) {
-  if (!layerId) return;
-  // every effect panel's Apply reaches the layer through here, and a move floating over that layer is
-  // holding the pixels this would rewrite - its commit would put the pre-effect ones back.
-  if (refuseIfExclusiveEditSession(`applying ${fxName}`)) return;
-  const layer = layerManager.getLayerOptional(layerId);
-  if (!layer) return;
+  const applied = projectSession.applyEffect(layerId, fxName, spec);
+  if (applied) {
+    updateFrascoCanvas(`Apply FX (${fxName}) for ${layerId}`);
+  }
+  return applied;
+}
 
-  mutator(layer);
+export function previewEffect(layerId: string | undefined, spec: EffectSpec): boolean {
+  if (!layerId) return false;
+  const ok = projectSession.setEffectPreview(layerId, spec);
+  if (ok) {
+    updateFrascoCanvas(`Preview FX for ${layerId}`);
+  }
+  return ok;
+}
 
-  updateFrascoCanvas(`Apply FX for ${layerId}`);
+export function clearEffectPreview(): void {
+  if (projectSession.getStage().kind === 'effectPreview') {
+    projectSession.cancelStage();
+    updateFrascoCanvas('Clear FX preview');
+  }
 }

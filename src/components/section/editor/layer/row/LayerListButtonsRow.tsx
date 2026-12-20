@@ -2,9 +2,10 @@ import { css } from '@acab/ecsstatic';
 import { color } from '@sledge-pdm/ui';
 import { Component } from 'solid-js';
 import LayerListIconButton from '~/components/section/editor/layer/row/LayerListIconButton';
+import { projectSession } from '~/engine';
 import { addLayer, findLayerById, toggleLayerVisibility } from '~/features/layer';
 import { clearLayersFromUser, duplicateLayers, getSelectedLayers, mergeToBelowLayer, removeLayersFromUser } from '~/features/layer/service';
-import { projectStore, setProjectStore } from '~/stores/RuntimeProjectStore';
+import { projectStore } from '~/stores/RuntimeProjectStore';
 import { errorButton, flexRow } from '~/styles/styles';
 
 const iconsContainer = css`
@@ -75,8 +76,7 @@ const LayerListButtonsRow: Component<Props> = (props) => {
           // disabled={appearanceStore.selectionEnabled}
           iconColor={projectStore.layers.state.selectionEnabled ? color.enabled : color.onBackground}
           onClick={async () => {
-            setProjectStore('layers', 'state', 'selectionEnabled', (v) => !v);
-            setProjectStore('layers', 'state', 'selected', new Set());
+            projectSession.setLayerSelectionUI(!projectStore.layers.state.selectionEnabled, new Set());
           }}
         />
       </div>

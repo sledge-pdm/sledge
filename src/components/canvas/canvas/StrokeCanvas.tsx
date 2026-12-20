@@ -1,6 +1,6 @@
 import { css } from '@acab/ecsstatic';
 import { Vec2 } from '@sledge-pdm/core';
-import { batch, Component, createSignal, onMount } from 'solid-js';
+import { batch, Component, createSignal, onCleanup, onMount } from 'solid-js';
 import CanvasAreaInteract from '~/components/canvas/CanvasAreaInteract';
 import { VERBOSE_LOG_ENABLED } from '~/Consts';
 import { isBusy } from '~/features/busy';
@@ -252,6 +252,7 @@ export const StrokeCanvas: Component = () => {
     window.addEventListener('pointerrawupdate', handlePointerRawUpdate);
     window.addEventListener('pointercancel', handlePointerCancel);
 
+    let disposed = false;
     platformWindow
       .getCurrentWindow()
       .onFocusChanged(({ payload: focused }) => {
@@ -268,15 +269,17 @@ export const StrokeCanvas: Component = () => {
         }
       })
       .then((fn) => {
-        unlistenFocusChanged = fn;
+        if (disposed) fn();
+        else unlistenFocusChanged = fn;
       });
 
-    return () => {
+    onCleanup(() => {
+      disposed = true;
       // the component is going away with a gesture still open; let go of its session so nothing stays
       // exclusive on behalf of a listener that no longer exists.
       closeGesture();
-      innerArea!.removeEventListener('pointerdown', handlePointerDown);
-      outerArea!.removeEventListener('pointerdown', handlePointerDown);
+      innerArea?.removeEventListener('pointerdown', handlePointerDown);
+      outerArea?.removeEventListener('pointerdown', handlePointerDown);
 
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointermove', handlePointerMove);
@@ -284,7 +287,7 @@ export const StrokeCanvas: Component = () => {
       window.removeEventListener('pointerrawupdate', handlePointerRawUpdate);
       window.removeEventListener('pointercancel', handlePointerCancel);
       unlistenFocusChanged?.();
-    };
+    });
   });
 
   return (

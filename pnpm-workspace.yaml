@@ -5,7 +5,6 @@ allowBuilds:
 minimumReleaseAgeExclude:
   - '@sledge-pdm/*'
 
-# To re-link local packages use:
-# pnpm install --config.optimistic-repeat-install=false
-# overrides:
-#   '@sledge-pdm/ui': link:../../packages/ui
+overrides:
+  '@sledge-pdm/core': link:../../packages/core
+  '@sledge-pdm/frasco': link:../../packages/frasco

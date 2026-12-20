@@ -1,21 +1,7 @@
-import { getProjectAdapter, ImagePoolImage, ProjectBase } from '@sledge-pdm/core';
-import type { HistoryPackedSnapshot } from '@sledge-pdm/frasco';
-import { unwrap } from 'solid-js/store';
-import { historyManager } from '~/features/history';
-import { inflateHistoryStacks, serializeHistoryStacks } from '~/features/history/serialization';
-import { clearImagePoolBlobUrls } from '~/features/image_pool/blobManager';
-import { imagePoolImages, setImagePoolImages } from '~/features/image_pool/imageStore';
-import { allLayers } from '~/features/layer';
-import { layerManager } from '~/features/layer/frasco/LayerManager';
-import { CURRENT_PROJECT_VERSION } from '~/features/project/Consts';
-import { selectionManager } from '~/features/selection/SelectionManager';
-import SelectionMask from '~/features/selection/SelectionMask';
-import { getAllFullSnapshots, RuntimeProjectSnapshot } from '~/features/snapshot';
-import { settleAll } from '~/utils/Async';
-import { deflateAllAsync } from '~/utils/Compression';
+import { importLegacyProjectToV3, LoadedSledgeProject, loadSledgeProjectBytes, ProjectBase } from '@sledge-pdm/core';
+import { projectSession, SaveAssemblyPhase } from '~/engine';
 import { getCurrentVersion } from '~/utils/VersionUtils';
 import { setIOStore } from './EditorStores';
-import { CurrentProject, projectStore, RuntimeProject, setProjectStore } from './RuntimeProjectStore';
 
 export const normalizeLayerSelection = (selected: unknown): Set<string> => {
   if (selected instanceof Set) {
@@ -29,204 +15,65 @@ export const normalizeLayerSelection = (selected: unknown): Set<string> => {
   return new Set<string>();
 };
 
-export async function initRuntimeProject(project: ProjectBase) {
-  // things which is not included in RuntimeProject
-  const adapter = getProjectAdapter(project);
-
-  if (!adapter) {
-    throw new Error('Failed to load project to runtime');
-  }
-
-  historyManager.clearHistory();
-
-  const versions = adapter.getVersions();
-  setIOStore('loadProjectVersion', { sledge: versions?.sledge ?? undefined, project: versions?.project ?? undefined });
-
-  const canvasInfo = adapter.getCanvasInfo();
-  selectionManager.resize(canvasInfo.size);
-
-  const layers = adapter.getLayers() ?? [];
-  // one layer failing to inflate must not end this while the others are still decoding: releasing the
-  // window with registerLayer calls still to come would expose a half-built runtime.
-  await settleAll(
-    layers.map(async (layer) => {
-      let buffer = await adapter.getRawBufferOf(layer.id);
-      if (!buffer) {
-        buffer = new Uint8ClampedArray(canvasInfo.size.width * canvasInfo.size.height * 4);
-      }
-      layerManager.registerLayer(layer.id, buffer, canvasInfo.size.width, canvasInfo.size.height, { inputSpace: 'canvas' });
-    })
-  );
-
-  const selection = adapter.getSelection();
-  if (selection && selection.mask) {
-    selectionManager.setBack(new SelectionMask(canvasInfo.size.width, canvasInfo.size.height, selection.mask));
-  }
-
-  const history = adapter.getHistory();
-  if (history?.undoStack && history?.redoStack) {
-    const inflated = inflateHistoryStacks({ undoStack: history.undoStack, redoStack: history.redoStack });
-    historyManager.setStacks(inflated.undo, inflated.redo, { emit: true, markDirty: false });
-  }
-  if (history?.layerHistories) {
-    for (const [layerId, stacks] of Object.entries(history.layerHistories)) {
-      // hand the stored bytes over as they are - frasco keeps them, so the next save skips these snapshots.
-      layerManager.importHistoryPacked(layerId, stacks.undoStack ?? [], stacks.redoStack ?? []);
-    }
-  }
-
-  const entries = adapter.getImagePoolEntries();
-  // const imagePoolState = adapter.getImagePoolState();
-  clearImagePoolBlobUrls();
-  const persistedImages = new Map<string, ImagePoolImage>();
-  entries.forEach((entry) => {
-    const image = adapter.getImagePoolImageOf(entry.id);
-    if (image) persistedImages.set(entry.id, image);
+/**
+ * Load a decoded V3 (or legacy-imported V0/V1/V2) project into the runtime ProjectSession.
+ */
+export function applyLoadedProjectToRuntime(loaded: LoadedSledgeProject): void {
+  projectSession.loadProject(loaded);
+  setIOStore('loadProjectVersion', {
+    sledge: loaded.data.metadata.sledgeVersion || undefined,
+    project: loaded.sourceVersion,
   });
-  setImagePoolImages(persistedImages);
+}
 
-  const runtimeSnapshots = (await adapter.getSnapshots()).map((fullSnapshot) => {
-    const { project, ...runtime } = fullSnapshot;
-    return runtime as RuntimeProjectSnapshot;
-  });
-  const layerListState = adapter.getLayerListState();
+/**
+ * Load raw .sledge file bytes (V3 binary container OR legacy V0/V1/V2 msgpackr) into runtime.
+ * Decodes fully before mutating the active session so corrupt files leave the current project intact.
+ */
+export async function initRuntimeProjectFromBytes(bytes: Uint8Array): Promise<LoadedSledgeProject> {
+  const loaded = await loadSledgeProjectBytes(bytes);
+  applyLoadedProjectToRuntime(loaded);
+  return loaded;
+}
 
-  // set runtime project
-  const runtime: RuntimeProject = {
-    canvas: adapter.getCanvasInfo(),
-    imagePool: {
-      entries: adapter.getImagePoolEntries() ?? [],
-      state: adapter.getImagePoolState(),
-    },
-    layers: {
-      layers: adapter.getLayers() ?? [],
-      state: {
-        ...layerListState,
-        selected: normalizeLayerSelection(layerListState.selected),
-      },
-    },
-    project: adapter.getProjectInfo(),
-    snapshots: runtimeSnapshots ?? [],
-  };
-
-  setProjectStore(runtime);
+/**
+ * Backward-compatible loader accepting an already-unpacked legacy ProjectBase object (V0/V1/V2)
+ * or raw .sledge bytes.
+ */
+export async function initRuntimeProject(project: ProjectBase | Uint8Array | LoadedSledgeProject): Promise<LoadedSledgeProject> {
+  if (project instanceof Uint8Array) {
+    return initRuntimeProjectFromBytes(project);
+  }
+  if ('sourceVersion' in project && 'data' in project && 'chunks' in project) {
+    applyLoadedProjectToRuntime(project as LoadedSledgeProject);
+    return project as LoadedSledgeProject;
+  }
+  const loaded = await importLegacyProjectToV3(project);
+  applyLoadedProjectToRuntime(loaded);
+  return loaded;
 }
 
 /** @description the parts of assembling a project that take long enough to be worth reporting. */
-export type ProjectAssemblyPhase = 'layers' | 'history' | 'snapshots';
+export type ProjectAssemblyPhase = SaveAssemblyPhase;
 
 export interface GetProjectFromRuntimeOptions {
-  /**
-   * @description restore snapshot bodies from the saved file (default: true).
-   *   pass false when the caller discards snapshots anyway - restoring them reads and unpacks the whole project file.
-   */
+  /** @description include named snapshots in export (default: true). */
   includeSnapshots?: boolean;
-  /** @description abort the assembly. checked between layers and between history stacks. */
+  /** @description abort the assembly. checked between chunks and before packing. */
   signal?: AbortSignal;
-  /**
-   * @description progress within each phase. every phase opens with `done` 0, which is what marks a phase
-   *   entry to the reporter. left out by callers that are not user-visible work.
-   */
+  /** @description progress within each phase. */
   onProgress?: (phase: ProjectAssemblyPhase, done: number, total: number) => void;
 }
 
 /**
- *  @description Get project data for files with current runtime state
+ * Export the current runtime session as canonical .sledge V3 binary bytes.
  */
-export async function getProjectFromRuntime(options?: GetProjectFromRuntimeOptions): Promise<CurrentProject> {
-  const size = projectStore.canvas.size;
-  const layers = allLayers();
-  const bufferCache = layerManager.bufferCache;
-
-  // untouched layers keep the bytes from the last save. take them before the compressions below: an edit
-  // during the save drops the cache entry, and re-reading then would leave the layer out of the file.
-  const deflatedByLayer = new Map<string, Uint8Array>();
-  const staleLayerIds: string[] = [];
-  for (const l of layers) {
-    const cached = bufferCache.get(l.id);
-    if (cached) deflatedByLayer.set(l.id, cached);
-    else staleLayerIds.push(l.id);
-  }
-
-  // cached layers cost nothing, so progress is reported over the ones actually being compressed.
-  options?.onProgress?.('layers', 0, staleLayerIds.length);
-
-  // read back on demand: deflateAllAsync only asks for a layer when it is about to compress it.
-  const captureTokens = new Array<number>(staleLayerIds.length);
-  const deflatedStale = await deflateAllAsync(
-    staleLayerIds.map((layerId, i) => async () => {
-      // token taken right before the read, so an edit arriving during the compression voids this result.
-      captureTokens[i] = bufferCache.beginCapture(layerId);
-      try {
-        return await layerManager.exportRawCanvasAsync(layerId);
-      } catch {
-        return new Uint8ClampedArray(size.width * size.height * 4);
-      }
-    }),
-    {
-      signal: options?.signal,
-      onEach: (done, total) => options?.onProgress?.('layers', done, total),
-    }
-  );
-  staleLayerIds.forEach((layerId, i) => {
-    bufferCache.commit(layerId, captureTokens[i], deflatedStale[i]);
-    deflatedByLayer.set(layerId, deflatedStale[i]);
+export async function exportRuntimeProjectV3Bytes(options?: GetProjectFromRuntimeOptions): Promise<Uint8Array> {
+  const sledgeVersion = await getCurrentVersion();
+  return projectSession.exportV3Bytes({
+    sledgeVersion,
+    includeSnapshots: options?.includeSnapshots,
+    signal: options?.signal,
+    onProgress: options?.onProgress,
   });
-
-  const buffers = new Map<
-    string, // layer id
-    {
-      deflatedBuffer: Uint8Array; // deflate compressed buffer
-    }
-  >();
-  for (const l of layers) {
-    const deflatedBuffer = deflatedByLayer.get(l.id);
-    if (deflatedBuffer) buffers.set(l.id, { deflatedBuffer });
-  }
-
-  const selectionMask = selectionManager.getBack();
-
-  const serializedHistory = serializeHistoryStacks(historyManager.getUndoStack(), historyManager.getRedoStack());
-  const layerHistories: Record<string, { undoStack: HistoryPackedSnapshot[]; redoStack: HistoryPackedSnapshot[] }> = {};
-  options?.onProgress?.('history', 0, layers.length);
-  for (const [index, l] of layers.entries()) {
-    options?.signal?.throwIfAborted();
-    const layer = layerManager.getLayerOptional(l.id);
-    // frasco hands back the deflate it already holds for each snapshot and only reads one off the GPU when
-    // it has none, so snapshots that survived the previous save cost nothing here.
-    const packed = await layer?.exportHistoryPacked();
-    if (packed) layerHistories[l.id] = packed;
-    options?.onProgress?.('history', index + 1, layers.length);
-  }
-
-  // restoring snapshot bodies reads and unpacks the whole saved file: one long step with nothing to report
-  // from inside it. signal checked on both sides so a cancel skips it and the pack that follows.
-  options?.signal?.throwIfAborted();
-  options?.onProgress?.('snapshots', 0, 1);
-  const runtimeSnapshots = options?.includeSnapshots === false ? [] : await getAllFullSnapshots();
-  options?.onProgress?.('snapshots', 1, 1);
-  options?.signal?.throwIfAborted();
-
-  // snapshots are replaced below, and cloning them would duplicate every buffer they hold. clone the rest.
-  const { snapshots: _snapshots, ...storeWithoutSnapshots } = unwrap(projectStore);
-  const clonedProjectStore = structuredClone(storeWithoutSnapshots);
-  const project: CurrentProject = {
-    version: await getCurrentVersion(),
-    projectVersion: CURRENT_PROJECT_VERSION,
-    ...clonedProjectStore,
-
-    history: { ...(serializedHistory as unknown as CurrentProject['history']), layerHistories },
-    layers: {
-      buffers,
-      layers: clonedProjectStore.layers.layers,
-      state: clonedProjectStore.layers.state,
-    },
-    selection: {
-      mask: selectionMask?.getMask(),
-    },
-    imagePool: { images: new Map(imagePoolImages()), ...clonedProjectStore.imagePool },
-    snapshots: runtimeSnapshots,
-  };
-
-  return project;
 }

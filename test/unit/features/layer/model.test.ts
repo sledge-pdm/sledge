@@ -1,4 +1,4 @@
-import { BlendMode } from '@sledge-pdm/frasco';
+import { BlendMode } from '@sledge-pdm/core';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { changeBaseLayerColor, createLayer, getBaseLayerColor, getBlendModeName } from '~/features/layer/model';
 import { setProjectStore } from '~/stores/RuntimeProjectStore';

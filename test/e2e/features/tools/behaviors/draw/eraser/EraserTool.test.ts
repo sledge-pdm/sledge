@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { projectSession } from '~/engine';
 import { historyManager } from '~/features/history';
-import { layerManager } from '~/features/layer/frasco/LayerManager';
 import { setToolStore, toolStore } from '~/stores/EditorStores';
 import { setGlobalConfig } from '~/stores/GlobalStores';
-import { buildLayer, resetStore, setupWebGL } from '../../../../history/helpers';
+import { disposeWebGLCanvas } from '../../../../../../support/e2e';
+import { buildLayer, registerLayers, resetStore, setupWebGL } from '../../../../history/helpers';
 
 const args = (x: number, y: number, event?: PointerEvent) => ({
   layerId: 'layer-1',
@@ -15,7 +16,7 @@ const args = (x: number, y: number, event?: PointerEvent) => ({
 });
 
 const countOpaquePixels = (layerId: string, width: number, height: number) => {
-  const raw = layerManager.exportRawCanvas(layerId);
+  const raw = projectSession.exportLayerRgbaSync(layerId);
   let count = 0;
   for (let i = 0; i < width * height; i++) {
     if (raw[i * 4 + 3] > 0) count++;
@@ -37,7 +38,7 @@ describe('EraserTool (e2e)', () => {
 
   afterEach(() => {
     historyManager.clearHistory();
-    layerManager.disposeAll();
+    disposeWebGLCanvas();
     canvas.remove();
   });
 
@@ -49,7 +50,7 @@ describe('EraserTool (e2e)', () => {
       filled[i * 4 + 2] = 30;
       filled[i * 4 + 3] = 255;
     }
-    layerManager.registerLayer('layer-1', filled, 5, 5, { inputSpace: 'layer' });
+    registerLayers([buildLayer('layer-1')], 5, 5, filled);
     const ToolCtor = toolStore.tools.eraser.behavior.constructor as new () => {
       onStart: (args: any) => { shouldUpdate: boolean };
       onMove: (args: any) => { shouldUpdate: boolean };
@@ -75,7 +76,7 @@ describe('EraserTool (e2e)', () => {
     for (let i = 0; i < 25; i++) {
       filled[i * 4 + 3] = 255;
     }
-    layerManager.registerLayer('layer-1', filled, 5, 5, { inputSpace: 'layer' });
+    registerLayers([buildLayer('layer-1')], 5, 5, filled);
     setGlobalConfig('editor', 'useRawMove', true);
     const ToolCtor = toolStore.tools.eraser.behavior.constructor as new () => {
       onStart: (args: any) => { shouldUpdate: boolean };
@@ -99,10 +100,10 @@ describe('EraserTool (e2e)', () => {
     expect(after).toBeLessThan(before);
   });
 
-  it('ends a stroke that is cut short, rather than leaving pixels with no history', () => {
+  it('cancels an in-flight stroke cleanly without mutating committed pixels or pushing history', () => {
     const filled = new Uint8ClampedArray(5 * 5 * 4);
     filled.fill(255);
-    layerManager.registerLayer('layer-1', filled, 5, 5, { inputSpace: 'layer' });
+    registerLayers([buildLayer('layer-1')], 5, 5, filled);
     historyManager.clearHistory();
 
     const ToolCtor = toolStore.tools.eraser.behavior.constructor as new () => {
@@ -112,17 +113,13 @@ describe('EraserTool (e2e)', () => {
     const tool = new ToolCtor();
 
     tool.onStart(args(2, 2));
-    const erased = countOpaquePixels('layer-1', 5, 5);
+    expect(projectSession.getStage().kind).toBe('stroke');
+
     const canceled = tool.onCancel(args(2, 2));
 
-    // the stroke had already merged into the layer by the time the cancel arrived. dropping it there would
-    // leave those pixels in the file with nothing in history able to take them back, so it is ended
-    // instead - at the last point it actually reached, not wherever the cancel claims the pointer is.
     expect(canceled).toEqual({ shouldUpdate: true });
-    expect(countOpaquePixels('layer-1', 5, 5)).toBe(erased);
-    expect(historyManager.canUndo()).toBe(true);
-
-    historyManager.undo();
+    expect(projectSession.getStage().kind).toBe('idle');
     expect(countOpaquePixels('layer-1', 5, 5)).toBe(5 * 5);
+    expect(historyManager.canUndo()).toBe(false);
   });
 });

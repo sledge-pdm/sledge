@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { projectSession } from '~/engine';
 import { historyManager } from '~/features/history';
-import { layerManager } from '~/features/layer/frasco/LayerManager';
 import { floatingMoveManager } from '~/features/selection/FloatingMoveManager';
 import { selectionManager } from '~/features/selection/SelectionManager';
 import SelectionMask from '~/features/selection/SelectionMask';
 import { setInteractStore, toolStore } from '~/stores/EditorStores';
 import { defaultInteractStore } from '~/stores/editor/InteractStore';
-import { buildLayer, resetStore, setupWebGL } from '../../../history/helpers';
+import { disposeWebGLCanvas } from '../../../../../support/e2e';
+import { buildLayer, registerLayers, resetStore, setupWebGL } from '../../../history/helpers';
 
 const args = (x: number, y: number) => ({
   layerId: 'layer-1',
@@ -32,14 +33,17 @@ describe('MoveTool (e2e)', () => {
     floatingMoveManager.cancel();
     selectionManager.clearAll();
     historyManager.clearHistory();
-    layerManager.disposeAll();
+    disposeWebGLCanvas();
     canvas.remove();
   });
 
   it('starts full-layer move when selection is empty and updates floating offset on drag', () => {
-    layerManager.registerLayer('layer-1', new Uint8ClampedArray([255, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), 3, 2, {
-      inputSpace: 'layer',
-    });
+    registerLayers(
+      [buildLayer('layer-1')],
+      3,
+      2,
+      new Uint8ClampedArray([255, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+    );
 
     const ToolCtor = toolStore.tools.move.behavior.constructor as new () => {
       onStart: (args: any) => { shouldUpdate: boolean };
@@ -65,7 +69,7 @@ describe('MoveTool (e2e)', () => {
 
   it('moves selected fragment and commit applies buffer/selection offset', () => {
     const source = new Uint8ClampedArray([0, 0, 0, 0, 10, 20, 30, 255, 40, 50, 60, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-    layerManager.registerLayer('layer-1', source, 3, 2, { inputSpace: 'layer' });
+    registerLayers([buildLayer('layer-1')], 3, 2, source);
 
     const selection = new SelectionMask(3, 2);
     selection.setFlag({ x: 1, y: 0 }, 1);
@@ -84,10 +88,9 @@ describe('MoveTool (e2e)', () => {
     expect(floatingMoveManager.isMoving()).toBe(false);
     const movedSelection = selectionManager.getBack();
     expect(movedSelection?.getBoundBox()).toEqual({ left: 2, top: 0, right: 2, bottom: 0 });
-    const movedTop = layerManager.readPixelCanvas('layer-1', 2, 0);
-    const movedBottom = layerManager.readPixelCanvas('layer-1', 2, 1);
-    const movedVisible = [movedTop, movedBottom].some((c) => c && c[3] === 255 && (c[0] === 10 || c[0] === 40));
-    expect(movedVisible).toBe(true);
+    const movedTop = projectSession.readPixelSync('layer-1', 2, 0);
+    expect(movedTop).toEqual([10, 20, 30, 255]);
+    expect(projectSession.readPixelSync('layer-1', 1, 0)).toEqual([0, 0, 0, 0]);
     expect(historyManager.canUndo()).toBe(true);
   });
 
@@ -106,7 +109,7 @@ describe('MoveTool (e2e)', () => {
   });
 
   it('does not change offset when drag delta is zero', () => {
-    layerManager.registerLayer('layer-1', new Uint8ClampedArray(3 * 2 * 4), 3, 2, { inputSpace: 'layer' });
+    registerLayers([buildLayer('layer-1')], 3, 2, new Uint8ClampedArray(3 * 2 * 4));
     const ToolCtor = toolStore.tools.move.behavior.constructor as new () => {
       onStart: (args: any) => { shouldUpdate: boolean };
       onMove: (args: any) => { shouldUpdate: boolean };

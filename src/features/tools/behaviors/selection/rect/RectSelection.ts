@@ -1,5 +1,3 @@
-import { doCommands } from '~/features/history';
-import { ApplySelectionFrontToBackCommand } from '~/features/history/commands';
 import { selectionManager } from '~/features/selection/SelectionManager';
 import SelectionMask from '~/features/selection/SelectionMask';
 import { ToolArgs } from '~/features/tools/behaviors/ToolBehavior';
@@ -34,12 +32,8 @@ export class RectSelection extends SelectionBase {
     this.applyRectToSelection(args.position, mode);
   }
 
-  protected onEndSelection(args: ToolArgs, mode: SelectionEditMode) {
-    doCommands(
-      new ApplySelectionFrontToBackCommand({
-        swapBack: selectionManager.getFront(),
-      })
-    );
+  protected onEndSelection(_args: ToolArgs, _mode: SelectionEditMode) {
+    selectionManager.commitFrontToBack({ label: 'selection change', icon: '/assets/icons/actions/layer.png' });
     this.baseMaskSnapshot = undefined;
   }
 

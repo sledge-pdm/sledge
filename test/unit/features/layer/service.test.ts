@@ -1,12 +1,13 @@
-import { BlendMode } from '@sledge-pdm/frasco';
+import { BlendMode, LayerType } from '@sledge-pdm/core';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { projectSession } from '~/engine';
 import { deselectLayer, getOperationTargetLayerIds, resetSelectionState, selectLayer, summarizeLayerNames } from '~/features/layer/service';
-import { projectStore, setProjectStore } from '~/stores/RuntimeProjectStore';
+import { projectStore } from '~/stores/RuntimeProjectStore';
 
 const layer = (id: string, name = id) => ({
   id,
   name,
-  type: 1 as any,
+  type: LayerType.Dot,
   enabled: true,
   opacity: 1,
   mode: BlendMode.normal,
@@ -15,16 +16,16 @@ const layer = (id: string, name = id) => ({
 
 describe('layer service', () => {
   beforeEach(() => {
-    setProjectStore('layers', 'layers', [layer('l1', 'Layer A'), layer('l2', 'Layer B'), layer('l3', 'Layer C'), layer('l4', 'Layer D')]);
-    setProjectStore('layers', 'state', 'activeLayerId', 'l2');
-    setProjectStore('layers', 'state', 'selectionEnabled', false);
-    setProjectStore('layers', 'state', 'selected', new Set<string>());
-    setProjectStore('layers', 'state', 'baseLayer', { colorMode: 'transparent' });
+    projectSession.resetWithLayers([layer('l1', 'Layer A'), layer('l2', 'Layer B'), layer('l3', 'Layer C'), layer('l4', 'Layer D')], {
+      width: 4,
+      height: 4,
+    });
+    projectSession.setActiveLayerId('l2');
+    projectSession.setLayerSelectionUI(false, new Set<string>());
   });
 
   it('getOperationTargetLayerIds prioritizes selected layers when selection is enabled', () => {
-    setProjectStore('layers', 'state', 'selectionEnabled', true);
-    setProjectStore('layers', 'state', 'selected', new Set(['l3', 'l1']));
+    projectSession.setLayerSelectionUI(true, new Set(['l3', 'l1']));
 
     expect(getOperationTargetLayerIds()).toEqual(['l1', 'l3']);
     expect(getOperationTargetLayerIds(undefined, { order: 'desc' })).toEqual(['l3', 'l1']);
@@ -49,8 +50,7 @@ describe('layer service', () => {
   });
 
   it('resetSelectionState clears selected set and disables selection mode', () => {
-    setProjectStore('layers', 'state', 'selectionEnabled', true);
-    setProjectStore('layers', 'state', 'selected', new Set(['l1', 'l2']));
+    projectSession.setLayerSelectionUI(true, new Set(['l1', 'l2']));
 
     resetSelectionState();
 

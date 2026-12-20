@@ -1,4 +1,3 @@
-import { GaussianBlurEffect } from '@sledge-pdm/frasco';
 import { Dropdown, DropdownOption, Slider } from '@sledge-pdm/ui';
 import { Component } from 'solid-js';
 import { createStore } from 'solid-js/store';
@@ -27,13 +26,11 @@ const GaussianBlur: Component<EffectSectionProps> = (props) => {
     <EffectItem
       title='gaussian blur.'
       onApply={() => {
-        applyEffect(props.selectedLayerId(), 'gaussian blur', (layer) =>
-          GaussianBlurEffect.apply(layer, {
-            radius: options.radius,
-            alphaMode: options.alphaMode,
-            context: { tool: 'fx', fxName: 'gaussian blur' },
-          })
-        );
+        applyEffect(props.selectedLayerId(), 'gaussian blur', {
+          kind: 'gaussianBlur',
+          radius: options.radius,
+          alphaMode: options.alphaMode,
+        });
       }}
     >
       <EffectControl label='radius.'>

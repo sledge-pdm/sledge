@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { historyManager } from '~/features/history';
-import { layerManager } from '~/features/layer/frasco/LayerManager';
 import { selectionManager } from '~/features/selection/SelectionManager';
 import SelectionMask from '~/features/selection/SelectionMask';
 import { defaultInteractStore } from '~/stores/editor/InteractStore';
 import { interactStore, setInteractStore, toolStore } from '~/stores/EditorStores';
+import { disposeWebGLCanvas } from '../../../../../../support/e2e';
 import { buildLayer, resetStore, setupWebGL } from '../../../../history/helpers';
 
 const args = (x: number, y: number, event?: PointerEvent) => ({
@@ -30,7 +30,7 @@ describe('RectSelection (e2e)', () => {
   afterEach(() => {
     selectionManager.clearAll();
     historyManager.clearHistory();
-    layerManager.disposeAll();
+    disposeWebGLCanvas();
     canvas.remove();
   });
 

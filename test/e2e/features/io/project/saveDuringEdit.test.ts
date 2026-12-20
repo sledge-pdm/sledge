@@ -1,13 +1,13 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { unpackProjectV3 } from '@sledge-pdm/core';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { projectSession } from '~/engine';
 import { ProjectLoader } from '~/features/io/project/ProjectLoader';
 import { saveProject } from '~/features/io/project/ProjectSave';
-import { layerManager } from '~/features/layer/frasco/LayerManager';
 import { CURRENT_PROJECT_VERSION } from '~/features/project/Consts';
 import { setIOStore } from '~/stores/EditorStores';
-import { setProjectStore } from '~/stores/RuntimeProjectStore';
-import { unpackFromBytes } from '~/utils/msgpackr';
 import { setPlatform } from '~/utils/platform';
 import { TestMockPlatform } from '~/utils/platform/TestMockPlatform';
+import { disposeWebGLCanvas } from '../../../../support/e2e';
 import { buildLayer, registerLayers, resetStore, setupWebGL } from '../../history/helpers';
 
 const SIZE = 8;
@@ -51,7 +51,6 @@ describe('io/project/save interrupted by an undo (e2e)', () => {
     setIOStore('savedLocation', { path: 'C:/work', name: 'demo.sledge' });
     setIOStore('loadProjectVersion', { project: CURRENT_PROJECT_VERSION, sledge: '1.0.0' });
     setIOStore('recentFiles', []);
-    setProjectStore('snapshots', []);
 
     written = undefined;
     platform.dialog.save = vi.fn(async () => 'C:/work/demo.sledge') as any;
@@ -67,44 +66,47 @@ describe('io/project/save interrupted by an undo (e2e)', () => {
     platform.app.getVersion = vi.fn(async () => '1.2.3') as any;
   });
 
-  it('writes a file that still loads, with the history intact', async () => {
-    const layer = layerManager.getLayer('a');
-    const pattern = layer.readPixels();
-    layer.commitHistory();
-    layer.clear([0, 0, 0, 0]);
-    const cleared = layer.readPixels();
+  afterEach(() => {
+    vi.restoreAllMocks();
+    disposeWebGLCanvas();
+    document.body.innerHTML = '';
+  });
 
-    // packing a stack runs synchronously as far as the fence wait, so an undo on the next line lands
-    // inside the readback - the one moment where the snapshot can change under the export
-    const exportHistoryPacked = layer.exportHistoryPacked.bind(layer);
-    vi.spyOn(layer, 'exportHistoryPacked').mockImplementation(() => {
-      const packing = exportHistoryPacked();
-      layer.undo();
-      return packing;
+  it('writes a file that still loads, with the history intact', async () => {
+    const pattern = projectSession.exportLayerRgbaSync('a');
+    projectSession.clearLayer('a', { register: true });
+    const cleared = projectSession.exportLayerRgbaSync('a');
+
+    // Trigger an undo midway through chunk export to confirm the in-flight save remains pinned
+    // to the exact immutable point-in-time state when the save started.
+    let triggeredUndo = false;
+    const origExportChunk = projectSession.tileBacking.exportChunkAsync.bind(projectSession.tileBacking);
+    vi.spyOn(projectSession.tileBacking, 'exportChunkAsync').mockImplementation(async (id) => {
+      const res = await origExportChunk(id);
+      if (!triggeredUndo) {
+        triggeredUndo = true;
+        projectSession.undo();
+      }
+      return res;
     });
 
     expect(await saveProject('demo.sledge', 'C:/work')).toBe('saved');
     expect(written).toBeDefined();
 
-    const project = unpackFromBytes(written!);
-    const stacks = project.history.layerHistories['a'];
-    expect(stacks.undoStack).toHaveLength(1);
-    expect(stacks.redoStack).toHaveLength(1);
-    // the undo moved that snapshot across and swapped its pixels. a cache that ignored the swap would put
-    // the same bytes on both stacks.
-    expect(Array.from(stacks.redoStack[0].deflated)).not.toEqual(Array.from(stacks.undoStack[0].deflated));
+    const unpacked = unpackProjectV3(written!);
+    expect(unpacked.data.timeline).toHaveLength(2);
+    expect(unpacked.data.cursor).toBe(1);
 
-    const result = await ProjectLoader.fromProjectObj({ project }).load();
+    const result = await ProjectLoader.fromProjectObj({ project: written! }).load();
     expect(result.ok).toBe(true);
 
-    const reloaded = layerManager.getLayer('a');
-    // the layer buffer was read before the undo, so the file holds the state the save started from
-    sameBytes(reloaded.readPixels(), cleared);
+    // The save captured the pre-undo state, so reload starts on cleared, undo restores pattern, redo returns to cleared.
+    sameBytes(new Uint8Array(projectSession.exportLayerRgbaSync('a')), new Uint8Array(cleared));
 
-    reloaded.undo();
-    sameBytes(reloaded.readPixels(), pattern);
+    projectSession.undo();
+    sameBytes(new Uint8Array(projectSession.exportLayerRgbaSync('a')), new Uint8Array(pattern));
 
-    reloaded.redo();
-    sameBytes(reloaded.readPixels(), cleared);
+    projectSession.redo();
+    sameBytes(new Uint8Array(projectSession.exportLayerRgbaSync('a')), new Uint8Array(cleared));
   });
 });

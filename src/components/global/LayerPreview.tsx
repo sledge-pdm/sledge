@@ -1,11 +1,10 @@
 import { css } from '@acab/ecsstatic';
 import { Layer, Size2D } from '@sledge-pdm/core';
-import { LayerThumbnail } from '@sledge-pdm/frasco';
 import { color } from '@sledge-pdm/ui';
-import { Component, createEffect, createMemo, onCleanup, onMount } from 'solid-js';
-import { layerManager } from '~/features/layer/frasco/LayerManager';
-import { projectStore } from '~/stores/RuntimeProjectStore';
-import { calcPreviewSize, calcThumbnailScale } from '~/utils/ThumbnailUtils';
+import { Component, createEffect, createMemo, onCleanup } from 'solid-js';
+import { projectSession } from '~/engine';
+import { getLayerSurfaceRevision, projectStore } from '~/stores/RuntimeProjectStore';
+import { calcPreviewSize } from '~/utils/ThumbnailUtils';
 
 const canvas = css`
   width: 100%;
@@ -15,26 +14,21 @@ const canvas = css`
 
 interface Props {
   layer: Layer;
-  // どちらを基準にするかを明示的に指定
   sizingMode: 'width-based' | 'height-based';
-  // 基準となる値
   referenceSize: number;
-  // 最大値制限（オプション）
   maxWidth?: number;
   maxHeight?: number;
-  // maxに抵触した際の挙動
   fitMode?: 'contain' | 'cover'; // default: 'contain'
   withBorder?: boolean;
   onClick?: (e: MouseEvent) => void;
 }
 
 const LayerPreview: Component<Props> = (props: Props) => {
-  let canvasRef: HTMLCanvasElement;
-  let ctx: CanvasRenderingContext2D;
+  let canvasRef: HTMLCanvasElement | undefined;
+  let ctx: CanvasRenderingContext2D | null = null;
+  let rafId = 0;
+  let hasRenderedOnce = false;
 
-  let thumbnail: LayerThumbnail | undefined = undefined;
-  let currentLayerId: string | undefined;
-  let currentScale = 0;
   const size = createMemo<Size2D>(() => {
     const canvasSize = {
       width: projectStore.canvas.size.width,
@@ -50,79 +44,61 @@ const LayerPreview: Component<Props> = (props: Props) => {
     });
   });
 
-  const disposeThumbnail = () => {
-    if (thumbnail) {
-      thumbnail.dispose();
-      thumbnail = undefined;
-    }
-    currentLayerId = undefined;
-    currentScale = 0;
-  };
-
-  const setupThumbnail = () => {
-    if (!canvasRef || !ctx) return;
-    const { width, height } = projectStore.canvas.size;
-    const nextScale = calcThumbnailScale(width, height);
-    if (thumbnail && currentLayerId === props.layer.id && currentScale === nextScale) {
-      return;
-    }
-
-    disposeThumbnail();
-    const frascoLayer = layerManager.getLayerOptional(props.layer.id);
-    if (!frascoLayer) return () => {};
-    thumbnail = new LayerThumbnail(frascoLayer, { scale: nextScale });
-    const removeUpdateListener = thumbnail.onUpdate(() => {
-      performUpdate();
-    });
-    currentLayerId = props.layer.id;
-    currentScale = nextScale;
-    performUpdate();
-
-    return () => {
-      removeUpdateListener();
-    };
-  };
-
-  let mountCleanup: (() => void) | undefined;
-  onMount(() => {
-    mountCleanup = setupThumbnail();
-  });
-  onCleanup(() => {
-    mountCleanup?.();
-    disposeThumbnail();
-  });
-
-  createEffect(() => {
-    projectStore.canvas.size.width;
-    projectStore.canvas.size.height;
-    props.layer.id;
-    const cleanup = setupThumbnail();
-    if (!cleanup) return;
-    return () => cleanup();
-  });
-
-  createEffect(() => {
-    size();
-    performUpdate();
-  });
-
   const performUpdate = () => {
+    if (!canvasRef || !ctx || !props.layer) return;
     const previewWidth = Math.round(size().width);
     const previewHeight = Math.round(size().height);
-    if (previewWidth === 0 || previewHeight === 0) return;
+    if (previewWidth <= 0 || previewHeight <= 0) return;
+
     if (canvasRef.width !== previewWidth || canvasRef.height !== previewHeight) {
       canvasRef.width = previewWidth;
       canvasRef.height = previewHeight;
       canvasRef.style.width = `${previewWidth}px`;
       canvasRef.style.height = `${previewHeight}px`;
     }
-    const preview = thumbnail?.getImageData(previewWidth, previewHeight);
+
+    const preview = projectSession.renderLayerThumbnailSync(props.layer.id, {
+      width: previewWidth,
+      height: previewHeight,
+    });
     if (preview) {
       ctx.putImageData(preview, 0, 0);
+    } else {
+      ctx.clearRect(0, 0, previewWidth, previewHeight);
     }
   };
 
-  // const transparent_bg_color = '#00000020';
+  const scheduleUpdate = () => {
+    if (!hasRenderedOnce) {
+      hasRenderedOnce = true;
+      performUpdate();
+      return;
+    }
+    if (rafId) return;
+    rafId = requestAnimationFrame(() => {
+      rafId = 0;
+      performUpdate();
+    });
+  };
+
+  onCleanup(() => {
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+  });
+
+  // Re-render ONLY when this specific layer's surface changes or canvas/preview dimensions change
+  createEffect(() => {
+    const layerId = props.layer?.id;
+    if (!layerId) return;
+    getLayerSurfaceRevision(layerId);
+    size();
+    projectStore.canvas.size.width;
+    projectStore.canvas.size.height;
+    scheduleUpdate();
+  });
+
   const gridSize = () => 8;
 
   return (
@@ -139,7 +115,8 @@ const LayerPreview: Component<Props> = (props: Props) => {
         class={canvas}
         ref={(el) => {
           canvasRef = el;
-          ctx = canvasRef.getContext('2d')!;
+          ctx = canvasRef.getContext('2d');
+          performUpdate();
         }}
         style={{
           'image-rendering': 'pixelated',

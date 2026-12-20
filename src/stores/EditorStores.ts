@@ -12,12 +12,12 @@ import { LastSettingsStore, defaultLastSettingsStore } from '~/stores/global/Las
 
 export const initEditorStore = () => {
   const [appearanceStore, setAppearanceStore] = createStore<AppearanceStore>(createDefaultAppearanceStore());
-  const [colorStore, setColorStore] = createStore<ColorStore>(defaultColorStore);
-  const [ioStore, setIOStore] = createStore<IOStore>(defaultIOStore);
-  const [interactStore, setInteractStore] = createStore<InteractStore>(defaultInteractStore);
-  const [logStore, setLogStore] = createStore<LogStore>(defaultLogStore);
-  const [toolStore, setToolStore] = createStore<ToolStore>(defaultToolStore);
-  const [lastSettingsStore, setLastSettingsStore] = createStore<LastSettingsStore>(defaultLastSettingsStore);
+  const [colorStore, setColorStore] = createStore<ColorStore>(structuredClone(defaultColorStore));
+  const [ioStore, setIOStore] = createStore<IOStore>(structuredClone(defaultIOStore));
+  const [interactStore, setInteractStore] = createStore<InteractStore>(structuredClone(defaultInteractStore));
+  const [logStore, setLogStore] = createStore<LogStore>(structuredClone(defaultLogStore));
+  const [toolStore, setToolStore] = createStore<ToolStore>({ ...defaultToolStore });
+  const [lastSettingsStore, setLastSettingsStore] = createStore<LastSettingsStore>(structuredClone(defaultLastSettingsStore));
 
   return {
     appearanceStore,

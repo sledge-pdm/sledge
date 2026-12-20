@@ -1,12 +1,9 @@
 import { toUint8Array } from '@sledge-pdm/core';
+import { projectSession } from '~/engine';
 import { runExclusive } from '~/features/busy';
 import { refuseIfExclusiveEditSession } from '~/features/edit_session';
-import { doCommands } from '~/features/history';
-import { LayerReorderCommand } from '~/features/history/command/layer/LayerReorderCommand';
-import { cutPasteSnippet } from '~/features/history/commands';
 import { createEntryFromRawBuffer, insertEntry, selectEntry } from '~/features/image_pool';
 import { activeIndex, addLayerTo, findLayerById, setLayerProp } from '~/features/layer';
-import { layerManager } from '~/features/layer/frasco/LayerManager';
 import { getOperationTargetLayerIds } from '~/features/layer/service';
 import { logSystemError, logUserError, logUserSuccess } from '~/features/log';
 import { selectionManager } from '~/features/selection/SelectionManager';
@@ -14,6 +11,7 @@ import { cancelSelection, deleteSelectedArea, getCurrentSelectionBuffer } from '
 import { interactStore, setInteractStore } from '~/stores/EditorStores';
 import { projectStore } from '~/stores/RuntimeProjectStore';
 import { clipboard, image } from '~/utils/platform';
+import { updateFrascoCanvas } from '~/webgl/service';
 import { isInputFocused, tryGetImageFromClipboard, tryGetTextFromClipboard } from './ClipboardUtils';
 
 const LOG_LABEL = 'ClipboardActions';
@@ -22,12 +20,9 @@ export async function clipboardCopy(e?: ClipboardEvent): Promise<'layer' | 'sele
   return await runExclusive('clipboardCopy', () => copyInternal(e));
 }
 
-/** @description the copy itself, without taking the window - a cut runs this inside its own period. */
 async function copyInternal(e?: ClipboardEvent): Promise<'layer' | 'selection' | undefined> {
   const inputFocused = isInputFocused();
   if (inputFocused) return;
-  // a floating move's pixels are not in the layer yet, so a copy taken now would read the hole they left
-  // rather than what the user can see. covers the cut that runs this as its first half, too.
   if (refuseIfExclusiveEditSession('copying')) return;
   e?.preventDefault();
 
@@ -49,8 +44,8 @@ async function copyInternal(e?: ClipboardEvent): Promise<'layer' | 'selection' |
       logUserSuccess('layer copied!', { label: LOG_LABEL });
       return 'layer';
     }
-  } catch (e) {
-    logUserError('copy failed.', { label: LOG_LABEL, details: [e] });
+  } catch (err) {
+    logUserError('copy failed.', { label: LOG_LABEL, details: [err] });
   }
 }
 
@@ -64,8 +59,6 @@ async function cutInternal(e?: ClipboardEvent, layerIds?: string[]) {
   e?.preventDefault();
 
   const targets = getOperationTargetLayerIds(layerIds);
-  // A layer-list action always cuts whole layers. Multiple selected layers also take precedence over
-  // a pixel selection; the single-layer canvas action retains its selection-copy/delete behavior.
   if (layerIds !== undefined || targets.length > 1 || !selectionManager.hasSelection()) {
     if (refuseIfExclusiveEditSession('cutting')) return;
     if (targets.length === 0) return;
@@ -80,15 +73,13 @@ async function cutInternal(e?: ClipboardEvent, layerIds?: string[]) {
     return;
   }
 
-  // the copy is the first half of the cut, not an operation of its own: it runs inside the window the cut
-  // already holds, so the delete below removes exactly what was copied.
-  const copyMode = await copyInternal(e); // this doesn't add history
+  const copyMode = await copyInternal(e);
   if (!copyMode) return;
 
   deleteSelectedArea({
     layerId: projectStore.layers.state.activeLayerId,
     noAction: false,
-  }); // history added
+  });
 }
 
 function getClipboardLayerIds(text: string): string[] | undefined {
@@ -103,25 +94,27 @@ function getClipboardLayerIds(text: string): string[] | undefined {
 }
 
 function pasteLayers(layerIds: string[]) {
-  const sources = layerIds.map((id) => findLayerById(id));
-  // Do not partially paste a group whose source layers have been removed.
-  if (sources.some((layer) => !layer || !layerManager.getLayerOptional(layer.id))) return;
-  const layers = sources.map((layer) => layer!);
-  if (layers.every((layer) => layer.cutFreeze)) {
+  const sources = layerIds.map((id) => ({ meta: findLayerById(id), v3: projectSession.getLayer(id) }));
+  if (sources.some((s) => !s.meta || !s.v3)) return;
+  const layers = sources.map((s) => ({ meta: s.meta!, v3: s.v3! }));
+
+  if (layers.every((l) => l.meta.cutFreeze)) {
     const beforeOrder = projectStore.layers.layers.map((layer) => layer.id);
     const targetIndex = activeIndex();
     const remaining = beforeOrder.filter((id) => !layerIds.includes(id));
     const insertIndex = beforeOrder.slice(0, Math.max(0, targetIndex)).filter((id) => !layerIds.includes(id)).length;
     const afterOrder = [...remaining.slice(0, insertIndex), ...layerIds, ...remaining.slice(insertIndex)];
-    layers.forEach((layer) => setLayerProp(layer.id, 'cutFreeze', false, { register: false }));
-    doCommands(new LayerReorderCommand({ beforeOrder, afterOrder }), {
-      context: { icon: '/assets/icons/context_menu/cut.png', description: `paste ${layers.length} cut layers` },
+    layers.forEach((l) => setLayerProp(l.meta.id, 'cutFreeze', false, { register: false }));
+    projectSession.reorderLayers(afterOrder, {
+      register: true,
+      label: `paste ${layers.length} cut layers`,
+      icon: '/assets/icons/context_menu/cut.png',
     });
+    updateFrascoCanvas('paste cut layers');
   } else {
     const insertIndex = activeIndex();
-    layers.forEach((layer, index) => {
-      const buffer = layerManager.exportRawCanvas(layer.id);
-      addLayerTo(insertIndex + index, { ...layer, cutFreeze: false }, { initImage: buffer, register: false, uniqueName: false });
+    layers.forEach((l, index) => {
+      addLayerTo(insertIndex + index, { ...l.meta, cutFreeze: false }, { initSurface: l.v3.surface, register: false, uniqueName: false });
     });
   }
 }
@@ -133,9 +126,6 @@ export async function clipboardPaste(e?: ClipboardEvent) {
 async function pasteInternal(e?: ClipboardEvent) {
   const inputFocused = isInputFocused();
   if (inputFocused) return;
-  // this used to lean on `hasSelection()` below to fold away a move in flight, but a move starts by
-  // clearing the selection it lifted (see `MoveTool.startMove`), so that test never saw one and a paste
-  // went ahead with the move still floating over a layer it was about to edit.
   if (refuseIfExclusiveEditSession('pasting')) return;
   e?.preventDefault();
 
@@ -152,25 +142,18 @@ async function pasteInternal(e?: ClipboardEvent) {
       }
       const srcLayer = findLayerById(textData);
       if (srcLayer) {
-        const srcFrascoLayer = layerManager.getLayerOptional(textData);
-        if (!srcFrascoLayer) {
+        const srcV3 = projectSession.getLayer(textData);
+        if (!srcV3) {
           logUserError('layer buffer not found.', { label: LOG_LABEL });
           return;
         }
-        const srcBuffer = new Uint8ClampedArray(srcFrascoLayer.readPixels({ flipY: true }));
         const isCut = srcLayer.cutFreeze;
-        setLayerProp(srcLayer.id, 'cutFreeze', false, { register: false });
-        if (srcLayer && isCut) {
-          // const activeLayerIdBefore = activeLayer().id;
-          // const sourcePackedSnapshot = getPackedLayerSnapshot(unfreezedSourceLayer.id);
-          // const sourceIndex = getLayerIndex(unfreezedSourceLayer.id);
-
+        if (isCut) {
           const insertIndex = activeIndex();
-          const { commands, context } = cutPasteSnippet(insertIndex, srcLayer, srcBuffer);
-          doCommands(commands, { context });
-          // removeLayer(unfreezedSourceLayer.id, { register: false });
+          projectSession.moveCutLayer(srcLayer.id, insertIndex, { register: true });
+          updateFrascoCanvas('paste cut layer');
         } else {
-          addLayerTo(activeIndex(), srcLayer, { initImage: srcBuffer, register: false, uniqueName: false });
+          addLayerTo(activeIndex(), srcLayer, { initSurface: srcV3.surface, register: false, uniqueName: false });
         }
       }
     } else {
@@ -178,12 +161,12 @@ async function pasteInternal(e?: ClipboardEvent) {
       const data = await tryGetImageFromClipboard();
       if (data) {
         const { buffer, width, height } = data;
-        const { entry, image } = await createEntryFromRawBuffer(buffer, width, height);
+        const { entry, image: poolImg } = await createEntryFromRawBuffer(buffer, width, height);
         entry.descriptionName = '[ from clipboard ]';
         const placementPos = interactStore.placementPosition ?? { x: 0, y: 0 };
         entry.transform.x = placementPos.x;
         entry.transform.y = placementPos.y;
-        insertEntry(entry, image);
+        insertEntry(entry, poolImg);
         selectEntry(entry.id);
         logUserSuccess('pasted!', { label: LOG_LABEL });
       } else {

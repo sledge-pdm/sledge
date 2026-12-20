@@ -1,13 +1,15 @@
 import { render } from 'solid-js/web';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import LayerItem from '~/components/section/editor/layer/LayerItem';
+import { projectSession } from '~/engine';
 import { runExclusive } from '~/features/busy';
 import { selectionManager } from '~/features/selection/SelectionManager';
 import SelectionMask from '~/features/selection/SelectionMask';
-import { projectStore, setProjectStore } from '~/stores/RuntimeProjectStore';
+import { projectStore } from '~/stores/RuntimeProjectStore';
 import { closeContextMenu } from '~/utils/contextMenu/store';
 import { setPlatform } from '~/utils/platform';
 import { TestMockPlatform } from '~/utils/platform/TestMockPlatform';
+import { disposeWebGLCanvas } from '../../../support/e2e';
 import { buildLayer, registerLayers, resetStore, setupWebGL } from '../../features/history/helpers';
 
 describe('LayerItem Cut context menu (e2e)', () => {
@@ -31,6 +33,7 @@ describe('LayerItem Cut context menu (e2e)', () => {
   afterEach(() => {
     closeContextMenu();
     dispose?.();
+    disposeWebGLCanvas();
     document.body.innerHTML = '';
   });
 
@@ -47,8 +50,7 @@ describe('LayerItem Cut context menu (e2e)', () => {
   };
 
   it('offers Cut for the selected group shown in the label without activating the clicked layer', async () => {
-    setProjectStore('layers', 'state', 'selectionEnabled', true);
-    setProjectStore('layers', 'state', 'selected', new Set(['selected-b', 'selected-a']));
+    projectSession.setLayerSelectionUI(true, new Set(['selected-b', 'selected-a']));
     const writeText = vi.spyOn(platform.clipboard, 'writeText');
     openMenu();
     expect(document.querySelector('ul.menu')?.textContent).toContain('2 layers: selected-a, selected-b');

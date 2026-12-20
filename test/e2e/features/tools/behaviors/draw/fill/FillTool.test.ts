@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { projectSession } from '~/engine';
 import { historyManager } from '~/features/history';
-import { layerManager } from '~/features/layer/frasco/LayerManager';
 import { selectionManager } from '~/features/selection/SelectionManager';
 import SelectionMask from '~/features/selection/SelectionMask';
 import { defaultInteractStore } from '~/stores/editor/InteractStore';
 import { setInteractStore, setToolStore, toolStore } from '~/stores/EditorStores';
-import { buildLayer, resetStore, setupWebGL } from '../../../../history/helpers';
+import { disposeWebGLCanvas } from '../../../../../../support/e2e';
+import { buildLayer, registerLayers, resetStore, setupWebGL } from '../../../../history/helpers';
 
 const args = (x: number, y: number, presetName = 'default') => ({
   layerId: 'layer-1',
@@ -15,7 +16,7 @@ const args = (x: number, y: number, presetName = 'default') => ({
   presetName,
 });
 
-const readR = (x: number, y: number) => layerManager.readPixelCanvas('layer-1', x, y)?.[0] ?? 0;
+const readR = (x: number, y: number) => projectSession.readPixelSync('layer-1', x, y)?.[0] ?? 0;
 
 describe('FillTool (e2e)', () => {
   let canvas: HTMLCanvasElement;
@@ -36,12 +37,12 @@ describe('FillTool (e2e)', () => {
   afterEach(() => {
     selectionManager.clearAll();
     historyManager.clearHistory();
-    layerManager.disposeAll();
+    disposeWebGLCanvas();
     canvas.remove();
   });
 
   it('returns no-op when pointer is outside canvas', () => {
-    layerManager.registerLayer('layer-1', new Uint8ClampedArray(3 * 3 * 4), 3, 3, { inputSpace: 'layer' });
+    registerLayers([buildLayer('layer-1')], 3, 3, new Uint8ClampedArray(3 * 3 * 4));
     setInteractStore('isPointerOnCanvas', false);
     const ToolCtor = toolStore.tools.fill.behavior.constructor as new () => {
       onStart: (args: any) => { shouldUpdate: boolean };
@@ -63,7 +64,7 @@ describe('FillTool (e2e)', () => {
       base[idx + 2] = 1;
       base[idx + 3] = 255;
     }
-    layerManager.registerLayer('layer-1', base, 3, 3, { inputSpace: 'layer' });
+    registerLayers([buildLayer('layer-1')], 3, 3, base);
     const ToolCtor = toolStore.tools.fill.behavior.constructor as new () => {
       onStart: (args: any) => { shouldUpdate: boolean };
     };
@@ -79,7 +80,7 @@ describe('FillTool (e2e)', () => {
   });
 
   it('applies area-fill only on selection mask when selectionFillMode is area', () => {
-    layerManager.registerLayer('layer-1', new Uint8ClampedArray(3 * 3 * 4), 3, 3, { inputSpace: 'layer' });
+    registerLayers([buildLayer('layer-1')], 3, 3, new Uint8ClampedArray(3 * 3 * 4));
     const mask = new SelectionMask(3, 3);
     mask.setFlag({ x: 0, y: 0 }, 1);
     mask.setFlag({ x: 2, y: 2 }, 1);
@@ -110,7 +111,7 @@ describe('FillTool (e2e)', () => {
       base[i * 4 + 2] = 10;
       base[i * 4 + 3] = 255;
     }
-    layerManager.registerLayer('layer-1', base, 3, 3, { inputSpace: 'layer' });
+    registerLayers([buildLayer('layer-1')], 3, 3, base);
     const mask = new SelectionMask(3, 3);
     mask.setFlag({ x: 1, y: 1 }, 1);
     selectionManager.setBack(mask);
@@ -139,7 +140,7 @@ describe('FillTool (e2e)', () => {
       base[i * 4 + 2] = 5;
       base[i * 4 + 3] = 255;
     }
-    layerManager.registerLayer('layer-1', base, 3, 3, { inputSpace: 'layer' });
+    registerLayers([buildLayer('layer-1')], 3, 3, base);
     const mask = new SelectionMask(3, 3);
     mask.setFlag({ x: 0, y: 0 }, 1);
     selectionManager.setBack(mask);
@@ -161,7 +162,7 @@ describe('FillTool (e2e)', () => {
   });
 
   it('returns no-op when preset is missing', () => {
-    layerManager.registerLayer('layer-1', new Uint8ClampedArray(3 * 3 * 4), 3, 3, { inputSpace: 'layer' });
+    registerLayers([buildLayer('layer-1')], 3, 3, new Uint8ClampedArray(3 * 3 * 4));
     const ToolCtor = toolStore.tools.fill.behavior.constructor as new () => {
       onStart: (args: any) => { shouldUpdate: boolean };
       onMove: (args: any) => { shouldUpdate: boolean };

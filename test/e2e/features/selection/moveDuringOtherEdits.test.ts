@@ -1,14 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { projectSession } from '~/engine';
 import { applyEffect } from '~/features/effect/Effects';
 import { historyManager, tryUndo } from '~/features/history';
-import { layerManager } from '~/features/layer/frasco/LayerManager';
 import { clearLayer, mergeToBelowLayer } from '~/features/layer/service';
 import { floatingMoveManager } from '~/features/selection/FloatingMoveManager';
 import { selectionManager } from '~/features/selection/SelectionManager';
 import SelectionMask from '~/features/selection/SelectionMask';
 import { setInteractStore, toolStore } from '~/stores/EditorStores';
 import { defaultInteractStore } from '~/stores/editor/InteractStore';
-import { buildLayer, resetStore, setupWebGL } from '../history/helpers';
+import { disposeWebGLCanvas } from '../../../support/e2e';
+import { buildLayer, registerLayers, resetStore, setupWebGL } from '../history/helpers';
 
 const args = (x: number, y: number) => ({
   layerId: 'layer-1',
@@ -44,17 +45,15 @@ describe('a move floating while something else edits (e2e)', () => {
     floatingMoveManager.cancel();
     selectionManager.clearAll();
     historyManager.clearHistory();
-    layerManager.disposeAll();
+    disposeWebGLCanvas();
     canvas.remove();
   });
 
   it('spends the first undo on cancelling the move and the next one on history', () => {
-    layerManager.registerLayer('layer-1', RED_TOP_LEFT(), 3, 2, { inputSpace: 'canvas' });
+    registerLayers([buildLayer('layer-1')], 3, 2, RED_TOP_LEFT());
 
     // something in history to undo, so we can tell "the move was cancelled" apart from "nothing happened"
-    const layer = layerManager.getLayer('layer-1');
-    layer.commitHistory(undefined, { context: { tool: 'clear' } });
-    layer.clear([0, 0, 0, 0]);
+    projectSession.clearLayer('layer-1', { register: true });
     expect(historyManager.canUndo()).toBe(true);
     expect(historyManager.getUndoStack().length).toBe(1);
 
@@ -69,16 +68,16 @@ describe('a move floating while something else edits (e2e)', () => {
     // the project for one keypress
     expect(floatingMoveManager.isMoving()).toBe(false);
     expect(historyManager.getUndoStack().length).toBe(1);
-    expect(layerManager.readPixelCanvas('layer-1', 0, 0)).toEqual([0, 0, 0, 0]);
+    expect(projectSession.readPixelSync('layer-1', 0, 0)).toEqual([0, 0, 0, 0]);
 
     tryUndo();
 
     expect(historyManager.getUndoStack().length).toBe(0);
-    expect(layerManager.readPixelCanvas('layer-1', 0, 0)).toEqual([255, 0, 0, 255]);
+    expect(projectSession.readPixelSync('layer-1', 0, 0)).toEqual([255, 0, 0, 255]);
   });
 
   it('keeps an edit that landed on the layer while the move was floating', () => {
-    layerManager.registerLayer('layer-1', RED_TOP_LEFT(), 3, 2, { inputSpace: 'canvas' });
+    registerLayers([buildLayer('layer-1')], 3, 2, RED_TOP_LEFT());
 
     const selection = new SelectionMask(3, 2);
     selection.setFlag({ x: 0, y: 0 }, 1);
@@ -89,38 +88,39 @@ describe('a move floating while something else edits (e2e)', () => {
     tool.onMove(args(1, 0));
 
     // reach past the guard the way an unguarded path would, so this stays a test of the commit itself:
-    // the commit used to compose over the copy taken at startMove, which threw away anything written to
-    // the layer in between.
-    const layer = layerManager.getLayer('layer-1');
-    layer.commitHistory(undefined, { context: { tool: 'clear' } });
-    layer.writePixels(new Uint8ClampedArray([0, 255, 0, 255]), { bounds: { x: 2, y: 1, width: 1, height: 1 } });
-    expect(layerManager.readPixelCanvas('layer-1', 2, 0)).toEqual([0, 255, 0, 255]);
+    // the commit composes over the current committed surface, preserving anything written in between.
+    const edited = RED_TOP_LEFT();
+    // top-down (x=2, y=0) -> index 2
+    edited[2 * 4 + 0] = 0;
+    edited[2 * 4 + 1] = 255;
+    edited[2 * 4 + 2] = 0;
+    edited[2 * 4 + 3] = 255;
+    projectSession.replaceLayerPixels('layer-1', edited, { register: true });
+    expect(projectSession.readPixelSync('layer-1', 2, 0)).toEqual([0, 255, 0, 255]);
 
     floatingMoveManager.commit();
 
     // the moved pixel landed where it was dragged to...
-    expect(layerManager.readPixelCanvas('layer-1', 1, 0)).toEqual([255, 0, 0, 255]);
+    expect(projectSession.readPixelSync('layer-1', 1, 0)).toEqual([255, 0, 0, 255]);
     // ...and the pixel written while it floated is still there
-    expect(layerManager.readPixelCanvas('layer-1', 2, 0)).toEqual([0, 255, 0, 255]);
+    expect(projectSession.readPixelSync('layer-1', 2, 0)).toEqual([0, 255, 0, 255]);
   });
 
   it('turns down an effect rather than letting the commit undo it', () => {
-    layerManager.registerLayer('layer-1', RED_TOP_LEFT(), 3, 2, { inputSpace: 'canvas' });
+    registerLayers([buildLayer('layer-1')], 3, 2, RED_TOP_LEFT());
 
     const tool = newMoveTool();
     tool.onStart(args(0, 0));
     tool.onMove(args(1, 1));
 
-    let ran = false;
-    applyEffect('layer-1', 'invert', () => {
-      ran = true;
-    });
+    const applied = applyEffect('layer-1', 'invert', { kind: 'invert' });
 
-    expect(ran).toBe(false);
+    expect(applied).toBe(false);
+    expect(projectSession.readPixelSync('layer-1', 0, 0)).toEqual([255, 0, 0, 255]);
   });
 
   it('turns down a layer clear while a move is floating', () => {
-    layerManager.registerLayer('layer-1', RED_TOP_LEFT(), 3, 2, { inputSpace: 'canvas' });
+    registerLayers([buildLayer('layer-1')], 3, 2, RED_TOP_LEFT());
 
     const tool = newMoveTool();
     tool.onStart(args(0, 0));
@@ -129,16 +129,15 @@ describe('a move floating while something else edits (e2e)', () => {
     // clearLayer is the entry the keyboard shortcut and the layer panel both reach
     clearLayer('layer-1');
 
-    expect(layerManager.readPixelCanvas('layer-1', 0, 0)).toEqual([255, 0, 0, 255]);
+    expect(projectSession.readPixelSync('layer-1', 0, 0)).toEqual([255, 0, 0, 255]);
   });
 
   it('turns down a merge down while a move is floating', () => {
-    // the merge composes from the layer textures, so the floating pixels are not in what it writes - and it
-    // then removes the layer they were lifted from, which drops the move on the backstop in
-    // `LayerRemoveCommand`. the user's move would disappear from the merged result without a word.
-    resetStore([buildLayer('layer-1'), buildLayer('layer-2')], { width: 3, height: 2 });
-    layerManager.registerLayer('layer-1', RED_TOP_LEFT(), 3, 2, { inputSpace: 'canvas' });
-    layerManager.registerLayer('layer-2', new Uint8ClampedArray(3 * 2 * 4), 3, 2, { inputSpace: 'canvas' });
+    const l1 = buildLayer('layer-1');
+    const l2 = buildLayer('layer-2');
+    resetStore([l1, l2], { width: 3, height: 2 });
+    registerLayers([l1], 3, 2, RED_TOP_LEFT());
+    registerLayers([l2], 3, 2, new Uint8ClampedArray(3 * 2 * 4));
 
     const tool = newMoveTool();
     tool.onStart(args(0, 0));
@@ -152,17 +151,19 @@ describe('a move floating while something else edits (e2e)', () => {
   });
 
   it('comes to rest when the layer it was lifted from is gone', () => {
-    layerManager.registerLayer('layer-1', RED_TOP_LEFT(), 3, 2, { inputSpace: 'canvas' });
+    const l1 = buildLayer('layer-1');
+    const l2 = buildLayer('layer-2');
+    resetStore([l1, l2], { width: 3, height: 2 });
+    registerLayers([l1], 3, 2, RED_TOP_LEFT());
 
     const tool = newMoveTool();
     tool.onStart(args(0, 0));
     tool.onMove(args(1, 1));
     expect(floatingMoveManager.isMoving()).toBe(true);
 
-    layerManager.removeLayer('layer-1');
+    projectSession.removeLayer('layer-1', { register: false });
 
-    // the commit used to return before resetting, which left the move floating over a layer that no longer
-    // existed - nothing could commit or cancel it again
+    // commit must reset cleanly instead of leaving the move floating over a missing layer
     floatingMoveManager.commit();
 
     expect(floatingMoveManager.isMoving()).toBe(false);

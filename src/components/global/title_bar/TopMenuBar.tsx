@@ -290,15 +290,13 @@ Unsaved changes will be discarded!`);
           type: 'item',
           label: 'rotate 90 (right).',
           icon: '/assets/icons/context_menu/canvas_rotate_clockwise.png',
-          // layer coordinate ccw = canvas cw
-          onSelect: () => rotateAllLayer('ccw'),
+          onSelect: () => rotateAllLayer('cw'),
         },
         {
           type: 'item',
           label: 'rotate 90 (left).',
           icon: '/assets/icons/context_menu/canvas_rotate_counterclockwise.png',
-          // layer coordinate ccw = canvas cw
-          onSelect: () => rotateAllLayer('cw'),
+          onSelect: () => rotateAllLayer('ccw'),
         },
       ],
     };

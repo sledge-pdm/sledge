@@ -1,20 +1,7 @@
-import { transparent } from '@sledge-pdm/core';
-import { activeLayer, allLayers } from '~/features/layer';
-import { layerManager } from '~/features/layer/frasco/LayerManager';
+import { projectSession } from '~/engine';
+import { activeLayer } from '~/features/layer';
 import { projectStore } from '~/stores/RuntimeProjectStore';
-import { frascoRenderer } from '~/webgl/FrascoRenderer';
 import type { ColorSelectionSource, ColorSelectionTarget } from './types';
-
-function flipBufferVertically(buffer: Uint8ClampedArray, width: number, height: number): Uint8ClampedArray {
-  const stride = width * 4;
-  const flipped = new Uint8ClampedArray(buffer.length);
-  for (let y = 0; y < height; y++) {
-    const srcOffset = y * stride;
-    const dstOffset = (height - 1 - y) * stride;
-    flipped.set(buffer.subarray(srcOffset, srcOffset + stride), dstOffset);
-  }
-  return flipped;
-}
 
 export function buildColorSelectionSource(target: ColorSelectionTarget): ColorSelectionSource | undefined {
   const width = projectStore.canvas.size.width;
@@ -28,12 +15,11 @@ export function buildColorSelectionSource(target: ColorSelectionTarget): ColorSe
       target,
       width,
       height,
-      buffer: new Uint8ClampedArray(layerManager.exportRawCanvas(layer.id)),
+      buffer: new Uint8ClampedArray(projectSession.exportLayerRgbaSync(layer.id)),
     };
   }
 
-  if (!frascoRenderer) return;
-  const buffer = flipBufferVertically(frascoRenderer.renderLayersImmediate(allLayers(), transparent), width, height);
+  const buffer = projectSession.renderCompositeRgbaSync({ includeBaseLayer: false });
   if (buffer.length !== width * height * 4) return;
 
   return {

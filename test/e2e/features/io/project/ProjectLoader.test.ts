@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { projectSession } from '~/engine';
 import { ErrorTypes, ProjectLoader } from '~/features/io/project/ProjectLoader';
 import { isProjectChanged, markProjectChanged } from '~/features/project';
 import { CURRENT_PROJECT_VERSION } from '~/features/project/Consts';
 import { ioStore, setIOStore } from '~/stores/EditorStores';
-import { projectStore, setProjectStore } from '~/stores/RuntimeProjectStore';
+import { projectStore } from '~/stores/RuntimeProjectStore';
 import { setPlatform } from '~/utils/platform';
 import { TestMockPlatform } from '~/utils/platform/TestMockPlatform';
 
@@ -19,10 +20,7 @@ describe('io/project/ProjectLoader (e2e)', () => {
     setIOStore('recentFiles', []);
     markProjectChanged();
 
-    setProjectStore('canvas', 'size', { width: 16, height: 16 });
-    setProjectStore('layers', 'layers', []);
-    setProjectStore('layers', 'state', 'activeLayerId', '');
-    setProjectStore('layers', 'state', 'selected', new Set<string>());
+    projectSession.resetEmpty({ width: 16, height: 16 });
 
     platform.fs.exists = vi.fn(async () => true) as any;
     platform.app.getVersion = vi.fn(async () => '1.0.0') as any;

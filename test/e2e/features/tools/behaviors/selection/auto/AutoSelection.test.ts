@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { historyManager } from '~/features/history';
-import { layerManager } from '~/features/layer/frasco/LayerManager';
 import { selectionManager } from '~/features/selection/SelectionManager';
 import SelectionMask from '~/features/selection/SelectionMask';
 import { defaultInteractStore } from '~/stores/editor/InteractStore';
 import { setInteractStore, setToolStore, toolStore } from '~/stores/EditorStores';
-import { buildLayer, resetStore, setupWebGL } from '../../../../history/helpers';
+import { disposeWebGLCanvas } from '../../../../../../support/e2e';
+import { buildLayer, registerLayers, resetStore, setupWebGL } from '../../../../history/helpers';
 
 const args = (x: number, y: number, event?: PointerEvent) => ({
   layerId: 'layer-1',
@@ -32,7 +32,7 @@ describe('AutoSelection (e2e)', () => {
   afterEach(() => {
     selectionManager.clearAll();
     historyManager.clearHistory();
-    layerManager.disposeAll();
+    disposeWebGLCanvas();
     canvas.remove();
   });
 
@@ -48,7 +48,7 @@ describe('AutoSelection (e2e)', () => {
         buffer[idx + 3] = 255;
       }
     }
-    layerManager.registerLayer('layer-1', buffer, 4, 4, { inputSpace: 'layer' });
+    registerLayers([buildLayer('layer-1')], 4, 4, buffer);
     const ToolCtor = toolStore.tools.autoSelection.behavior.constructor as new () => {
       onStart: (args: any) => { shouldUpdate: boolean };
       onEnd: (args: any) => { shouldUpdate: boolean };
@@ -79,7 +79,7 @@ describe('AutoSelection (e2e)', () => {
         buffer[idx + 3] = 255;
       }
     }
-    layerManager.registerLayer('layer-1', buffer, 4, 4, { inputSpace: 'layer' });
+    registerLayers([buildLayer('layer-1')], 4, 4, buffer);
 
     const seed = new SelectionMask(4, 4);
     seed.setFlag({ x: 3, y: 3 }, 1);
@@ -107,7 +107,7 @@ describe('AutoSelection (e2e)', () => {
       buffer[i * 4 + 2] = 30;
       buffer[i * 4 + 3] = 255;
     }
-    layerManager.registerLayer('layer-1', buffer, 4, 4, { inputSpace: 'layer' });
+    registerLayers([buildLayer('layer-1')], 4, 4, buffer);
     const ToolCtor = toolStore.tools.autoSelection.behavior.constructor as new () => {
       onStart: (args: any) => { shouldUpdate: boolean };
       onMove: (args: any) => { shouldUpdate: boolean };

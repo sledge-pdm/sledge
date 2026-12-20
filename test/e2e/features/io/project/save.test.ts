@@ -1,13 +1,15 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { projectSession } from '~/engine';
 import { saveProject } from '~/features/io/project/ProjectSave';
 import { saveThumbnailExternal } from '~/features/io/project/ProjectThumbnail';
 import { isProjectChanged, markProjectChanged } from '~/features/project';
 import { CURRENT_PROJECT_VERSION } from '~/features/project/Consts';
+import { registerCurrentProjectSnapshot } from '~/features/snapshot';
 import { ioStore, setIOStore } from '~/stores/EditorStores';
-import { setProjectStore } from '~/stores/RuntimeProjectStore';
 import { eventBus } from '~/utils/EventBus';
 import { setPlatform } from '~/utils/platform';
 import { TestMockPlatform } from '~/utils/platform/TestMockPlatform';
+import { buildLayer } from '../../history/helpers';
 
 describe('io/project/save (e2e)', () => {
   let platform: TestMockPlatform;
@@ -23,11 +25,10 @@ describe('io/project/save (e2e)', () => {
     markProjectChanged();
     setIOStore('recentFiles', []);
 
-    setProjectStore('canvas', 'size', { width: 16, height: 16 });
-    setProjectStore('layers', 'layers', []);
-    setProjectStore('layers', 'state', 'activeLayerId', '');
-    setProjectStore('layers', 'state', 'selected', new Set<string>());
-    setProjectStore('snapshots', []);
+    const seed = new Uint8ClampedArray(16 * 16 * 4);
+    seed[0] = 255;
+    seed[3] = 255;
+    projectSession.resetWithLayers([{ ...buildLayer('a'), rgba: seed }], { width: 16, height: 16 });
 
     platform.dialog.save = vi.fn(async () => 'C:/work/demo.sledge') as any;
     platform.dialog.confirm = vi.fn(async () => true) as any;
@@ -38,6 +39,10 @@ describe('io/project/save (e2e)', () => {
     platform.fs.remove = vi.fn(async () => undefined) as any;
     platform.path.appDataDir = vi.fn(async () => 'C:/AppData') as any;
     platform.app.getVersion = vi.fn(async () => '1.2.3') as any;
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('reports the cancellation and emits cancel event when save dialog is cancelled', async () => {
@@ -136,19 +141,15 @@ describe('io/project/save (e2e)', () => {
     expect(isProjectChanged()).toBe(true);
   });
 
-  it('fails the save rather than dropping snapshots it could not read', async () => {
+  it('fails the save without overwriting when chunk export fails', async () => {
     setIOStore('openAs', 'project');
     setIOStore('savedLocation', { path: 'C:/work', name: 'demo.sledge' });
-    // the body of this snapshot lives only in the file this save is about to overwrite
-    setProjectStore('snapshots', [{ id: 's1', name: 'snap', description: undefined, createdAt: 0, project: undefined }]);
-    platform.fs.readFile = vi.fn(async () => {
-      throw new Error('read failed');
-    }) as any;
+    await registerCurrentProjectSnapshot('snap');
+    vi.spyOn(projectSession.tileBacking, 'exportChunkAsync').mockRejectedValueOnce(new Error('chunk export failed'));
 
     const result = await saveProject('demo.sledge', 'C:/work');
 
     expect(result).toBe('failed');
-    // writing a snapshot-less file over the only copy of them would lose them for good
     expect(platform.fs.writeFile).not.toHaveBeenCalled();
     expect(isProjectChanged()).toBe(true);
   });

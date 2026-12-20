@@ -2,8 +2,8 @@ import { css } from '@acab/ecsstatic';
 import { isTransparent, RGBA, RGBAToHex, transparent, Vec2 } from '@sledge-pdm/core';
 import { color, ColorBox, fonts } from '@sledge-pdm/ui';
 import { Component, Show } from 'solid-js';
+import { projectSession } from '~/engine';
 import { currentColor } from '~/features/color';
-import { layerManager } from '~/features/layer/frasco/LayerManager';
 import { getColorSelectionPreviewColor, getColorSelectionTargetColor, isColorSelectionPicking } from '~/features/selection/color_selection';
 import { interactStore } from '~/stores/EditorStores';
 import { projectStore } from '~/stores/RuntimeProjectStore';
@@ -35,7 +35,7 @@ const PipetteDetail: Component<Props> = (props) => {
     if (isColorSelectionPicking()) {
       return getColorSelectionPreviewColor(x, y);
     }
-    return layerManager.readPixelCanvas(projectStore.layers.state.activeLayerId, x, y);
+    return projectSession.readPixelSync(projectStore.layers.state.activeLayerId, x, y);
   };
 
   const currentReferenceColor = () => (isColorSelectionPicking() ? getColorSelectionTargetColor() : currentColor());

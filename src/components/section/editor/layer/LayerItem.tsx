@@ -5,6 +5,7 @@ import { clsx, Layer } from '@sledge-pdm/core';
 import { Checkbox, color, Icon, Light } from '@sledge-pdm/ui';
 import { Component, createSignal, onCleanup, onMount, Show } from 'solid-js';
 import LayerPreview from '~/components/global/LayerPreview';
+import { projectSession } from '~/engine';
 import { isBusy } from '~/features/busy';
 import { clipboardCut } from '~/features/io/clipboard/ClipboardActions';
 import { allLayers, findLayerById, mergeToBelowLayer, reorderLayer, setActiveLayerId, setLayerProp, toggleLayerVisibility } from '~/features/layer';
@@ -19,11 +20,10 @@ import {
   summarizeLayerNames,
 } from '~/features/layer/service';
 import { logUserWarn } from '~/features/log';
-import { projectStore, setProjectStore } from '~/stores/RuntimeProjectStore';
+import { projectStore } from '~/stores/RuntimeProjectStore';
 import { flexRow } from '~/styles/styles';
 import { showContextMenu } from '~/utils/contextMenu';
 import { ContextMenuItems } from '~/utils/ContextMenuItems';
-import { updateFrascoCanvas } from '~/webgl/service';
 
 const root = css`
   width: 100%;
@@ -152,28 +152,20 @@ const LayerItem: Component<LayerItemProps> = (props) => {
     e.stopPropagation();
     if (e.shiftKey) {
       if (!projectStore.layers.state.selectionEnabled) {
-        setProjectStore('layers', 'state', 'selectionEnabled', true);
-        setProjectStore('layers', 'state', 'selected', () => new Set<string>([props.layer.id]));
+        projectSession.setLayerSelectionUI(true, new Set<string>([props.layer.id]));
       } else {
-        setProjectStore('layers', 'state', 'selected', (set: Set<string>) => {
-          const updated = new Set(set);
-          if (updated.has(props.layer.id)) updated.delete(props.layer.id);
-          else updated.add(props.layer.id);
-          return updated;
-        });
+        const updated = new Set(projectStore.layers.state.selected);
+        if (updated.has(props.layer.id)) updated.delete(props.layer.id);
+        else updated.add(props.layer.id);
+        projectSession.setLayerSelectionUI(true, updated);
       }
     }
     setActiveLayerId(props.layer.id);
-    // not needed because setActiveLayerId calls it
-    // eventBus.emit('webgl:requestUpdate', { onlyDirty: false });
   };
 
   const onPreviewClicked = (e: MouseEvent) => {
     e.stopPropagation();
-    if (props.index !== -1) {
-      setProjectStore('layers', 'layers', props.index, 'enabled', (v: boolean) => !v);
-    }
-    updateFrascoCanvas('layer deactivated from layeritem');
+    setLayerProp(props.layer.id, 'enabled', !props.layer.enabled);
   };
 
   const handlePointerDown = (e: PointerEvent) => {
@@ -241,6 +233,7 @@ const LayerItem: Component<LayerItemProps> = (props) => {
       return false;
     }
     setLayerProp(layerId, 'name', newName);
+    return true;
   };
 
   return (

@@ -1,7 +1,6 @@
 // Layer domain models - Pure layer utilities and factories
 
-import { BaseLayer, BaseLayerColorMode, hexWithSharpToRGBA, Layer, LayerType } from '@sledge-pdm/core';
-import { BlendMode } from '@sledge-pdm/frasco';
+import { BaseLayer, BaseLayerColorMode, BlendMode, blendModeToIndex, hexWithSharpToRGBA, Layer, LayerType } from '@sledge-pdm/core';
 import { DropdownOption } from '@sledge-pdm/ui';
 import { v4 } from 'uuid';
 import { projectStore } from '~/stores/RuntimeProjectStore';
@@ -18,7 +17,7 @@ export const blendModeIds = {
   [BlendMode.vividLight]: 7,
 };
 
-export const getBlendModeId = (mode: BlendMode): number => blendModeIds[mode];
+export const getBlendModeId = (mode: BlendMode): number => blendModeToIndex(mode);
 
 export const blendModeOptions: DropdownOption<BlendMode>[] = Object.entries(BlendMode).map(([label, value]) => ({
   value,
@@ -52,7 +51,6 @@ export const getBaseLayerColor = (baseLayer: BaseLayer): [number, number, number
         const rgba = hexWithSharpToRGBA(baseLayer.customColor);
         return [rgba[0] / 255, rgba[1] / 255, rgba[2] / 255, rgba[3] / 255];
       }
-      // カスタム色が設定されていない場合は透明にフォールバック
       return [0, 0, 0, 0];
     default:
       return [0, 0, 0, 0];
@@ -87,21 +85,6 @@ export const fallbackLayerProps: CreateLayerProps = {
   cutFreeze: false,
 };
 
-function getTypeString(type: LayerType): string {
-  switch (type) {
-    case LayerType.Base:
-      return 'base layer.';
-    case LayerType.Dot:
-      return 'dot layer.';
-    case LayerType.Image:
-      return 'image layer.';
-    case LayerType.Automate:
-      return 'automate layer.';
-    default:
-      return 'N/A.';
-  }
-}
-
 export const createLayer = (props: CreateLayerProps, checkUnique?: boolean): Layer => {
   const name = checkUnique ? getNumberUniqueLayerName(props.name) : props.name;
   const id = v4();
@@ -120,7 +103,7 @@ export const createLayer = (props: CreateLayerProps, checkUnique?: boolean): Lay
 /**
  * Get a unique layer name by appending a number if needed
  */
-function getNumberUniqueLayerName(baseName: string): string {
+export function getNumberUniqueLayerName(baseName: string): string {
   const existingNames = projectStore.layers.layers.map((l) => l.name);
 
   // Extract base part and existing number from baseName
@@ -135,7 +118,7 @@ function getNumberUniqueLayerName(baseName: string): string {
       if (!nameMatch) return null;
       return nameMatch[1] ? parseInt(nameMatch[1], 10) : 1;
     })
-    .filter((num) => num !== null)
+    .filter((num): num is number => num !== null)
     .sort((a, b) => a - b);
 
   // Find the next available number

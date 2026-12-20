@@ -1,14 +1,15 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { projectSession } from '~/engine';
 import { beginEditSession } from '~/features/edit_session';
 import { historyManager } from '~/features/history';
 import { clipboardCopy, clipboardCut, clipboardPaste } from '~/features/io/clipboard/ClipboardActions';
-import { layerManager } from '~/features/layer/frasco/LayerManager';
 import { selectionManager } from '~/features/selection/SelectionManager';
 import SelectionMask from '~/features/selection/SelectionMask';
 import { setInteractStore } from '~/stores/EditorStores';
-import { projectStore, setProjectStore } from '~/stores/RuntimeProjectStore';
+import { projectStore } from '~/stores/RuntimeProjectStore';
 import { setPlatform } from '~/utils/platform';
 import { TestMockPlatform } from '~/utils/platform/TestMockPlatform';
+import { disposeWebGLCanvas } from '../../../../support/e2e';
 import { buildLayer, registerLayers, resetStore, setupWebGL } from '../../history/helpers';
 
 const WIDTH = 2;
@@ -51,9 +52,12 @@ describe('io/clipboard/ClipboardActions (e2e)', () => {
     registerLayers([target], WIDTH, HEIGHT, targetPixels);
     registerLayers([source], WIDTH, HEIGHT, sourcePixels);
 
-    setProjectStore('layers', 'state', 'activeLayerId', TARGET_LAYER_ID);
-    setProjectStore('imagePool', 'entries', []);
-    setProjectStore('imagePool', 'state', 'selectedEntryId', undefined);
+    projectSession.setActiveLayerId(TARGET_LAYER_ID);
+  });
+
+  afterEach(() => {
+    disposeWebGLCanvas();
+    document.body.innerHTML = '';
   });
 
   it('clipboardCopy copies selected pixels as image and stores placement position', async () => {
@@ -103,13 +107,11 @@ describe('io/clipboard/ClipboardActions (e2e)', () => {
   });
 
   const selectLayers = (ids: string[]) => {
-    setProjectStore('layers', 'state', 'selectionEnabled', true);
-    setProjectStore('layers', 'state', 'selected', new Set(ids));
+    projectSession.setLayerSelectionUI(true, new Set(ids));
   };
 
   it('cuts all selected layers in stack order, excluding an unselected active layer', async () => {
     const extra = buildLayer('extra');
-    setProjectStore('layers', 'layers', (layers) => [...layers, extra]);
     registerLayers([extra], WIDTH, HEIGHT, sourcePixels);
     selectLayers(['extra', SOURCE_LAYER_ID, 'missing']);
     const writeTextSpy = vi.spyOn(platform.clipboard, 'writeText');
@@ -122,9 +124,9 @@ describe('io/clipboard/ClipboardActions (e2e)', () => {
     });
     expect(projectStore.layers.layers.map((layer) => layer.cutFreeze)).toEqual([false, true, true]);
     expect(projectStore.layers.state.activeLayerId).toBe(TARGET_LAYER_ID);
-    expect(projectStore.layers.state.selected).toEqual(new Set(['extra', SOURCE_LAYER_ID, 'missing']));
+    expect(projectStore.layers.state.selected).toEqual(new Set(['extra', SOURCE_LAYER_ID]));
     expect(projectStore.layers.state.selectionEnabled).toBe(true);
-    expect(toArray(layerManager.exportRawCanvas(SOURCE_LAYER_ID))).toEqual(toArray(sourcePixels));
+    expect(toArray(projectSession.exportLayerRgbaSync(SOURCE_LAYER_ID))).toEqual(toArray(sourcePixels));
   });
 
   it('cuts a single checked layer instead of the unselected active layer', async () => {
@@ -136,7 +138,7 @@ describe('io/clipboard/ClipboardActions (e2e)', () => {
   });
 
   it('ignores stored layer selections when layer selection mode is disabled', async () => {
-    setProjectStore('layers', 'state', 'selected', new Set([SOURCE_LAYER_ID]));
+    projectSession.setLayerSelectionUI(false, new Set([SOURCE_LAYER_ID]));
     await clipboardCut();
     expect(projectStore.layers.layers.map((layer) => layer.cutFreeze)).toEqual([true, false]);
   });
@@ -153,7 +155,7 @@ describe('io/clipboard/ClipboardActions (e2e)', () => {
   it('captures the cut targets before awaiting the clipboard write', async () => {
     selectLayers([TARGET_LAYER_ID, SOURCE_LAYER_ID]);
     platform.clipboard.writeText = vi.fn(async () => {
-      setProjectStore('layers', 'state', 'selected', new Set([SOURCE_LAYER_ID]));
+      projectSession.setLayerSelectionUI(true, new Set([SOURCE_LAYER_ID]));
     });
     await clipboardCut();
     expect(projectStore.layers.layers.every((layer) => layer.cutFreeze)).toBe(true);
@@ -179,13 +181,12 @@ describe('io/clipboard/ClipboardActions (e2e)', () => {
     await clipboardCut();
     expect(writeImageSpy).not.toHaveBeenCalled();
     expect(projectStore.layers.layers.every((layer) => layer.cutFreeze)).toBe(true);
-    expect(toArray(layerManager.exportRawCanvas(TARGET_LAYER_ID))).toEqual(toArray(targetPixels));
+    expect(toArray(projectSession.exportLayerRgbaSync(TARGET_LAYER_ID))).toEqual(toArray(targetPixels));
     expect(selectionManager.hasSelection()).toBe(true);
   });
 
   it('pastes the entire cut group in order and supports undo, redo, and repeated paste', async () => {
     const extra = buildLayer('extra');
-    setProjectStore('layers', 'layers', (layers) => [...layers, extra]);
     registerLayers([extra], WIDTH, HEIGHT, sourcePixels);
     selectLayers(['extra', SOURCE_LAYER_ID]);
     let text = '';
@@ -199,7 +200,7 @@ describe('io/clipboard/ClipboardActions (e2e)', () => {
     const pastedOrder = [SOURCE_LAYER_ID, 'extra', TARGET_LAYER_ID];
     expect(projectStore.layers.layers.map((layer) => layer.id)).toEqual(pastedOrder);
     expect(projectStore.layers.layers.every((layer) => !layer.cutFreeze)).toBe(true);
-    expect(toArray(layerManager.exportRawCanvas(SOURCE_LAYER_ID))).toEqual(toArray(sourcePixels));
+    expect(toArray(projectSession.exportLayerRgbaSync(SOURCE_LAYER_ID))).toEqual(toArray(sourcePixels));
     expect(historyManager.getUndoStack()).toHaveLength(1);
     historyManager.undo();
     expect(projectStore.layers.layers.map((layer) => layer.id)).toEqual([TARGET_LAYER_ID, SOURCE_LAYER_ID, 'extra']);
@@ -210,7 +211,7 @@ describe('io/clipboard/ClipboardActions (e2e)', () => {
     expect(projectStore.layers.layers).toHaveLength(5);
     const copies = projectStore.layers.layers.filter((layer) => !pastedOrder.includes(layer.id));
     expect(copies).toHaveLength(2);
-    copies.forEach((layer) => expect(toArray(layerManager.exportRawCanvas(layer.id))).toEqual(toArray(sourcePixels)));
+    copies.forEach((layer) => expect(toArray(projectSession.exportLayerRgbaSync(layer.id))).toEqual(toArray(sourcePixels)));
   });
 
   it('can cut and paste every layer without removing the last remaining layer', async () => {
@@ -224,11 +225,11 @@ describe('io/clipboard/ClipboardActions (e2e)', () => {
     await clipboardPaste();
     expect(projectStore.layers.layers.map((layer) => layer.id)).toEqual([TARGET_LAYER_ID, SOURCE_LAYER_ID]);
     expect(projectStore.layers.layers.every((layer) => !layer.cutFreeze)).toBe(true);
-    expect(toArray(layerManager.exportRawCanvas(TARGET_LAYER_ID))).toEqual(toArray(targetPixels));
+    expect(toArray(projectSession.exportLayerRgbaSync(TARGET_LAYER_ID))).toEqual(toArray(targetPixels));
   });
 
   it('does not partially paste a group with a missing source layer', async () => {
-    setProjectStore('layers', 'layers', 1, 'cutFreeze', true);
+    projectSession.setLayerProps(SOURCE_LAYER_ID, { cutFreeze: true }, { register: false });
     platform.clipboard.readText = vi.fn(async () => JSON.stringify({ type: 'sledge/layers', layerIds: [SOURCE_LAYER_ID, 'missing'] }));
     await clipboardPaste();
     expect(projectStore.layers.layers.map((layer) => layer.id)).toEqual([TARGET_LAYER_ID, SOURCE_LAYER_ID]);
@@ -239,17 +240,17 @@ describe('io/clipboard/ClipboardActions (e2e)', () => {
   it('clipboardCut clears selected pixels on active layer', async () => {
     selectionManager.setBack(createMask([{ x: 0, y: 1 }]));
 
-    const before = layerManager.readPixelCanvas(TARGET_LAYER_ID, 0, 1);
+    const before = projectSession.readPixelSync(TARGET_LAYER_ID, 0, 1);
     expect(before).toEqual([21, 22, 23, 255]);
 
     await clipboardCut();
 
-    const after = layerManager.readPixelCanvas(TARGET_LAYER_ID, 0, 1);
+    const after = projectSession.readPixelSync(TARGET_LAYER_ID, 0, 1);
     expect(after).toEqual([0, 0, 0, 0]);
-    expect(toArray(layerManager.exportRawCanvas(SOURCE_LAYER_ID))).toEqual(toArray(sourcePixels));
+    expect(toArray(projectSession.exportLayerRgbaSync(SOURCE_LAYER_ID))).toEqual(toArray(sourcePixels));
     expect(projectStore.layers.layers.every((layer) => !layer.cutFreeze)).toBe(true);
     historyManager.undo();
-    expect(layerManager.readPixelCanvas(TARGET_LAYER_ID, 0, 1)).toEqual(before);
+    expect(projectSession.readPixelSync(TARGET_LAYER_ID, 0, 1)).toEqual(before);
   });
 
   it('clipboardPaste duplicates source layer when clipboard contains non-cut layer id', async () => {
@@ -263,12 +264,12 @@ describe('io/clipboard/ClipboardActions (e2e)', () => {
     expect(pastedLayerId).not.toBe(TARGET_LAYER_ID);
     expect(pastedLayerId).not.toBe(SOURCE_LAYER_ID);
 
-    const pastedBuffer = layerManager.exportRawCanvas(pastedLayerId);
+    const pastedBuffer = projectSession.exportLayerRgbaSync(pastedLayerId);
     expect(toArray(pastedBuffer)).toEqual(toArray(sourcePixels));
   });
 
   it('clipboardPaste performs cut-paste flow when source layer is cut-frozen', async () => {
-    setProjectStore('layers', 'layers', (layers) => layers.map((layer) => (layer.id === SOURCE_LAYER_ID ? { ...layer, cutFreeze: true } : layer)));
+    projectSession.setLayerProps(SOURCE_LAYER_ID, { cutFreeze: true }, { register: false });
     platform.clipboard.readText = vi.fn(async () => SOURCE_LAYER_ID) as any;
 
     await clipboardPaste();

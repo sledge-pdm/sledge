@@ -1,66 +1,63 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  registerCommandsHistory: vi.fn(),
   saveEditorStateDebounced: vi.fn(),
-}));
-
-vi.mock('~/features/history', () => ({
-  registerCommandsHistory: mocks.registerCommandsHistory,
 }));
 
 vi.mock('~/features/io/editor/save', () => ({
   saveEditorStateDebounced: mocks.saveEditorStateDebounced,
 }));
 
+import { projectSession } from '~/engine';
 import { registerColorChange } from '~/features/color/actions';
 import { PaletteType } from '~/features/color/palette';
+import { historyManager } from '~/features/history';
 import { colorStore, setColorStore } from '~/stores/EditorStores';
 import { defaultColorStore } from '~/stores/editor/ColorStore';
 
 function resetColorState() {
   setColorStore('currentPalette', defaultColorStore.currentPalette);
-  setColorStore('palettes', { ...defaultColorStore.palettes });
-  setColorStore('swatches', [...defaultColorStore.swatches]);
+  setColorStore('palettes', structuredClone(defaultColorStore.palettes));
+  setColorStore('swatches', structuredClone(defaultColorStore.swatches));
   setColorStore('history', []);
   setColorStore('currentSwatchName', defaultColorStore.currentSwatchName);
 }
 
 describe('features/color/actions', () => {
   beforeEach(() => {
+    projectSession.initNewProject({ width: 4, height: 4 });
     resetColorState();
-    mocks.registerCommandsHistory.mockReset();
+    historyManager.clearHistory();
     mocks.saveEditorStateDebounced.mockReset();
   });
 
-  it('does nothing when old and new color references are identical', () => {
+  it('does nothing when old and new colors are identical', () => {
     const color: [number, number, number, number] = [10, 20, 30, 255];
 
     registerColorChange(color, color);
 
-    expect(mocks.registerCommandsHistory).not.toHaveBeenCalled();
+    expect(historyManager.canUndo()).toBe(false);
     expect(colorStore.history).toEqual([]);
     expect(mocks.saveEditorStateDebounced).not.toHaveBeenCalled();
   });
 
-  it('registers history entry and appends color history for changed color', () => {
+  it('registers undoable color revision in unified timeline and appends color history', () => {
     setColorStore('currentPalette', PaletteType.secondary);
     const oldColor: [number, number, number, number] = [0, 0, 0, 255];
     const newColor: [number, number, number, number] = [120, 130, 140, 255];
+    setColorStore('palettes', PaletteType.secondary, newColor);
 
     registerColorChange(oldColor, newColor, { replaceSameColor: false });
 
-    expect(mocks.registerCommandsHistory).toHaveBeenCalledTimes(1);
-    const command = mocks.registerCommandsHistory.mock.calls[0][0];
-    expect(command.type).toBe('color');
-    expect(command.serializeProps()).toEqual({
-      palette: PaletteType.secondary,
-      oldColor,
-      newColor,
-    });
-
+    expect(historyManager.getUndoStack()).toHaveLength(1);
     expect(colorStore.history[0]).toEqual(newColor);
     expect(mocks.saveEditorStateDebounced).toHaveBeenCalledTimes(1);
+
+    historyManager.undo();
+    expect(colorStore.palettes[PaletteType.secondary]).toEqual(oldColor);
+
+    historyManager.redo();
+    expect(colorStore.palettes[PaletteType.secondary]).toEqual(newColor);
   });
 
   it('passes replaceSameColor option through history update behavior', () => {

@@ -1,8 +1,9 @@
 import { css } from '@acab/ecsstatic';
-import { clsx, ImagePoolEntry } from '@sledge-pdm/core';
+import { clsx, ImagePoolEntry, ProjectStateV3 } from '@sledge-pdm/core';
 import { color, Icon } from '@sledge-pdm/ui';
 import { Component, createEffect, createMemo, onCleanup, onMount } from 'solid-js';
 import { FrameHandles, FrameRect, OnCanvasFrameInteract } from '~/components/canvas/overlays/OnCanvasFrameInteract';
+import { projectSession } from '~/engine';
 import { isBusy } from '~/features/busy';
 import { cloneEntry, registerEntryUpdate, selectEntry, updateEntryPartial } from '~/features/image_pool';
 import { buildImagePoolEntryContextMenu } from '~/features/image_pool/contextMenu';
@@ -66,6 +67,7 @@ const Image: Component<{ entry: ImagePoolEntry; index: number }> = ({ entry, ind
   const viewHeight = createMemo(() => Math.abs(entry.base.height * entry.transform.scaleY));
 
   let entryOnDragStart: ImagePoolEntry | undefined;
+  let baselineOnDragStart: ProjectStateV3 | undefined;
 
   onMount(() => {
     // initial transform-related styling hints
@@ -88,8 +90,9 @@ const Image: Component<{ entry: ImagePoolEntry; index: number }> = ({ entry, ind
         snapToPixel: false,
         allowInvert: true,
         sessionLabel: 'image transform',
-        onStart: (startRect: FrameRect) => {
+        onStart: (_startRect: FrameRect) => {
           entryOnDragStart = cloneEntry(entry);
+          baselineOnDragStart = projectSession.getState();
         },
         onChange: (r: FrameRect) => {
           // resize entry based on change
@@ -122,16 +125,22 @@ const Image: Component<{ entry: ImagePoolEntry; index: number }> = ({ entry, ind
             { register: false }
           );
         },
-        onCommit: (startRect, endRect, e) => {
+        onCommit: (_startRect, _endRect, _e) => {
           if (entryOnDragStart) {
             registerEntryUpdate(entry.id, entryOnDragStart, entry, {
+              baselineState: baselineOnDragStart,
               context: { icon: '/assets/icons/actions/image.png', description: `update image / ${entry.descriptionName ?? entry.id}` },
             });
           }
           entryOnDragStart = undefined;
+          baselineOnDragStart = undefined;
         },
-        onCancel: (start, e) => {
+        onCancel: (_start, _e) => {
+          if (baselineOnDragStart) {
+            projectSession.commit(baselineOnDragStart, { label: 'cancel image transform', register: false });
+          }
           entryOnDragStart = undefined;
+          baselineOnDragStart = undefined;
         },
       }
     );

@@ -1,11 +1,10 @@
-import { Component, createEffect, createMemo, createSignal, For, Show } from 'solid-js';
-
 import { css } from '@acab/ecsstatic';
-import { clsx, getProjectAdapter, gzipInflate, ProjectAdapter, ProjectSnapshot, toUint8ClampedArray } from '@sledge-pdm/core';
+import { clsx, NamedSnapshotV3 } from '@sledge-pdm/core';
 import { FoldBox, Nothing } from '@sledge-pdm/ui';
+import { Component, createMemo, createSignal, For, Show } from 'solid-js';
 import SectionItem from '~/components/section/SectionItem';
-import { logSystemWarn } from '~/features/log';
-import { deleteSnapshot, loadSnapshot, registerCurrentProjectSnapshot, RuntimeProjectSnapshot } from '~/features/snapshot';
+import { projectSession } from '~/engine';
+import { deleteSnapshot, loadSnapshot, registerCurrentProjectSnapshot } from '~/features/snapshot';
 import { projectStore } from '~/stores/RuntimeProjectStore';
 import { enabledButton, errorButton } from '~/styles/styles';
 import { useTimeAgoText } from '~/utils/TimeUtils';
@@ -29,7 +28,7 @@ const snapshotsContainer = css`
 `;
 
 const Snapshots: Component = () => {
-  const [backupBeforeRestore, setBackupBeforeRestore] = createSignal(false);
+  const [backupBeforeRestore] = createSignal(false);
 
   const sortedSnapshots = createMemo(() => projectStore.snapshots.toSorted((a, b) => b.createdAt - a.createdAt));
 
@@ -122,49 +121,37 @@ const itemButtonContainer = css`
   gap: 8px;
 `;
 
-const SnapshotItem: Component<{ snapshot: ProjectSnapshot | RuntimeProjectSnapshot; onRestore?: () => void; onDelete?: () => void }> = (props) => {
-  const { thumbnail, ...snapshot } = props.snapshot;
+const SnapshotItem: Component<{ snapshot: NamedSnapshotV3; onRestore?: () => void; onDelete?: () => void }> = (props) => {
+  const snapshot = props.snapshot;
+  const thumbnail = snapshot.thumbnail;
 
   let canvasRef: HTMLCanvasElement;
 
   const loadThumbnail = () => {
-    if (canvasRef && thumbnail) {
-      const { packedBuffer, width, height } = thumbnail;
-      const rawBuffer = toUint8ClampedArray(gzipInflate(packedBuffer)) as Uint8ClampedArray<ArrayBuffer>;
-      const ctx = canvasRef.getContext('2d') as CanvasRenderingContext2D;
-      if (ctx) {
-        ctx.putImageData(new ImageData(rawBuffer, width, height), 0, 0);
-        const tr = height / width;
-        canvasRef.style.height = `${canvasRef.clientWidth * tr}px`;
-      }
+    if (!canvasRef || !thumbnail) return;
+    const decoded = projectSession.getSnapshotThumbnailRgba(snapshot);
+    if (!decoded) return;
+    const ctx = canvasRef.getContext('2d');
+    if (ctx) {
+      const clamped = new Uint8ClampedArray(decoded.rgba.byteLength);
+      clamped.set(decoded.rgba);
+      ctx.putImageData(new ImageData(clamped, decoded.width, decoded.height), 0, 0);
+      const tr = decoded.height / decoded.width;
+      canvasRef.style.height = `${canvasRef.clientWidth * tr}px`;
     }
   };
 
   const unloadThumbnail = () => {
     if (canvasRef && thumbnail) {
-      const ctx = canvasRef.getContext('2d') as CanvasRenderingContext2D;
+      const ctx = canvasRef.getContext('2d');
       if (ctx) {
-        const { width, height } = thumbnail;
-        ctx.clearRect(0, 0, width, height);
+        ctx.clearRect(0, 0, thumbnail.width, thumbnail.height);
       }
     }
   };
 
   const createdAt = new Date(snapshot.createdAt);
-  const { saveTimeText, updatePastTimeStamp } = useTimeAgoText(snapshot.createdAt);
-
-  const [optionalAdapter, setOptionalAdapter] = createSignal<ProjectAdapter<any> | undefined>(undefined);
-
-  createEffect(() => {
-    if (snapshot.project) {
-      try {
-        const adapter = getProjectAdapter(snapshot.project);
-        setOptionalAdapter(adapter);
-      } catch (e) {
-        logSystemWarn(`failed to load snapshot project data in ${snapshot.id} although it's defined.`);
-      }
-    }
-  });
+  const { saveTimeText } = useTimeAgoText(snapshot.createdAt);
 
   return (
     <FoldBox
@@ -184,11 +171,9 @@ const SnapshotItem: Component<{ snapshot: ProjectSnapshot | RuntimeProjectSnapsh
         <p class={itemDescription}>
           {createdAt.toLocaleDateString()} {createdAt.toLocaleTimeString()}
         </p>
-        <Show when={optionalAdapter() !== undefined}>
-          <p class={itemDescription}>
-            {optionalAdapter()?.getCanvasInfo().size.width}x{optionalAdapter()?.getCanvasInfo().size.height}
-          </p>
-        </Show>
+        <p class={itemDescription}>
+          {snapshot.state.canvasSize.width}x{snapshot.state.canvasSize.height}
+        </p>
         <Show when={thumbnail}>
           <canvas id={snapshot.id} class={thumbCanvas} ref={(ref) => (canvasRef = ref)} width={thumbnail!.width} height={thumbnail!.height} />
         </Show>

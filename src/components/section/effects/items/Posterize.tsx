@@ -1,4 +1,3 @@
-import { PosterizeEffect } from '@sledge-pdm/frasco';
 import { Slider } from '@sledge-pdm/ui';
 import { Component } from 'solid-js';
 import { createStore } from 'solid-js/store';
@@ -18,9 +17,7 @@ const Posterize: Component<EffectSectionProps> = (props) => {
     <EffectItem
       title='posterize.'
       onApply={() => {
-        applyEffect(props.selectedLayerId(), 'posterize', (layer) =>
-          PosterizeEffect.apply(layer, { levels: options.levels, context: { tool: 'fx', fxName: 'posterize' } })
-        );
+        applyEffect(props.selectedLayerId(), 'posterize', { kind: 'posterize', levels: options.levels });
       }}
     >
       <EffectControl label='levels.'>

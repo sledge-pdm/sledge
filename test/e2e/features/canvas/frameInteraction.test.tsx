@@ -4,13 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import CanvasAreaInteract from '~/components/canvas/CanvasAreaInteract';
 import Image from '~/components/canvas/overlays/image_pool/Image';
 import CanvasResizeFrame from '~/components/canvas/overlays/resize_frame/CanvasResizeFrame';
+import { projectSession } from '~/engine';
 import { coordinateTransform } from '~/features/canvas/transform/UnifiedCoordinateTransform';
 import { hasExclusiveEditSession } from '~/features/edit_session';
 import { historyManager } from '~/features/history';
 import { selectionManager } from '~/features/selection/SelectionManager';
 import { defaultInteractStore } from '~/stores/editor/InteractStore';
 import { interactStore, setInteractStore, setToolStore } from '~/stores/EditorStores';
-import { projectStore, setProjectStore } from '~/stores/RuntimeProjectStore';
+import { projectStore } from '~/stores/RuntimeProjectStore';
 import { CanvasPos } from '~/types/CoordinateTypes';
 
 type Point = { x: number; y: number };
@@ -64,8 +65,9 @@ describe('on-canvas frame interactions (browser)', () => {
       opacity: 1,
       visible: true,
     };
-    setProjectStore('imagePool', 'entries', [image]);
-    setProjectStore('imagePool', 'state', { selectedEntryId: image.id, preserveAspectRatio });
+    projectSession.insertImagePoolItem(image, new Uint8Array([1]), 'image/png', { register: false });
+    projectSession.setSelectedImageEntryId(image.id);
+    projectSession.setImagePoolPreserveAspectRatio(preserveAspectRatio);
     dispose = render(
       () => (
         <div style={{ position: 'absolute', 'transform-origin': '0 0', transform: coordinateTransform.getTransformMatrix().toString() }}>
@@ -79,10 +81,10 @@ describe('on-canvas frame interactions (browser)', () => {
   };
 
   beforeEach(() => {
+    projectSession.resetEmpty({ width: 500, height: 400 });
     historyManager.clearHistory();
     selectionManager.clearAll();
     setToolStore('activeToolCategory', 'pen');
-    setProjectStore('canvas', 'size', { width: 500, height: 400 });
     setInteractStore({
       ...structuredClone(initialInteract),
       offset: { x: 0, y: 0 },

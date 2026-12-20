@@ -1,6 +1,7 @@
 ﻿import { gzipDeflate, ImagePoolEntry, ImagePoolImage, type RawPixelData } from '@sledge-pdm/core';
 import { v4 } from 'uuid';
-import { projectStore, setProjectStore } from '~/stores/RuntimeProjectStore';
+import { projectSession } from '~/engine';
+import { projectStore } from '~/stores/RuntimeProjectStore';
 import { bufferToBlob } from '~/utils/DataUtils';
 import { pathToFileLocation } from '~/utils/FileUtils';
 import { fs } from '~/utils/platform';
@@ -102,5 +103,5 @@ export async function createEntryFromRawBuffer(rawBuffer: RawPixelData, width: n
 }
 
 export function selectEntry(id?: string) {
-  setProjectStore('imagePool', 'state', 'selectedEntryId', id);
+  projectSession.setSelectedImageEntryId(id);
 }

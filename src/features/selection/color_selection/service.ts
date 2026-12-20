@@ -1,7 +1,5 @@
 import type { RGBA } from '@sledge-pdm/core';
 import { currentColor } from '~/features/color';
-import { doCommands } from '~/features/history';
-import { ApplySelectionFrontToBackCommand } from '~/features/history/commands';
 import { logUserInfo, logUserWarn } from '~/features/log/service';
 import { selectionManager } from '~/features/selection/SelectionManager';
 import SelectionMask from '~/features/selection/SelectionMask';
@@ -137,11 +135,7 @@ export function applyColorSelection() {
   const hasPixels = hasMaskPixels(mergedMask);
   const selection = hasPixels ? new SelectionMask(source.width, source.height, mergedMask) : undefined;
 
-  doCommands(
-    new ApplySelectionFrontToBackCommand({
-      swapBack: selection,
-    })
-  );
+  selectionManager.commitBack(selection, { label: 'color selection', icon: '/assets/icons/actions/layer.png' });
 
   if (hasPixels) {
     logUserInfo('Color selection applied.');

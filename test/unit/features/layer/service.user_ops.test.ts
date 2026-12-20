@@ -1,16 +1,17 @@
-import { BlendMode } from '@sledge-pdm/frasco';
+import { BlendMode, LayerType } from '@sledge-pdm/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { projectSession } from '~/engine';
 import { historyManager } from '~/features/history';
 import { clearLayersFromUser, removeLayersFromUser, setActiveLayerId } from '~/features/layer/service';
 import { setGlobalConfig } from '~/stores/GlobalStores';
-import { projectStore, setProjectStore } from '~/stores/RuntimeProjectStore';
+import { projectStore } from '~/stores/RuntimeProjectStore';
 import { setPlatform } from '~/utils/platform';
 import { TestMockPlatform } from '~/utils/platform/TestMockPlatform';
 
 const layer = (id: string, enabled: boolean = true) => ({
   id,
   name: id.toUpperCase(),
-  type: 1 as any,
+  type: LayerType.Dot,
   enabled,
   opacity: 1,
   mode: BlendMode.normal,
@@ -24,12 +25,9 @@ describe('layer service user operations', () => {
     platform = new TestMockPlatform();
     setPlatform(platform);
 
-    setProjectStore('canvas', 'size', { width: 4, height: 4 });
-    setProjectStore('layers', 'layers', [layer('l1', true), layer('l2', true), layer('l3', false)] as any);
-    setProjectStore('layers', 'state', 'activeLayerId', 'l1');
-    setProjectStore('layers', 'state', 'selectionEnabled', false);
-    setProjectStore('layers', 'state', 'selected', new Set<string>());
-    setProjectStore('layers', 'state', 'baseLayer', { colorMode: 'transparent' });
+    projectSession.resetWithLayers([layer('l1', true), layer('l2', true), layer('l3', false)], { width: 4, height: 4 });
+    projectSession.setActiveLayerId('l1');
+    projectSession.setLayerSelectionUI(false, new Set<string>());
 
     setGlobalConfig('editor', 'requireConfirmBeforeLayerRemove', true);
     setGlobalConfig('editor', 'requireConfirmBeforeLayerClear', true);
@@ -38,7 +36,7 @@ describe('layer service user operations', () => {
   });
 
   it('removeLayersFromUser does nothing when no target exists', async () => {
-    setProjectStore('layers', 'state', 'activeLayerId', '');
+    projectSession.setActiveLayerId('');
 
     await removeLayersFromUser([]);
 
@@ -46,8 +44,7 @@ describe('layer service user operations', () => {
   });
 
   it('removeLayersFromUser rejects removing all layers', async () => {
-    setProjectStore('layers', 'state', 'selectionEnabled', true);
-    setProjectStore('layers', 'state', 'selected', new Set(['l1', 'l2', 'l3']));
+    projectSession.setLayerSelectionUI(true, new Set(['l1', 'l2', 'l3']));
 
     await removeLayersFromUser();
 
@@ -56,8 +53,7 @@ describe('layer service user operations', () => {
 
   it('removeLayersFromUser respects confirmation result and leaves selection when cancelled', async () => {
     platform.dialog.confirm = vi.fn(async () => false) as any;
-    setProjectStore('layers', 'state', 'selectionEnabled', true);
-    setProjectStore('layers', 'state', 'selected', new Set(['l1', 'l2']));
+    projectSession.setLayerSelectionUI(true, new Set(['l1', 'l2']));
 
     await removeLayersFromUser();
 
@@ -68,8 +64,7 @@ describe('layer service user operations', () => {
 
   it('removeLayersFromUser removes targets and resets selection', async () => {
     setGlobalConfig('editor', 'requireConfirmBeforeLayerRemove', false);
-    setProjectStore('layers', 'state', 'selectionEnabled', true);
-    setProjectStore('layers', 'state', 'selected', new Set(['l1', 'l2']));
+    projectSession.setLayerSelectionUI(true, new Set(['l1', 'l2']));
 
     await removeLayersFromUser();
 
@@ -80,8 +75,7 @@ describe('layer service user operations', () => {
 
   it('clearLayersFromUser keeps state when confirmation is cancelled', async () => {
     platform.dialog.confirm = vi.fn(async () => false) as any;
-    setProjectStore('layers', 'state', 'selectionEnabled', true);
-    setProjectStore('layers', 'state', 'selected', new Set(['l1', 'l2']));
+    projectSession.setLayerSelectionUI(true, new Set(['l1', 'l2']));
 
     await clearLayersFromUser();
 

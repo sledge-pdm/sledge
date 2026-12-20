@@ -1,6 +1,5 @@
 import { css } from '@acab/ecsstatic';
 import { clsx, Vec2 } from '@sledge-pdm/core';
-import { CircleKernel, SquareKernel } from '@sledge-pdm/frasco';
 import { color } from '@sledge-pdm/ui';
 import { Component, createEffect, createMemo, createSignal, For, onMount, Show } from 'solid-js';
 import { previewMaskManager } from '~/features/tools/behaviors/draw/PreviewMaskManager';
@@ -147,8 +146,7 @@ const PreviewSVG: Component<PreviewProps> = (props) => {
   const updatePreview = () => {
     const shape = props.shape;
     const size = props.size;
-    const kernel = shape === 'circle' ? new CircleKernel() : new SquareKernel();
-    const preview = previewMaskManager.get(kernel, { size, color: [0, 0, 0, 255], opacity: 1 });
+    const preview = previewMaskManager.get(shape, size);
     if (!preview) {
       setPenOutlinePath('');
     } else {

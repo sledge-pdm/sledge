@@ -1,81 +1,104 @@
-// New history management system.
-
+import type { HistoryRevisionV3 } from '@sledge-pdm/core';
+import { normalizeMaxLayerCount } from '~/config/GlobalConfig';
+import { projectSession } from '~/engine';
+import { PaletteType } from '~/features/color/palette';
+import { setPaletteColor } from '~/features/color/service';
 import { markProjectChanged } from '~/features/project';
 import { globalConfig } from '~/stores/GlobalStores';
-import { HistoryEntry } from './entry/HistoryEntry';
 
+export type HistoryStateSnapshot = {
+  canUndo: boolean;
+  canRedo: boolean;
+  lastLabel?: string;
+};
+
+type HistoryListener = (state: HistoryStateSnapshot) => void;
+
+/**
+ * Thin facade over `projectSession`'s Git-style immutable timeline.
+ * Preserves the reactive subscription API consumed by History panel & CanvasControls.
+ */
 export class HistoryManager {
-  private undoStack: HistoryEntry[] = [];
-  private redoStack: HistoryEntry[] = [];
-  private listeners: Set<(state: { canUndo: boolean; canRedo: boolean; lastLabel?: string }) => void> = new Set();
+  private readonly listeners = new Set<HistoryListener>();
 
-  getUndoStack(): HistoryEntry[] {
-    return this.undoStack;
+  constructor() {
+    projectSession.setMaxHistoryGetter(() => globalConfig.editor.maxHistoryItemsCount);
+    projectSession.setMaxLayerCountGetter(() => normalizeMaxLayerCount(Number(globalConfig.editor.maxLayerCount)));
+    projectSession.setPaletteApplier((updates) => {
+      for (const u of updates) {
+        setPaletteColor(u.palette as PaletteType, u.color);
+      }
+    });
+    projectSession.subscribe((ev) => {
+      if (ev.markDirty) {
+        markProjectChanged();
+      }
+      if (ev.historyChanged || ev.kind === 'load' || ev.kind === 'historyClear') {
+        this.emitChange();
+      }
+    });
   }
 
-  getRedoStack(): HistoryEntry[] {
-    return this.redoStack;
+  getTimeline(): readonly HistoryRevisionV3[] {
+    return projectSession.getTimeline();
+  }
+
+  getCursor(): number {
+    return projectSession.getCursor();
+  }
+
+  getUndoStack(): HistoryRevisionV3[] {
+    return projectSession.getUndoRevisions();
+  }
+
+  getRedoStack(): HistoryRevisionV3[] {
+    return projectSession.getRedoRevisions();
   }
 
   undo(): void {
-    const entry = this.undoStack.pop();
-    if (!entry) return;
-    entry.undo();
-    this.redoStack.push(entry);
-    this.emitChange();
+    projectSession.undo();
   }
 
   redo(): void {
-    const entry = this.redoStack.pop();
-    if (!entry) return;
-    entry.redo();
-    this.undoStack.push(entry);
-    this.emitChange();
+    projectSession.redo();
+  }
+
+  jumpToRevision(index: number): boolean {
+    return projectSession.jumpToRevision(index);
   }
 
   canUndo(): boolean {
-    return this.undoStack.length > 0;
+    return projectSession.canUndo();
   }
 
   canRedo(): boolean {
-    return this.redoStack.length > 0;
+    return projectSession.canRedo();
   }
 
-  onChange(listener: (s: { canUndo: boolean; canRedo: boolean }) => void): () => void {
+  onChange(listener: HistoryListener): () => void {
     this.listeners.add(listener);
-    listener({ canUndo: this.canUndo(), canRedo: this.canRedo() });
+    listener(this.snapshot());
     return () => this.listeners.delete(listener);
   }
 
-  addEntry(entry: HistoryEntry): void {
-    if (this.undoStack.length >= globalConfig.editor.maxHistoryItemsCount) {
-      // just shift() to maintain the size after max count changed
-      this.undoStack.shift();
-    }
-    this.undoStack.push(entry);
-    this.redoStack = [];
-    this.emitChange();
-  }
-
   clearHistory(): void {
-    this.undoStack = [];
-    this.redoStack = [];
-    this.emitChange();
+    projectSession.clearHistory();
   }
 
-  setStacks(undoStack: HistoryEntry[], redoStack: HistoryEntry[], options?: { emit?: boolean; markDirty?: boolean }): void {
-    this.undoStack = undoStack;
-    this.redoStack = redoStack;
-    const emit = options?.emit ?? true;
-    if (emit) {
-      this.emitChange(options?.markDirty ?? true);
+  private snapshot(): HistoryStateSnapshot {
+    const rev = projectSession.getCurrentRevision();
+    return {
+      canUndo: this.canUndo(),
+      canRedo: this.canRedo(),
+      lastLabel: rev?.label,
+    };
+  }
+
+  private emitChange(): void {
+    const snap = this.snapshot();
+    for (const listener of this.listeners) {
+      listener(snap);
     }
-  }
-
-  private emitChange(markDirty = true) {
-    const snap = { canUndo: this.canUndo(), canRedo: this.canRedo() };
-    this.listeners.forEach((l) => l(snap));
-    if (markDirty) markProjectChanged();
   }
 }
 

@@ -2,11 +2,11 @@ import { Component, createEffect, createMemo, createSignal, onCleanup, onMount }
 import { StrokeCanvas } from './StrokeCanvas';
 
 import { css } from '@acab/ecsstatic';
-import FrascoCanvas, { notifyCanvasLayoutReady } from './FrascoCanvas';
+import WebGLCanvas, { notifyCanvasLayoutReady } from './WebGLCanvas';
 
 import { interactStore } from '~/stores/EditorStores';
 import { projectStore } from '~/stores/RuntimeProjectStore';
-import { ImagePool } from '../overlays/image_pool/ImagePool';
+import { CanvasImages } from '../overlays/images/CanvasImages';
 
 const canvasStackContainer = css`
   position: relative;
@@ -131,9 +131,9 @@ const CanvasStack: Component = () => {
             height: `${projectStore.canvas.size.height}px`,
           }}
         />
-        <FrascoCanvas />
+        <WebGLCanvas />
         <StrokeCanvas />
-        <ImagePool />
+        <CanvasImages />
       </div>
     </div>
   );

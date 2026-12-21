@@ -1,11 +1,10 @@
-import { unpackProjectV3 } from '@sledge-pdm/core';
+import { unpackProjectV3 } from '@sledge-pdm/engine';
 import { render } from 'solid-js/web';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { StrokeCanvas } from '~/components/canvas/canvas/StrokeCanvas';
-import { OnCanvasFrameInteract } from '~/components/canvas/overlays/OnCanvasFrameInteract';
+import { finalizeActiveFrameInteractions, OnCanvasFrameInteract } from '~/components/canvas/overlays/OnCanvasFrameInteract';
 import LayerListPropsRow from '~/components/section/editor/layer/row/LayerListPropsRow';
-import { projectSession } from '~/engine';
-import { finalizeEditSessions } from '~/features/edit_session';
+import { project } from '~/engine';
 import { historyManager } from '~/features/history';
 import { ProjectLoader } from '~/features/io/project/ProjectLoader';
 import { saveProject } from '~/features/io/project/ProjectSave';
@@ -122,26 +121,26 @@ describe('io/project/save started mid-gesture (e2e)', () => {
       setActiveToolCategory('pen');
       const area = mountStrokeCanvas();
 
-      const blank = projectSession.exportLayerRgbaSync('a');
+      const blank = project.layers.readRgba('a');
 
       area.dispatchEvent(pointer('pointerdown', 3, 3));
       window.dispatchEvent(pointer('pointermove', 9, 9));
       await settled();
 
       expect(await saveProject('demo.sledge', 'C:/work')).toBe('saved');
-      const drawn = projectSession.exportLayerRgbaSync('a');
+      const drawn = project.layers.readRgba('a');
       // the stroke actually put something down, so the comparisons below mean something
       expect(Array.from(drawn)).not.toEqual(Array.from(blank));
 
       expect(await ProjectLoader.fromProjectObj({ project: written! }).load()).toMatchObject({ ok: true });
 
-      sameBytes(projectSession.exportLayerRgbaSync('a'), drawn);
+      sameBytes(project.layers.readRgba('a'), drawn);
 
       // the entry the stroke registered came through the file, so undo walks back to before the stroke
-      projectSession.undo();
-      sameBytes(projectSession.exportLayerRgbaSync('a'), blank);
-      projectSession.redo();
-      sameBytes(projectSession.exportLayerRgbaSync('a'), drawn);
+      project.history.undo();
+      sameBytes(project.layers.readRgba('a'), blank);
+      project.history.redo();
+      sameBytes(project.layers.readRgba('a'), drawn);
     });
 
     it('refuses to start a new stroke while the save is running', async () => {
@@ -157,13 +156,13 @@ describe('io/project/save started mid-gesture (e2e)', () => {
       const saving = saveProject('demo.sledge', 'C:/work');
       await settled();
 
-      const before = projectSession.exportLayerRgbaSync('a');
+      const before = project.layers.readRgba('a');
       area.dispatchEvent(pointer('pointerdown', 4, 4));
       window.dispatchEvent(pointer('pointermove', 11, 11));
       await settled();
 
       // the layers a save is reading are not drawn into
-      sameBytes(projectSession.exportLayerRgbaSync('a'), before);
+      sameBytes(project.layers.readRgba('a'), before);
 
       releaseWrite!();
       await expect(saving).resolves.toBe('saved');
@@ -196,24 +195,24 @@ describe('io/project/save started mid-gesture (e2e)', () => {
       const redIdx = (1 * SIZE + 1) * 4;
       seed[redIdx] = 255;
       seed[redIdx + 3] = 255;
-      projectSession.replaceLayerPixels('a', seed, { register: false });
-      const beforeMove = projectSession.exportLayerRgbaSync('a');
+      project.layers.replaceRgba('a', seed, { register: false });
+      const beforeMove = project.layers.readRgba('a');
 
       startFloatingMove();
       expect(floatingMoveManager.isMoving()).toBe(true);
       // the floating pixels live in an overlay, so the layer itself has not changed yet
-      sameBytes(projectSession.exportLayerRgbaSync('a'), beforeMove);
+      sameBytes(project.layers.readRgba('a'), beforeMove);
 
       expect(await saveProject('demo.sledge', 'C:/work')).toBe('saved');
 
       // the move was applied before the bytes were assembled, rather than being left floating over a file
       // that was written without it
       expect(floatingMoveManager.isMoving()).toBe(false);
-      const committed = projectSession.exportLayerRgbaSync('a');
+      const committed = project.layers.readRgba('a');
       expect(Array.from(committed)).not.toEqual(Array.from(beforeMove));
 
       expect(await ProjectLoader.fromProjectObj({ project: written! }).load()).toMatchObject({ ok: true });
-      sameBytes(projectSession.exportLayerRgbaSync('a'), committed);
+      sameBytes(project.layers.readRgba('a'), committed);
     });
   });
 
@@ -239,7 +238,7 @@ describe('io/project/save started mid-gesture (e2e)', () => {
         frameRoot.dispatchEvent(pointer('pointermove', 24, 18));
         expect(onCommit).not.toHaveBeenCalled();
 
-        finalizeEditSessions();
+        finalizeActiveFrameInteractions();
 
         // committed at the position it last reached, which is where the owner registers its history entry
         expect(onCommit).toHaveBeenCalledTimes(1);
@@ -288,33 +287,32 @@ describe('io/project/save started mid-gesture (e2e)', () => {
     });
   });
 
-  describe('with an opacity change still waiting on its timer', () => {
-    it('registers the entry rather than leaving it to the timer', async () => {
+  describe('with an opacity drag in flight', () => {
+    it('replaces the drag revision in place so saved opacity and history agree', async () => {
       dispose = render(() => <LayerListPropsRow />, root);
       const slider = root.querySelector('.slider') as HTMLElement;
       expect(slider).toBeTruthy();
 
       const rect = slider.getBoundingClientRect();
       slider.dispatchEvent(pointer('pointerdown', rect.left + rect.width / 2, rect.top + rect.height / 2));
+      document.dispatchEvent(pointer('pointermove', rect.left + rect.width * 0.4, rect.top + rect.height / 2));
       document.dispatchEvent(pointer('pointermove', rect.left + rect.width * 0.25, rect.top + rect.height / 2));
       await settled();
 
       const changedOpacity = projectStore.layers.layers[0].opacity;
       expect(changedOpacity).toBeLessThan(1);
-      // the 200ms has not elapsed: the layer already has the new opacity, history has nothing
-      expect(historyManager.getUndoStack()).toHaveLength(0);
+      expect(historyManager.getUndoStack()).toHaveLength(1);
 
       expect(await saveProject('demo.sledge', 'C:/work')).toBe('saved');
 
-      // the entry is in before the save reads, so the file's opacity and its history describe one state
       expect(historyManager.getUndoStack()).toHaveLength(1);
       const unpacked = unpackProjectV3(written!);
-      const headState = unpacked.data.timeline[unpacked.data.cursor].state;
+      const headState = unpacked.document.timeline[unpacked.document.cursor].state;
       expect(headState.layers[0].opacity).toBeCloseTo(changedOpacity, 5);
-      expect(unpacked.data.cursor).toBe(1);
+      expect(unpacked.document.cursor).toBe(1);
     });
 
-    it('does not register it twice when the timer would have fired anyway', async () => {
+    it('does not register a duplicate revision after pointerup', async () => {
       dispose = render(() => <LayerListPropsRow />, root);
       const slider = root.querySelector('.slider') as HTMLElement;
       const rect = slider.getBoundingClientRect();
@@ -326,8 +324,8 @@ describe('io/project/save started mid-gesture (e2e)', () => {
       expect(await saveProject('demo.sledge', 'C:/work')).toBe('saved');
       expect(historyManager.getUndoStack()).toHaveLength(1);
 
-      // well past the 200ms the finalizer cancelled
-      await new Promise((resolve) => setTimeout(resolve, 300));
+      window.dispatchEvent(pointer('pointerup', rect.left + rect.width * 0.25, rect.top + rect.height / 2));
+      await settled();
       expect(historyManager.getUndoStack()).toHaveLength(1);
     });
   });

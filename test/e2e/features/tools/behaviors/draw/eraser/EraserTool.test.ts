@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { projectSession } from '~/engine';
+import { getActiveStroke, project } from '~/engine';
 import { historyManager } from '~/features/history';
 import { setToolStore, toolStore } from '~/stores/EditorStores';
 import { setGlobalConfig } from '~/stores/GlobalStores';
@@ -16,7 +16,7 @@ const args = (x: number, y: number, event?: PointerEvent) => ({
 });
 
 const countOpaquePixels = (layerId: string, width: number, height: number) => {
-  const raw = projectSession.exportLayerRgbaSync(layerId);
+  const raw = project.layers.readRgba(layerId);
   let count = 0;
   for (let i = 0; i < width * height; i++) {
     if (raw[i * 4 + 3] > 0) count++;
@@ -113,12 +113,12 @@ describe('EraserTool (e2e)', () => {
     const tool = new ToolCtor();
 
     tool.onStart(args(2, 2));
-    expect(projectSession.getStage().kind).toBe('stroke');
+    expect(getActiveStroke()?.kind).toBe('stroke');
 
     const canceled = tool.onCancel(args(2, 2));
 
     expect(canceled).toEqual({ shouldUpdate: true });
-    expect(projectSession.getStage().kind).toBe('idle');
+    expect(getActiveStroke()).toBeNull();
     expect(countOpaquePixels('layer-1', 5, 5)).toBe(5 * 5);
     expect(historyManager.canUndo()).toBe(false);
   });

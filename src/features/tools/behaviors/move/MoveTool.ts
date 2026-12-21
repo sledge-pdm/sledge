@@ -1,5 +1,5 @@
-import { Vec2 } from '@sledge-pdm/core';
-import { projectSession } from '~/engine';
+import { Vec2 } from '@sledge-pdm/engine';
+import { project } from '~/engine';
 import { logUserInfo } from '~/features/log/service';
 import { FloatingBuffer, floatingMoveManager } from '~/features/selection/FloatingMoveManager';
 import { selectionManager } from '~/features/selection/SelectionManager';
@@ -55,7 +55,7 @@ export class MoveTool implements ToolBehavior {
     const layerId = projectStore.layers.state.activeLayerId;
     const width = projectStore.canvas.size.width;
     const height = projectStore.canvas.size.height;
-    if (!layerId || !width || !height || !projectSession.getLayer(layerId)) return;
+    if (!layerId || !width || !height || !project.layers.get(layerId)) return;
 
     const back = selectionManager.getBack();
     const isSelectionMove = back && !back.isCleared();
@@ -78,7 +78,7 @@ export class MoveTool implements ToolBehavior {
   private buildFloatingBufferFromSelection(layerId: string, selection: SelectionMask): FloatingBuffer | undefined {
     const { width, height } = projectStore.canvas.size;
     const mask = selection.getMask();
-    const layerBuffer = projectSession.exportLayerRgbaSync(layerId);
+    const layerBuffer = project.layers.readRgba(layerId);
     const extracted = extractSelectionBufferFromMask(layerBuffer, mask, width, height);
     if (!extracted) return;
 

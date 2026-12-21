@@ -2,8 +2,8 @@ import { css } from '@acab/ecsstatic';
 import { Component, createMemo, createSignal, For, Match, Show, Switch } from 'solid-js';
 import ColorPicker from '~/components/section/editor/color/tabs/ColorPicker';
 
-import { clsx, hexToRGBA, RGBAToHex } from '@sledge-pdm/core';
-import { color, Icon } from '@sledge-pdm/ui';
+import { hexToRGBA, RGBAToHex } from '@sledge-pdm/engine';
+import { clsx, color, Icon } from '@sledge-pdm/ui';
 import Palette from '~/components/section/editor/color/Palette';
 import ColorHistory from '~/components/section/editor/color/tabs/ColorHistory';
 import RGB from '~/components/section/editor/color/tabs/RGB';

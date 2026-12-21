@@ -2,10 +2,21 @@ import { Component, JSX, Show } from 'solid-js';
 import { isBusy } from '~/features/busy';
 import { normalizeRotation } from '~/features/canvas';
 import { coordinateTransform } from '~/features/canvas/transform/UnifiedCoordinateTransform';
-import { beginEditSession } from '~/features/edit_session';
 import { interactStore } from '~/stores/EditorStores';
 import { WindowPos } from '~/types/CoordinateTypes';
 import CanvasAreaInteract from '../CanvasAreaInteract';
+
+const activeFrameFinalizers = new Set<() => void>();
+
+export function hasActiveFrameInteraction(): boolean {
+  return activeFrameFinalizers.size > 0;
+}
+
+export function finalizeActiveFrameInteractions(): void {
+  for (const fn of [...activeFrameFinalizers]) {
+    fn();
+  }
+}
 
 export interface HandleProps {
   x: string;
@@ -131,8 +142,6 @@ export class OnCanvasFrameInteract {
   private capturedHandlePos: ResizePos | undefined;
   /** the pointer this element captured, so a gesture ended without an event of its own can release it. */
   private capturedPointerId: number | undefined;
-  /** closes the edit session the gesture under the pointer holds; undefined while none is. */
-  private endSession: (() => void) | undefined;
 
   private startRect: FrameRect | undefined;
   private startPointerCanvasX = 0;
@@ -192,23 +201,7 @@ export class OnCanvasFrameInteract {
     this.pointerActive = true;
     this.capturedPointerId = e.pointerId;
     this.frameRoot.setPointerCapture(e.pointerId);
-
-    // `startRect` is the state the eventual commit is computed against, so from here until the gesture
-    // comes to rest nothing else may edit what it describes. the frame itself can be a long-lived mode -
-    // the canvas size frame is turned on and off from the side panel - but only the stretches under the
-    // pointer hold anything, which is why the session is opened here rather than with the listeners.
-    //
-    // what is held is `startRect`, so that is what the claim reads. `pointerActive` goes down before
-    // `onCommit` runs - in `handlePointerUp` and in `finalizeInteraction` alike - and a claim resting on it
-    // would be given up with the write-back still to come. `resetState` clears `startRect` and closes this
-    // session in the same breath, after the commit.
-    this.endSession?.();
-    this.endSession = beginEditSession({
-      label: this.options.sessionLabel ?? 'frame',
-      isExclusive: () => this.startRect !== undefined,
-      interrupt: this.finalizeInteraction,
-      finalize: this.finalizeInteraction,
-    });
+    activeFrameFinalizers.add(this.finalizeInteraction);
   };
 
   private handlePointerMove = (e: PointerEvent) => {
@@ -257,10 +250,7 @@ export class OnCanvasFrameInteract {
   }
 
   private resetState() {
-    // every exit from a gesture lands here, so this is where its session is let go of - after the commit
-    // above has had its chance to run.
-    this.endSession?.();
-    this.endSession = undefined;
+    activeFrameFinalizers.delete(this.finalizeInteraction);
     this.mode = undefined;
     this.capturedHandlePos = undefined;
     this.capturedPointerId = undefined;

@@ -1,6 +1,6 @@
 import { css } from '@acab/ecsstatic';
 import { Dropdown, DropdownOption } from '@sledge-pdm/ui';
-import { Accessor, Component, createMemo, createSignal } from 'solid-js';
+import { Accessor, Component, createMemo, createSignal, onCleanup } from 'solid-js';
 import LayerPreview from '~/components/global/LayerPreview';
 import BrightnessContrast from '~/components/section/effects/items/BrightnessContrast';
 import Dithering from '~/components/section/effects/items/Dithering';
@@ -8,6 +8,7 @@ import GaussianBlur from '~/components/section/effects/items/GaussianBlur';
 import GrayScale from '~/components/section/effects/items/GrayScale';
 import Invert from '~/components/section/effects/items/Invert';
 import Posterize from '~/components/section/effects/items/Posterize';
+import { clearEffectPreview } from '~/features/effect/Effects';
 import { activeLayer, allLayers, findLayerById } from '~/features/layer';
 import { projectStore } from '~/stores/RuntimeProjectStore';
 
@@ -46,6 +47,9 @@ export interface EffectSectionProps {
 const Effects: Component = () => {
   const [selectedLayerId, setSelectedLayerId] = createSignal(activeLayer()?.id);
   const selectedLayer = () => findLayerById(selectedLayerId()) ?? projectStore.layers.layers[0];
+  onCleanup(() => {
+    clearEffectPreview();
+  });
   const layersOption = createMemo<DropdownOption<string>[]>(() => {
     return allLayers().map((l) => {
       return {
@@ -71,7 +75,15 @@ const Effects: Component = () => {
         </div>
         <div class={layerSelectContainer}>
           <p class={applyToText}>apply to</p>
-          <Dropdown options={layersOption()} value={selectedLayerId()} onChange={(v) => setSelectedLayerId(v)} fullWidth={false} />
+          <Dropdown
+            options={layersOption()}
+            value={selectedLayerId()}
+            onChange={(v) => {
+              clearEffectPreview();
+              setSelectedLayerId(v);
+            }}
+            fullWidth={false}
+          />
         </div>
       </div>
 

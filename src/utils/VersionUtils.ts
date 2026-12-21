@@ -1,7 +1,20 @@
-import { getLatestVersion } from '@sledge-pdm/core';
 import { saveGlobalSettings } from '~/features/io/config/save';
 import { globalConfig, setGlobalConfig } from '~/stores/GlobalStores';
 import { app } from '~/utils/platform';
+
+async function getLatestVersion(apiUrl: string, pat?: string): Promise<string | undefined> {
+  try {
+    const response = await fetch(apiUrl, {
+      cache: 'no-store',
+      headers: pat ? { Authorization: `Bearer ${pat}` } : {},
+    });
+    if (!response.ok) return undefined;
+    const data = (await response.json()) as { name?: string };
+    return data?.name;
+  } catch {
+    return undefined;
+  }
+}
 
 export const getReleaseApiUrl = () => {
   const releaseApiUrl =

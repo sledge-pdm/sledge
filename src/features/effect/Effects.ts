@@ -1,31 +1,65 @@
-import type { EffectSpec } from '@sledge-pdm/frasco';
-import { projectSession } from '~/engine';
-import { refuseIfExclusiveEditSession } from '~/features/edit_session';
-import { updateFrascoCanvas } from '~/webgl/service';
+import type { EffectSpec } from '@sledge-pdm/engine';
+import { applyEffectWebGL } from '@sledge-pdm/engine/webgl';
+import { getActivePreviewPatches, hasActiveStroke, project, setActivePreviewPatches } from '~/engine';
+import { logUserError } from '~/features/log/service';
+import { floatingMoveManager } from '~/features/selection/FloatingMoveManager';
+import { getWebGLContext } from '~/webgl/CanvasRenderer';
+import { requestCanvasRender } from '~/webgl/service';
 
 export function applyEffect(layerId: string | undefined, fxName: string, spec: EffectSpec): boolean {
   if (!layerId) return false;
-  if (refuseIfExclusiveEditSession(`applying ${fxName}`)) return false;
-
-  const applied = projectSession.applyEffect(layerId, fxName, spec);
-  if (applied) {
-    updateFrascoCanvas(`Apply FX (${fxName}) for ${layerId}`);
+  const open: string[] = [];
+  if (hasActiveStroke()) open.push('stroke');
+  if (floatingMoveManager.isMoving()) open.push('move');
+  if (open.length > 0) {
+    logUserError(`commit or cancel ${open.join(', ')} before applying ${fxName}.`, { label: 'Effects' });
+    return false;
   }
-  return applied;
+
+  const layer = project.layers.get(layerId);
+  if (!layer) return false;
+
+  const patch = applyEffectWebGL(getWebGLContext(), {
+    layerId,
+    surface: layer.surface,
+    canvasSize: project.canvas.size,
+    tiles: project.tiles,
+    spec,
+  });
+
+  if (getActivePreviewPatches().length > 0) {
+    setActivePreviewPatches([]);
+  }
+
+  project.layers.applyPatch(patch, {
+    label: `fx / ${fxName}`,
+    actionKind: 'effect',
+  });
+  requestCanvasRender(`Apply FX (${fxName}) for ${layerId}`);
+  return true;
 }
 
 export function previewEffect(layerId: string | undefined, spec: EffectSpec): boolean {
   if (!layerId) return false;
-  const ok = projectSession.setEffectPreview(layerId, spec);
-  if (ok) {
-    updateFrascoCanvas(`Preview FX for ${layerId}`);
-  }
-  return ok;
+  const layer = project.layers.get(layerId);
+  if (!layer) return false;
+
+  const patch = applyEffectWebGL(getWebGLContext(), {
+    layerId,
+    surface: layer.surface,
+    canvasSize: project.canvas.size,
+    tiles: project.tiles,
+    spec,
+  });
+
+  setActivePreviewPatches([patch]);
+  requestCanvasRender(`Preview FX for ${layerId}`);
+  return true;
 }
 
 export function clearEffectPreview(): void {
-  if (projectSession.getStage().kind === 'effectPreview') {
-    projectSession.cancelStage();
-    updateFrascoCanvas('Clear FX preview');
+  if (getActivePreviewPatches().length > 0) {
+    setActivePreviewPatches([]);
+    requestCanvasRender('Clear FX preview');
   }
 }

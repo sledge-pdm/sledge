@@ -1,11 +1,11 @@
-import { BlendMode, Layer, LayerType, RawPixelData, SparseTileSurface } from '@sledge-pdm/core';
+import { BlendMode, type Layer, type RawPixelData, type SparseTileSurface } from '@sledge-pdm/engine';
 import { normalizeMaxLayerCount } from '~/config/GlobalConfig';
-import { projectSession } from '~/engine';
+import { project } from '~/engine';
 import { logUserInfo, logUserWarn } from '~/features/log/service';
 import { floatingMoveManager } from '~/features/selection/FloatingMoveManager';
 import { globalConfig } from '~/stores/GlobalStores';
 import { projectStore } from '~/stores/RuntimeProjectStore';
-import { updateFrascoCanvas } from '~/webgl/service';
+import { requestCanvasRender } from '~/webgl/service';
 import { getNumberUniqueLayerName } from './model';
 import { findLayerById, getOperationTargetLayerIds, NEW_LAYER_PROPS, resetSelectionState } from './service';
 
@@ -23,32 +23,18 @@ export interface AddLayerOptions {
   overrideLayerId?: string;
 }
 
-export function addLayer(
-  layer: {
-    name?: string;
-    type?: LayerType;
-    enabled?: boolean;
-    opacity?: number;
-    mode?: BlendMode;
-    cutFreeze?: boolean;
-  },
-  options?: AddLayerOptions
-): boolean {
+export interface AddLayerInput {
+  name?: string;
+  visible?: boolean;
+  opacity?: number;
+  blendMode?: BlendMode;
+}
+
+export function addLayer(layer: AddLayerInput, options?: AddLayerOptions): boolean {
   return addLayerTo(0, layer, options);
 }
 
-export function addLayerTo(
-  index: number,
-  layer: {
-    name?: string;
-    type?: LayerType;
-    enabled?: boolean;
-    opacity?: number;
-    mode?: BlendMode;
-    cutFreeze?: boolean;
-  },
-  options?: AddLayerOptions
-): boolean {
+export function addLayerTo(index: number, layer: AddLayerInput, options?: AddLayerOptions): boolean {
   const { register = true } = options ?? {};
   const maxLayerCount = getMaxLayerCount();
 
@@ -60,24 +46,22 @@ export function addLayerTo(
   const rawName = layer.name ?? NEW_LAYER_PROPS.name;
   const resolvedName = uniqueName ? getNumberUniqueLayerName(rawName) : rawName;
 
-  const created = projectSession.addLayer(
+  const { layer: created } = project.layers.add(
     index,
     {
       id: options?.overrideLayerId,
       name: resolvedName,
-      type: layer.type ?? NEW_LAYER_PROPS.type,
-      visible: layer.enabled ?? NEW_LAYER_PROPS.enabled,
+      visible: layer.visible ?? NEW_LAYER_PROPS.visible,
       opacity: layer.opacity ?? NEW_LAYER_PROPS.opacity,
-      blendMode: layer.mode ?? NEW_LAYER_PROPS.mode,
-      cutFreeze: layer.cutFreeze ?? NEW_LAYER_PROPS.cutFreeze,
+      blendMode: layer.blendMode ?? NEW_LAYER_PROPS.blendMode,
     },
     {
-      initImage: options?.initImage,
+      initRgba: options?.initImage,
       initSurface: options?.initSurface,
       register,
     }
   );
-  updateFrascoCanvas(`Layer(${created.id}) added`);
+  requestCanvasRender(`Layer(${created.id}) added`);
   return true;
 }
 
@@ -96,16 +80,15 @@ export function removeLayer(layerId?: string, options?: RemoveLayerOptions) {
     floatingMoveManager.cancel();
   }
 
-  const removed = projectSession.removeLayer(toRemove.id, { register, preserveActive });
+  const removed = project.layers.remove(toRemove.id, { register, preserveActive });
   if (removed) {
-    updateFrascoCanvas(`Layer(${layerId}) removed`);
+    requestCanvasRender(`Layer(${layerId}) removed`);
   }
 }
 
 export interface ReorderLayerOptions {
   register?: boolean;
   label?: string;
-  icon?: string;
 }
 
 export function reorderLayer(fromIndex: number, targetIndex: number, options?: ReorderLayerOptions) {
@@ -121,64 +104,51 @@ export function reorderLayer(fromIndex: number, targetIndex: number, options?: R
   updated.splice(clampedTarget, 0, moved);
   const afterOrder = updated.map((l) => l.id);
 
-  if (projectSession.reorderLayers(afterOrder, { register, label: options?.label, icon: options?.icon })) {
-    updateFrascoCanvas('Layer reordered');
+  if (project.layers.reorder(afterOrder, { register, label: options?.label, actionKind: 'layer' })) {
+    requestCanvasRender('Layer reordered');
   }
 }
+
+export type EditableLayerProp = 'name' | 'visible' | 'opacity' | 'blendMode';
 
 export interface SetLayerPropOptions {
   register?: boolean;
   label?: string;
-  icon?: string;
+  replaceRevisionId?: string;
 }
 
-export function setLayerProp<K extends keyof Layer>(layerId: string, propName: K, newValue: Layer[K], options?: SetLayerPropOptions) {
+export function setLayerProp<K extends EditableLayerProp>(
+  layerId: string,
+  propName: K,
+  newValue: Layer[K],
+  options?: SetLayerPropOptions
+): string | undefined {
   const { register = true } = options ?? {};
-  if (propName === 'id') return;
   const layer = findLayerById(layerId);
-  if (!layer) return;
-  if (layer[propName] === newValue) return;
+  if (!layer) return undefined;
+  if (layer[propName] === newValue) return undefined;
 
-  const patch: {
-    name?: string;
-    type?: LayerType;
-    visible?: boolean;
-    opacity?: number;
-    blendMode?: BlendMode;
-    cutFreeze?: boolean;
-  } = {};
-  switch (propName) {
-    case 'name':
-      patch.name = newValue as string;
-      break;
-    case 'type':
-      patch.type = newValue as LayerType;
-      break;
-    case 'enabled':
-      patch.visible = newValue as boolean;
-      break;
-    case 'opacity':
-      patch.opacity = newValue as number;
-      break;
-    case 'mode':
-      patch.blendMode = newValue as BlendMode;
-      break;
-    case 'cutFreeze':
-      patch.cutFreeze = newValue as boolean;
-      break;
-  }
+  const patch: Partial<Pick<Layer, EditableLayerProp>> = {
+    [propName]: newValue,
+  };
 
-  const changed = projectSession.setLayerProps(layerId, patch, { register, label: options?.label, icon: options?.icon });
-  if (changed && (propName === 'mode' || propName === 'opacity' || propName === 'enabled' || propName === 'type')) {
-    updateFrascoCanvas('Layer props changed');
+  const revisionId = project.layers.setProps(layerId, patch, {
+    register,
+    label: options?.label,
+    replaceRevisionId: options?.replaceRevisionId,
+    actionKind: 'layer',
+  });
+  if (revisionId && (propName === 'blendMode' || propName === 'opacity' || propName === 'visible')) {
+    requestCanvasRender('Layer props changed');
   }
+  return revisionId;
 }
 
 export function toggleLayerVisibility(layerIds?: string[]) {
   const targets = getOperationTargetLayerIds(layerIds);
   if (targets.length === 0) return;
-  const shouldEnable = !targets.every((id) => findLayerById(id)?.enabled);
-  targets.forEach((id) => setLayerProp(id, 'enabled', shouldEnable));
-  logUserInfo(`Layer visibility ${shouldEnable ? 'enabled' : 'disabled'} for ${targets.length} layer(s).`, { label: LOG_LABEL });
+  const shouldShow = !targets.every((id) => findLayerById(id)?.visible);
+  targets.forEach((id) => setLayerProp(id, 'visible', shouldShow));
+  logUserInfo(`Layer visibility ${shouldShow ? 'enabled' : 'disabled'} for ${targets.length} layer(s).`, { label: LOG_LABEL });
   if (targets.length > 0) resetSelectionState();
 }

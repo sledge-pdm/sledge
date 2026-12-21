@@ -1,8 +1,8 @@
 import { css } from '@acab/ecsstatic';
-import { Layer, Size2D } from '@sledge-pdm/core';
+import { Layer, Size2D } from '@sledge-pdm/engine';
 import { color } from '@sledge-pdm/ui';
 import { Component, createEffect, createMemo, onCleanup } from 'solid-js';
-import { projectSession } from '~/engine';
+import { project } from '~/engine';
 import { getLayerSurfaceRevision, projectStore } from '~/stores/RuntimeProjectStore';
 import { calcPreviewSize } from '~/utils/ThumbnailUtils';
 
@@ -18,7 +18,7 @@ interface Props {
   referenceSize: number;
   maxWidth?: number;
   maxHeight?: number;
-  fitMode?: 'contain' | 'cover'; // default: 'contain'
+  fitMode?: 'contain' | 'cover';
   withBorder?: boolean;
   onClick?: (e: MouseEvent) => void;
 }
@@ -57,12 +57,14 @@ const LayerPreview: Component<Props> = (props: Props) => {
       canvasRef.style.height = `${previewHeight}px`;
     }
 
-    const preview = projectSession.renderLayerThumbnailSync(props.layer.id, {
+    const rendered = project.layers.renderThumbnailRgba(props.layer.id, {
       width: previewWidth,
       height: previewHeight,
     });
-    if (preview) {
-      ctx.putImageData(preview, 0, 0);
+    if (rendered) {
+      const clamped = new Uint8ClampedArray(rendered.rgba.byteLength);
+      clamped.set(rendered.rgba);
+      ctx.putImageData(new ImageData(clamped, rendered.width, rendered.height), 0, 0);
     } else {
       ctx.clearRect(0, 0, previewWidth, previewHeight);
     }
@@ -88,7 +90,6 @@ const LayerPreview: Component<Props> = (props: Props) => {
     }
   });
 
-  // Re-render ONLY when this specific layer's surface changes or canvas/preview dimensions change
   createEffect(() => {
     const layerId = props.layer?.id;
     if (!layerId) return;

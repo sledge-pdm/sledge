@@ -118,7 +118,7 @@ describe('io/project/save cancellation window (e2e)', () => {
     expect(platform.fs.rename).toHaveBeenCalledWith('C:/work/demo.sledge.saving', 'C:/work/demo.sledge');
     expect(isProjectChanged()).toBe(false);
     expect(ioStore.savedLocation).toEqual({ path: 'C:/work', name: 'demo.sledge' });
-    expect(projectStore.project.lastSavedAt).toBeInstanceOf(Date);
+    expect(projectStore.project.lastSavedAt).toEqual(expect.any(Number));
     expect(ioStore.recentFiles.length).toBeGreaterThan(0);
   });
 

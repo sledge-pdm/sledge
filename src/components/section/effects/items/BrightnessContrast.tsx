@@ -4,7 +4,7 @@ import { createStore } from 'solid-js/store';
 import { EffectItem } from '~/components/section/effects/EffectItem';
 import { EffectSectionProps } from '~/components/section/effects/Effects';
 import { EffectControl } from '~/components/section/effects/items/common/EffectControl';
-import { applyEffect } from '~/features/effect/Effects';
+import { applyEffect, previewEffect } from '~/features/effect/Effects';
 
 const BrightnessContrast: Component<EffectSectionProps> = (props) => {
   const [options, setOptions] = createStore<{
@@ -40,6 +40,11 @@ const BrightnessContrast: Component<EffectSectionProps> = (props) => {
           dblClickResetValue={0}
           onChange={(value) => {
             setOptions('brightness', value);
+            previewEffect(props.selectedLayerId(), {
+              kind: 'brightnessContrast',
+              brightness: value,
+              contrast: options.contrast,
+            });
           }}
         />
       </EffectControl>
@@ -57,6 +62,11 @@ const BrightnessContrast: Component<EffectSectionProps> = (props) => {
           dblClickResetValue={0}
           onChange={(value) => {
             setOptions('contrast', value);
+            previewEffect(props.selectedLayerId(), {
+              kind: 'brightnessContrast',
+              brightness: options.brightness,
+              contrast: value,
+            });
           }}
         />
       </EffectControl>

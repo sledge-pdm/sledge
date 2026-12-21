@@ -1,5 +1,4 @@
 import { css } from '@acab/ecsstatic';
-import { FileLocation } from '@sledge-pdm/core';
 import { color, Dropdown, DropdownOption, Icon, MenuList, Nothing } from '@sledge-pdm/ui';
 import { Component, createEffect, createMemo, createSignal, For, Match, onCleanup, onMount, Show, Switch } from 'solid-js';
 import { createStore } from 'solid-js/store';
@@ -9,6 +8,7 @@ import { getParentDirectory, normalizeDirectoryPath } from '~/components/section
 import { showTabContent } from '~/features/config/TabContentController';
 import { isOpenableFile } from '~/features/io/Extensions';
 import { appearanceStore, ioStore, setAppearanceStore } from '~/stores/EditorStores';
+import { FileLocation } from '~/types/FileLocation';
 import { exportDir, getDefinedDriveLetters, normalizeJoin, normalizePath } from '~/utils/FileUtils';
 import { revealInFileBrowser } from '~/utils/NativeOpener';
 import { dialog, DirEntry, fs } from '~/utils/platform';

@@ -1,13 +1,13 @@
 import { css } from '@acab/ecsstatic';
 import { CleanupFn } from '@atlaskit/pragmatic-drag-and-drop/dist/types/internal-types';
 import { draggable } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
-import { clsx, Layer } from '@sledge-pdm/core';
-import { Checkbox, color, Icon, Light } from '@sledge-pdm/ui';
+import { Layer } from '@sledge-pdm/engine';
+import { Checkbox, clsx, color, Icon, Light } from '@sledge-pdm/ui';
 import { Component, createSignal, onCleanup, onMount, Show } from 'solid-js';
 import LayerPreview from '~/components/global/LayerPreview';
-import { projectSession } from '~/engine';
+import { project } from '~/engine';
 import { isBusy } from '~/features/busy';
-import { clipboardCut } from '~/features/io/clipboard/ClipboardActions';
+import { clipboardCut, isLayerCut } from '~/features/io/clipboard/ClipboardActions';
 import { allLayers, findLayerById, mergeToBelowLayer, reorderLayer, setActiveLayerId, setLayerProp, toggleLayerVisibility } from '~/features/layer';
 import {
   clearLayersFromUser,
@@ -152,12 +152,12 @@ const LayerItem: Component<LayerItemProps> = (props) => {
     e.stopPropagation();
     if (e.shiftKey) {
       if (!projectStore.layers.state.selectionEnabled) {
-        projectSession.setLayerSelectionUI(true, new Set<string>([props.layer.id]));
+        project.layers.setSelected(true, new Set<string>([props.layer.id]));
       } else {
         const updated = new Set(projectStore.layers.state.selected);
         if (updated.has(props.layer.id)) updated.delete(props.layer.id);
         else updated.add(props.layer.id);
-        projectSession.setLayerSelectionUI(true, updated);
+        project.layers.setSelected(true, updated);
       }
     }
     setActiveLayerId(props.layer.id);
@@ -165,7 +165,7 @@ const LayerItem: Component<LayerItemProps> = (props) => {
 
   const onPreviewClicked = (e: MouseEvent) => {
     e.stopPropagation();
-    setLayerProp(props.layer.id, 'enabled', !props.layer.enabled);
+    setLayerProp(props.layer.id, 'visible', !props.layer.visible);
   };
 
   const handlePointerDown = (e: PointerEvent) => {
@@ -255,7 +255,7 @@ const LayerItem: Component<LayerItemProps> = (props) => {
           }}
         ></div>
         <div
-          class={clsx(content, !props.layer.enabled && contentDisabled, props.layer.cutFreeze && contentCutFreezed)}
+          class={clsx(content, !props.layer.visible && contentDisabled, isLayerCut(props.layer.id) && contentCutFreezed)}
           onClick={onDetClicked}
           onContextMenu={async (e) => {
             e.preventDefault();
@@ -277,7 +277,7 @@ const LayerItem: Component<LayerItemProps> = (props) => {
                 { ...ContextMenuItems.BaseClear, onSelect: async () => await clearLayersFromUser(targetLayers) },
                 { ...ContextMenuItems.BaseRemove, onSelect: async () => await removeLayersFromUser(targetLayers) },
                 {
-                  ...(findLayerById(props.layer.id)?.enabled ? ContextMenuItems.BaseImageHide : ContextMenuItems.BaseImageShow),
+                  ...(findLayerById(props.layer.id)?.visible ? ContextMenuItems.BaseImageHide : ContextMenuItems.BaseImageShow),
                   onSelect: () => toggleLayerVisibility(targetLayers),
                 },
                 {
@@ -307,7 +307,7 @@ const LayerItem: Component<LayerItemProps> = (props) => {
           <div
             class={handle}
             style={{
-              'pointer-events': props.layer.enabled ? 'auto' : 'none',
+              'pointer-events': props.layer.visible ? 'auto' : 'none',
             }}
           >
             <div class={spinner} onClick={handleMoveUp}>
@@ -337,13 +337,13 @@ const LayerItem: Component<LayerItemProps> = (props) => {
           <div
             class={textContent}
             style={{
-              'pointer-events': props.layer.enabled ? 'auto' : 'none',
+              'pointer-events': props.layer.visible ? 'auto' : 'none',
             }}
           >
             <div class={flexRow}>
               <p class={index}>{allLayers().length - props.index}.</p>
               <p class={type}>
-                {props.layer.mode}. {Math.ceil(props.layer.opacity * 100)}%{props.layer.enabled ? '' : ` (inactive)`}
+                {props.layer.blendMode}. {Math.ceil(props.layer.opacity * 100)}%{props.layer.visible ? '' : ` (inactive)`}
               </p>
             </div>
             {isNameChanging() ? (

@@ -1,3 +1,6 @@
+import { maskToSvgPath, RGBAToHex } from '@sledge-pdm/engine';
+import { color } from '@sledge-pdm/ui';
+import createRAF, { targetFPS } from '@solid-primitives/raf';
 import { Component, createEffect, createSignal, For, JSX, onCleanup, onMount, Show } from 'solid-js';
 import { floatingMoveManager } from '~/features/selection/FloatingMoveManager';
 import { selectionManager, SelectionUpdateType } from '~/features/selection/SelectionManager';
@@ -10,20 +13,14 @@ import {
 } from '~/features/tools/ToolController';
 import { LassoSelectionPresetConfig, TOOL_CATEGORIES } from '~/features/tools/Tools';
 import { previewMaskManager, PreviewShape } from '~/features/tools/behaviors/draw/PreviewMaskManager';
+import { LassoDisplayMode, LassoSelection } from '~/features/tools/behaviors/selection/lasso/LassoSelection';
+import rawAreaPattern from '~/patterns/SelectionAreaPattern.svg?raw';
 import { interactStore, logStore, toolStore } from '~/stores/EditorStores';
 import { globalConfig } from '~/stores/GlobalStores';
-import { PathCmdList } from '~/types/PathCommand';
-import { eventBus, Events } from '~/utils/EventBus';
-import { mask_to_path } from '~/utils/wasm';
-
-import rawAreaPattern from '~/patterns/SelectionAreaPattern.svg?raw';
-
-import { RGBAToHex } from '@sledge-pdm/core';
-import { color } from '@sledge-pdm/ui';
-import createRAF, { targetFPS } from '@solid-primitives/raf';
-import { LassoDisplayMode, LassoSelection } from '~/features/tools/behaviors/selection/lasso/LassoSelection';
 import { projectStore } from '~/stores/RuntimeProjectStore';
 import '~/styles/selection_animations.css';
+import { PathCmdList } from '~/types/PathCommand';
+import { eventBus, Events } from '~/utils/EventBus';
 
 // raw SVG 文字列から最初の <path .../> だけを抽出（self-closing想定）。失敗時は全体を返す。
 const extractFirstPath = (svg: string) => {
@@ -78,7 +75,7 @@ const CanvasOverlaySVG: Component = () => {
       setSelectionPath(new PathCmdList([]));
       return;
     }
-    const pathString = mask_to_path(mask, width, height, offset.x, offset.y);
+    const pathString = maskToSvgPath(mask, width, height, offset.x, offset.y);
     setSelectionPath(PathCmdList.parse(pathString));
   };
 
@@ -93,7 +90,7 @@ const CanvasOverlaySVG: Component = () => {
       setFloatingAreaPath(new PathCmdList([]));
       return;
     }
-    const pathString = mask_to_path(mask, width, height, offset.x, offset.y);
+    const pathString = maskToSvgPath(mask, width, height, offset.x, offset.y);
     setFloatingAreaPath(PathCmdList.parse(pathString));
   };
 

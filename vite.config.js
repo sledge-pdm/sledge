@@ -3,12 +3,11 @@ import path from 'path';
 import { defineConfig } from 'vite';
 import glsl from 'vite-plugin-glsl';
 import solidPlugin from 'vite-plugin-solid';
-import wasmPlugin from 'vite-plugin-wasm';
 
 const host = process.env.TAURI_DEV_HOST;
 
 export default defineConfig({
-  plugins: [wasmPlugin(), ecsstatic(), solidPlugin(), glsl()],
+  plugins: [ecsstatic(), solidPlugin(), glsl()],
   build: {
     outDir: 'dist',
     target: 'esnext',
@@ -40,13 +39,12 @@ export default defineConfig({
   },
   publicDir: './public',
   optimizeDeps: {
-    exclude: ['@sledge-pdm/core', '@sledge-pdm/frasco', '@sledge-pdm/ui'],
+    exclude: ['@sledge-pdm/ui'],
   },
   resolve: {
-    dedupe: ['solid-js'],
+    dedupe: ['solid-js', 'solid-js/web', 'solid-js/store'],
     alias: {
       '~': path.join(import.meta.dirname, 'src'),
-      '@sledge/wasm': path.join(import.meta.dirname, 'wasm/pkg/sledge_wasm.js'),
       '@assets': path.join(import.meta.dirname, 'public/assets'),
     },
   },

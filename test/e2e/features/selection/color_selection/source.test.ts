@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { projectSession } from '~/engine';
+import { project } from '~/engine';
 import { buildColorSelectionSource } from '~/features/selection/color_selection';
-import { disposeFrascoRenderer, initFrascoRenderer } from '~/webgl/FrascoRenderer';
+import { disposeCanvasRenderer, initCanvasRenderer } from '~/webgl/CanvasRenderer';
 import { buildLayer, registerLayers, resetStore, setupWebGL } from '../../history/helpers';
 
 describe('color selection source (e2e)', () => {
@@ -12,21 +12,21 @@ describe('color selection source (e2e)', () => {
     canvas = setupWebGL();
 
     const active = buildLayer('layer-active');
-    const hidden = { ...buildLayer('layer-hidden'), enabled: false };
+    const hidden = { ...buildLayer('layer-hidden'), visible: false };
     const visible = buildLayer('layer-visible');
 
     resetStore([active, hidden, visible], { width: 1, height: 1 });
-    projectSession.setActiveLayerId(active.id);
+    project.layers.setActive(active.id);
 
     registerLayers([active], 1, 1, new Uint8ClampedArray([0, 0, 0, 0]));
     registerLayers([hidden], 1, 1, new Uint8ClampedArray([255, 0, 0, 255]));
     registerLayers([visible], 1, 1, new Uint8ClampedArray([0, 255, 0, 255]));
 
-    initFrascoRenderer(canvas, { width: 1, height: 1 });
+    initCanvasRenderer(canvas, { width: 1, height: 1 });
   });
 
   afterEach(() => {
-    disposeFrascoRenderer();
+    disposeCanvasRenderer();
     canvas.remove();
   });
 

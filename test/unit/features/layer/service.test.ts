@@ -1,31 +1,29 @@
-import { BlendMode, LayerType } from '@sledge-pdm/core';
+import { BlendMode } from '@sledge-pdm/engine';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { projectSession } from '~/engine';
+import { project } from '~/engine';
 import { deselectLayer, getOperationTargetLayerIds, resetSelectionState, selectLayer, summarizeLayerNames } from '~/features/layer/service';
 import { projectStore } from '~/stores/RuntimeProjectStore';
 
 const layer = (id: string, name = id) => ({
   id,
   name,
-  type: LayerType.Dot,
-  enabled: true,
+  visible: true,
   opacity: 1,
-  mode: BlendMode.normal,
-  cutFreeze: false,
+  blendMode: BlendMode.normal,
 });
 
 describe('layer service', () => {
   beforeEach(() => {
-    projectSession.resetWithLayers([layer('l1', 'Layer A'), layer('l2', 'Layer B'), layer('l3', 'Layer C'), layer('l4', 'Layer D')], {
+    project.io.resetWithLayers([layer('l1', 'Layer A'), layer('l2', 'Layer B'), layer('l3', 'Layer C'), layer('l4', 'Layer D')], {
       width: 4,
       height: 4,
     });
-    projectSession.setActiveLayerId('l2');
-    projectSession.setLayerSelectionUI(false, new Set<string>());
+    project.layers.setActive('l2');
+    project.layers.setSelected(false, new Set<string>());
   });
 
   it('getOperationTargetLayerIds prioritizes selected layers when selection is enabled', () => {
-    projectSession.setLayerSelectionUI(true, new Set(['l3', 'l1']));
+    project.layers.setSelected(true, new Set(['l3', 'l1']));
 
     expect(getOperationTargetLayerIds()).toEqual(['l1', 'l3']);
     expect(getOperationTargetLayerIds(undefined, { order: 'desc' })).toEqual(['l3', 'l1']);
@@ -50,7 +48,7 @@ describe('layer service', () => {
   });
 
   it('resetSelectionState clears selected set and disables selection mode', () => {
-    projectSession.setLayerSelectionUI(true, new Set(['l1', 'l2']));
+    project.layers.setSelected(true, new Set(['l1', 'l2']));
 
     resetSelectionState();
 

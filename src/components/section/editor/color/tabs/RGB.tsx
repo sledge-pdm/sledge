@@ -1,4 +1,4 @@
-import { RGBA } from '@sledge-pdm/core';
+import { RGBA } from '@sledge-pdm/engine';
 import { Slider } from '@sledge-pdm/ui';
 import { Component, createSignal, onCleanup, onMount } from 'solid-js';
 import { sliderContainer, sliderContentRoot, sliderLabel } from '~/components/section/editor/color/tabs/SliderStyles';

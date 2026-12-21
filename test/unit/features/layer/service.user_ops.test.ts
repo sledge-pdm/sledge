@@ -1,6 +1,6 @@
-import { BlendMode, LayerType } from '@sledge-pdm/core';
+import { BlendMode } from '@sledge-pdm/engine';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { projectSession } from '~/engine';
+import { project } from '~/engine';
 import { historyManager } from '~/features/history';
 import { clearLayersFromUser, removeLayersFromUser, setActiveLayerId } from '~/features/layer/service';
 import { setGlobalConfig } from '~/stores/GlobalStores';
@@ -8,14 +8,12 @@ import { projectStore } from '~/stores/RuntimeProjectStore';
 import { setPlatform } from '~/utils/platform';
 import { TestMockPlatform } from '~/utils/platform/TestMockPlatform';
 
-const layer = (id: string, enabled: boolean = true) => ({
+const layer = (id: string, visible: boolean = true) => ({
   id,
   name: id.toUpperCase(),
-  type: LayerType.Dot,
-  enabled,
+  visible,
   opacity: 1,
-  mode: BlendMode.normal,
-  cutFreeze: false,
+  blendMode: BlendMode.normal,
 });
 
 describe('layer service user operations', () => {
@@ -25,9 +23,9 @@ describe('layer service user operations', () => {
     platform = new TestMockPlatform();
     setPlatform(platform);
 
-    projectSession.resetWithLayers([layer('l1', true), layer('l2', true), layer('l3', false)], { width: 4, height: 4 });
-    projectSession.setActiveLayerId('l1');
-    projectSession.setLayerSelectionUI(false, new Set<string>());
+    project.io.resetWithLayers([layer('l1', true), layer('l2', true), layer('l3', false)], { width: 4, height: 4 });
+    project.layers.setActive('l1');
+    project.layers.setSelected(false, new Set<string>());
 
     setGlobalConfig('editor', 'requireConfirmBeforeLayerRemove', true);
     setGlobalConfig('editor', 'requireConfirmBeforeLayerClear', true);
@@ -36,7 +34,7 @@ describe('layer service user operations', () => {
   });
 
   it('removeLayersFromUser does nothing when no target exists', async () => {
-    projectSession.setActiveLayerId('');
+    project.layers.setActive('');
 
     await removeLayersFromUser([]);
 
@@ -44,7 +42,7 @@ describe('layer service user operations', () => {
   });
 
   it('removeLayersFromUser rejects removing all layers', async () => {
-    projectSession.setLayerSelectionUI(true, new Set(['l1', 'l2', 'l3']));
+    project.layers.setSelected(true, new Set(['l1', 'l2', 'l3']));
 
     await removeLayersFromUser();
 
@@ -53,7 +51,7 @@ describe('layer service user operations', () => {
 
   it('removeLayersFromUser respects confirmation result and leaves selection when cancelled', async () => {
     platform.dialog.confirm = vi.fn(async () => false) as any;
-    projectSession.setLayerSelectionUI(true, new Set(['l1', 'l2']));
+    project.layers.setSelected(true, new Set(['l1', 'l2']));
 
     await removeLayersFromUser();
 
@@ -64,7 +62,7 @@ describe('layer service user operations', () => {
 
   it('removeLayersFromUser removes targets and resets selection', async () => {
     setGlobalConfig('editor', 'requireConfirmBeforeLayerRemove', false);
-    projectSession.setLayerSelectionUI(true, new Set(['l1', 'l2']));
+    project.layers.setSelected(true, new Set(['l1', 'l2']));
 
     await removeLayersFromUser();
 
@@ -75,7 +73,7 @@ describe('layer service user operations', () => {
 
   it('clearLayersFromUser keeps state when confirmation is cancelled', async () => {
     platform.dialog.confirm = vi.fn(async () => false) as any;
-    projectSession.setLayerSelectionUI(true, new Set(['l1', 'l2']));
+    project.layers.setSelected(true, new Set(['l1', 'l2']));
 
     await clearLayersFromUser();
 
@@ -84,13 +82,13 @@ describe('layer service user operations', () => {
     expect(Array.from(projectStore.layers.state.selected)).toEqual(['l1', 'l2']);
   });
 
-  it('setActiveLayerId blocks switching to disabled layer', () => {
+  it('setActiveLayerId blocks switching to hidden layer', () => {
     setActiveLayerId('l3');
 
     expect(projectStore.layers.state.activeLayerId).toBe('l1');
   });
 
-  it('setActiveLayerId switches to enabled layer', () => {
+  it('setActiveLayerId switches to visible layer', () => {
     setActiveLayerId('l2');
 
     expect(projectStore.layers.state.activeLayerId).toBe('l2');

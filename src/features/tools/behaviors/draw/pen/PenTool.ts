@@ -1,10 +1,10 @@
-import { RGBA, transparent, Vec2 } from '@sledge-pdm/core';
-import type { BrushShape, BrushStyle } from '@sledge-pdm/frasco';
+import { RGBA, Stroke, transparent, Vec2, type BrushShape, type BrushStyle } from '@sledge-pdm/engine';
 import { Consts } from '~/Consts';
-import { projectSession } from '~/engine';
+import { project, setActiveStroke } from '~/engine';
 import { ToolArgs, ToolBehavior, ToolResult } from '~/features/tools/behaviors/ToolBehavior';
 import { getPresetOf, updateToolPresetConfig } from '~/features/tools/ToolController';
 import { DEFAULT_PRESET, PenPresetConfig, TOOL_CATEGORIES, ToolCategoryId } from '~/features/tools/ToolTypes';
+import { toolStore } from '~/stores/EditorStores';
 import { globalConfig } from '~/stores/GlobalStores';
 
 export class PenTool implements ToolBehavior {
@@ -17,7 +17,7 @@ export class PenTool implements ToolBehavior {
   manualEraserMode: boolean = false;
 
   private activeLayerId: string | undefined;
-  private hasStroke = false;
+  private stroke: Stroke | null = null;
   private lastPosition: Vec2 | undefined = undefined;
   private startPositionRaw: Vec2 | undefined = undefined;
 
@@ -30,23 +30,30 @@ export class PenTool implements ToolBehavior {
       updateToolPresetConfig(this.categoryId, presetName, 'sizeHistory', newHistory);
     }
 
-    this.isCtrl = args.event?.ctrlKey ?? false;
-    this.isShift = args.event?.shiftKey ?? false;
-    this.startPositionRaw = args.rawPosition;
-    this.activeLayerId = args.layerId;
-    this.hasStroke = false;
-    const buttons = args.event?.buttons;
-    this.manualEraserMode = buttons ? (buttons & 2) !== 0 : false;
-
-    const style = this.buildStyle(preset, args.color);
-    if (!projectSession.beginStroke(args.layerId, style)) {
+    if (!project.layers.get(args.layerId)) {
       this.resetStrokeState();
       return { shouldUpdate: false };
     }
 
-    projectSession.stampStrokePoint(args.rawPosition);
+    this.isCtrl = args.event?.ctrlKey ?? false;
+    this.isShift = args.event?.shiftKey ?? false;
+    this.startPositionRaw = args.rawPosition;
+    this.activeLayerId = args.layerId;
+    const buttons = args.event?.buttons;
+    this.manualEraserMode = buttons ? (buttons & 2) !== 0 : false;
+
+    const style = this.buildStyle(preset, args.color);
+    const selectionMask = toolStore.selectionLimitMode === 'none' ? null : project.selection.getSurface();
+    const stroke = new Stroke({
+      layerId: args.layerId,
+      style,
+      canvasSize: project.canvas.size,
+      selectionMask,
+    });
+    stroke.stampPoint(args.rawPosition);
+    this.stroke = stroke;
+    setActiveStroke(stroke);
     this.lastPosition = { x: args.rawPosition.x, y: args.rawPosition.y };
-    this.hasStroke = true;
 
     return { shouldUpdate: true };
   }
@@ -62,17 +69,17 @@ export class PenTool implements ToolBehavior {
   }
 
   handleDraw(args: ToolArgs): ToolResult {
-    if (!this.activeLayerId || !this.hasStroke) return { shouldUpdate: false };
+    if (!this.activeLayerId || !this.stroke) return { shouldUpdate: false };
 
     const position = this.isSnapMode() && this.startPositionRaw ? this.snapToAngle(args.rawPosition, this.startPositionRaw) : args.rawPosition;
 
     if (this.isShift && this.startPositionRaw) {
-      projectSession.resetStrokeMasks();
-      projectSession.stampStrokeSegment(this.startPositionRaw, position);
+      this.stroke.reset();
+      this.stroke.stampSegment(this.startPositionRaw, position);
     } else if (this.lastPosition) {
-      projectSession.stampStrokeSegment(this.lastPosition, position);
+      this.stroke.stampSegment(this.lastPosition, position);
     } else {
-      projectSession.stampStrokePoint(position);
+      this.stroke.stampPoint(position);
     }
 
     this.lastPosition = { x: position.x, y: position.y };
@@ -97,37 +104,41 @@ export class PenTool implements ToolBehavior {
   }
 
   onEnd(args: ToolArgs): ToolResult {
-    if (!this.activeLayerId || !this.hasStroke) {
+    if (!this.activeLayerId || !this.stroke) {
       this.resetStrokeState();
       return { shouldUpdate: false };
     }
 
+    const stroke = this.stroke;
+    const layerId = this.activeLayerId;
     const endPosition = this.isSnapMode() && this.startPositionRaw ? this.snapToAngle(args.rawPosition, this.startPositionRaw) : args.rawPosition;
 
     if (this.isShift && this.startPositionRaw) {
-      projectSession.resetStrokeMasks();
-      projectSession.stampStrokeSegment(this.startPositionRaw, endPosition);
+      stroke.reset();
+      stroke.stampSegment(this.startPositionRaw, endPosition);
     } else if (this.lastPosition) {
-      projectSession.stampStrokeSegment(this.lastPosition, endPosition);
+      stroke.stampSegment(this.lastPosition, endPosition);
     } else {
-      projectSession.stampStrokePoint(endPosition);
+      stroke.stampPoint(endPosition);
     }
 
     const isEraser = this.isEraserMode();
     const label = isEraser ? 'eraser' : 'pen';
-    const icon = isEraser ? '/assets/icons/tools/eraser.png' : '/assets/icons/tools/pen.png';
-    projectSession.commitStroke(label, icon);
+    const actionKind = isEraser ? 'eraser' : 'stroke';
+
+    setActiveStroke(null);
+    const layer = project.layers.get(layerId);
+    if (layer && stroke.hasMask()) {
+      const patch = stroke.createPatch(project.tiles, layer.surface);
+      project.layers.applyPatch(patch, { label, actionKind });
+    }
     this.resetStrokeState();
 
     return { shouldUpdate: true };
   }
 
-  /**
-   * True zero-side-effect stroke cancellation: drops the in-flight StrokeStage mask tiles
-   * without touching the committed layer surface or pushing a history revision.
-   */
   onCancel(_args: ToolArgs): ToolResult {
-    projectSession.cancelStage();
+    setActiveStroke(null);
     this.resetStrokeState();
     return { shouldUpdate: true };
   }
@@ -158,7 +169,7 @@ export class PenTool implements ToolBehavior {
     this.isCtrl = false;
     this.startPositionRaw = undefined;
     this.activeLayerId = undefined;
-    this.hasStroke = false;
+    this.stroke = null;
     this.lastPosition = undefined;
     this.manualEraserMode = false;
   }

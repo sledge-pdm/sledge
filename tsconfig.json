@@ -12,7 +12,6 @@
     "jsxImportSource": "solid-js",
     "paths": {
       "~/*": ["./src/*"],
-      "@sledge/wasm": ["./wasm/pkg/sledge_wasm.js"],
       "@assets/*": ["./public/assets/*"]
     },
     "types": ["vite/client"],

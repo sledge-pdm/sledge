@@ -1,6 +1,6 @@
-import { projectSession } from '~/engine';
+import { project } from '~/engine';
 import { logSystemWarn } from '~/features/log/service';
-import { frascoRenderer } from '~/webgl/FrascoRenderer';
+import { canvasRenderer } from '~/webgl/CanvasRenderer';
 
 export class CanvasThumbnailGenerator {
   private off: OffscreenCanvas | undefined;
@@ -8,8 +8,20 @@ export class CanvasThumbnailGenerator {
   generateCanvasThumbnail(width: number, height: number): ImageData | undefined {
     try {
       if (width <= 0 || height <= 0) return undefined;
-      const includeBaseLayer = frascoRenderer ? frascoRenderer.getIncludeBaseLayer() : true;
-      return projectSession.renderCanvasThumbnailSync({ width, height }, includeBaseLayer);
+      const includeBackground = canvasRenderer ? canvasRenderer.getIncludeBackground() : true;
+      const rendered = project.canvas.renderThumbnailRgba({ width, height }, { includeBackground });
+      if (!rendered) return undefined;
+      const clamped = new Uint8ClampedArray(rendered.rgba.byteLength);
+      clamped.set(rendered.rgba);
+      if (typeof ImageData !== 'undefined') {
+        return new ImageData(clamped, rendered.width, rendered.height);
+      }
+      return {
+        data: clamped,
+        width: rendered.width,
+        height: rendered.height,
+        colorSpace: 'srgb',
+      } as ImageData;
     } catch (err) {
       logSystemWarn('CanvasThumbnailGenerator.generateCanvasThumbnail suppressed error.', {
         label: 'CanvasThumbnailGenerator',

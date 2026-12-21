@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeDefaultGlobalConfig } from '~/config/GlobalConfig';
-import { projectSession } from '~/engine';
+import { project } from '~/engine';
 import { GLOBAL_CONFIG_ERROR_FAILED_PARSE_JSON } from '~/features/io/config/load';
 import { EDITOR_STATE_ERROR_FAILED_PARSE_JSON } from '~/features/io/editor/load';
 import { ErrorTypes, ProjectLoader, type InitialLoadRequest } from '~/features/io/project/ProjectLoader';
@@ -77,11 +77,11 @@ const mockLayerSuccess = async () => {
 };
 
 const mockCanvasSuccess = async () => {
-  vi.spyOn(projectSession, 'initNewProject').mockImplementation(() => {});
+  vi.spyOn(project.io, 'initNew').mockImplementation(() => {});
 };
 
 const mockCanvasFailure = async (error: Error) => {
-  vi.spyOn(projectSession, 'initNewProject').mockImplementation(() => {
+  vi.spyOn(project.io, 'initNew').mockImplementation(() => {
     throw error;
   });
 };

@@ -1,9 +1,9 @@
 import { css } from '@acab/ecsstatic';
-import { clsx, NamedSnapshotV3 } from '@sledge-pdm/core';
-import { FoldBox, Nothing } from '@sledge-pdm/ui';
+import { type NamedSnapshot } from '@sledge-pdm/engine';
+import { clsx, FoldBox, Nothing } from '@sledge-pdm/ui';
 import { Component, createMemo, createSignal, For, Show } from 'solid-js';
 import SectionItem from '~/components/section/SectionItem';
-import { projectSession } from '~/engine';
+import { project } from '~/engine';
 import { deleteSnapshot, loadSnapshot, registerCurrentProjectSnapshot } from '~/features/snapshot';
 import { projectStore } from '~/stores/RuntimeProjectStore';
 import { enabledButton, errorButton } from '~/styles/styles';
@@ -121,7 +121,7 @@ const itemButtonContainer = css`
   gap: 8px;
 `;
 
-const SnapshotItem: Component<{ snapshot: NamedSnapshotV3; onRestore?: () => void; onDelete?: () => void }> = (props) => {
+const SnapshotItem: Component<{ snapshot: NamedSnapshot; onRestore?: () => void; onDelete?: () => void }> = (props) => {
   const snapshot = props.snapshot;
   const thumbnail = snapshot.thumbnail;
 
@@ -129,7 +129,7 @@ const SnapshotItem: Component<{ snapshot: NamedSnapshotV3; onRestore?: () => voi
 
   const loadThumbnail = () => {
     if (!canvasRef || !thumbnail) return;
-    const decoded = projectSession.getSnapshotThumbnailRgba(snapshot);
+    const decoded = project.snapshots.getThumbnailRgba(snapshot);
     if (!decoded) return;
     const ctx = canvasRef.getContext('2d');
     if (ctx) {
@@ -172,7 +172,7 @@ const SnapshotItem: Component<{ snapshot: NamedSnapshotV3; onRestore?: () => voi
           {createdAt.toLocaleDateString()} {createdAt.toLocaleTimeString()}
         </p>
         <p class={itemDescription}>
-          {snapshot.state.canvasSize.width}x{snapshot.state.canvasSize.height}
+          {snapshot.canvasSize.width}x{snapshot.canvasSize.height}
         </p>
         <Show when={thumbnail}>
           <canvas id={snapshot.id} class={thumbCanvas} ref={(ref) => (canvasRef = ref)} width={thumbnail!.width} height={thumbnail!.height} />

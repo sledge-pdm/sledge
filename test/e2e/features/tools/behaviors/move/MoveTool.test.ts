@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { projectSession } from '~/engine';
+import { project } from '~/engine';
 import { historyManager } from '~/features/history';
 import { floatingMoveManager } from '~/features/selection/FloatingMoveManager';
 import { selectionManager } from '~/features/selection/SelectionManager';
@@ -88,9 +88,9 @@ describe('MoveTool (e2e)', () => {
     expect(floatingMoveManager.isMoving()).toBe(false);
     const movedSelection = selectionManager.getBack();
     expect(movedSelection?.getBoundBox()).toEqual({ left: 2, top: 0, right: 2, bottom: 0 });
-    const movedTop = projectSession.readPixelSync('layer-1', 2, 0);
+    const movedTop = project.layers.readPixel('layer-1', 2, 0);
     expect(movedTop).toEqual([10, 20, 30, 255]);
-    expect(projectSession.readPixelSync('layer-1', 1, 0)).toEqual([0, 0, 0, 0]);
+    expect(project.layers.readPixel('layer-1', 1, 0)).toEqual([0, 0, 0, 0]);
     expect(historyManager.canUndo()).toBe(true);
   });
 

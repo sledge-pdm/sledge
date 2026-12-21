@@ -1,5 +1,5 @@
-import { RGBA, RGBAToHex } from '@sledge-pdm/core';
-import { projectSession } from '~/engine';
+import { RGBA, RGBAToHex } from '@sledge-pdm/engine';
+import { project } from '~/engine';
 import { colorStore } from '~/stores/EditorStores';
 import { addColorHistory } from './service';
 
@@ -17,16 +17,14 @@ export function registerColorChange(oldColor: RGBA, newColor: RGBA, options?: Re
 
   const oldHex = `#${RGBAToHex(oldColor)}`;
   const newHex = `#${RGBAToHex(newColor)}`;
-  projectSession.recordColorChange(
-    colorStore.currentPalette,
+  project.history.recordColorChange({
+    palette: colorStore.currentPalette,
     oldColor,
     newColor,
-    colorStore.palettes,
-    colorStore.currentPalette,
-    `${oldHex} -> ${newHex}`,
-    '/assets/icons/actions/color_change.png'
-  );
+    currentPalettes: colorStore.palettes,
+    currentPaletteName: colorStore.currentPalette,
+    label: `${oldHex} -> ${newHex}`,
+  });
 
-  // add color history
   addColorHistory(newColor, options);
 }

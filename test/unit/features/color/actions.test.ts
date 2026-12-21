@@ -8,7 +8,7 @@ vi.mock('~/features/io/editor/save', () => ({
   saveEditorStateDebounced: mocks.saveEditorStateDebounced,
 }));
 
-import { projectSession } from '~/engine';
+import { project } from '~/engine';
 import { registerColorChange } from '~/features/color/actions';
 import { PaletteType } from '~/features/color/palette';
 import { historyManager } from '~/features/history';
@@ -25,7 +25,7 @@ function resetColorState() {
 
 describe('features/color/actions', () => {
   beforeEach(() => {
-    projectSession.initNewProject({ width: 4, height: 4 });
+    project.io.initNew({ width: 4, height: 4 });
     resetColorState();
     historyManager.clearHistory();
     mocks.saveEditorStateDebounced.mockReset();

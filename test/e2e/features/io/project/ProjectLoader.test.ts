@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { projectSession } from '~/engine';
+import { project } from '~/engine';
 import { ErrorTypes, ProjectLoader } from '~/features/io/project/ProjectLoader';
 import { isProjectChanged, markProjectChanged } from '~/features/project';
 import { CURRENT_PROJECT_VERSION } from '~/features/project/Consts';
@@ -20,7 +20,7 @@ describe('io/project/ProjectLoader (e2e)', () => {
     setIOStore('recentFiles', []);
     markProjectChanged();
 
-    projectSession.resetEmpty({ width: 16, height: 16 });
+    project.io.resetEmpty({ width: 16, height: 16 });
 
     platform.fs.exists = vi.fn(async () => true) as any;
     platform.app.getVersion = vi.fn(async () => '1.0.0') as any;

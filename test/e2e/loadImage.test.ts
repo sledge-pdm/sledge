@@ -1,4 +1,4 @@
-import { colorMatch, RGBA } from '@sledge-pdm/core';
+import { RGBA, rgbaEqual } from '@sledge-pdm/engine';
 import { describe, expect, it } from 'vitest';
 import { loadImageData } from '../support/e2e';
 
@@ -12,6 +12,6 @@ describe('test loading webp image', () => {
 
     expect(image.data.byteLength).toBe(expectedLength);
     const imageLTColor: RGBA = [image.data[0], image.data[1], image.data[2], image.data[3]];
-    expect(colorMatch(imageLTColor, expectedLTColor)).toBe(true);
+    expect(rgbaEqual(imageLTColor, expectedLTColor)).toBe(true);
   });
 });

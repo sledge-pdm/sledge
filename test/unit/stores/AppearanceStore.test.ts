@@ -28,9 +28,17 @@ describe('sanitizeAppearanceStore', () => {
         width: SIDE_SECTION_WIDTH_LIMITS.rightSide.min,
       },
       ruler: defaultAppearanceStore.ruler,
-      onscreenControl: defaultAppearanceStore.onscreenControl,
+      floatingController: defaultAppearanceStore.floatingController,
       explorerPath: undefined,
     });
+  });
+
+  it('migrates legacy onscreenControl boolean when floatingController is absent', () => {
+    const sanitized = sanitizeAppearanceStore({
+      onscreenControl: true,
+    } as any);
+
+    expect(sanitized.floatingController).toBe(true);
   });
 
   it('drops unknown tabs, de-duplicates, and appends missing defaults in order', () => {

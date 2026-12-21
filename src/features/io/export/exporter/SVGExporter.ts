@@ -1,9 +1,8 @@
-﻿import { Layer, toUint8Array } from '@sledge-pdm/core';
-import { projectSession } from '~/engine';
+﻿import { createOpacityMask, Layer, maskToSvgPath, toUint8Array } from '@sledge-pdm/engine';
+import { project } from '~/engine';
 import { Exporter } from '~/features/io/export/exporter/Exporter';
 import { projectStore } from '~/stores/RuntimeProjectStore';
-import { create_opacity_mask, mask_to_path } from '~/utils/wasm';
-import { frascoRenderer } from '~/webgl/FrascoRenderer';
+import { canvasRenderer } from '~/webgl/CanvasRenderer';
 
 export class SVGExporter extends Exporter {
   async canvasToBlob(_quality?: number, scale: number = 1): Promise<Blob> {
@@ -12,8 +11,8 @@ export class SVGExporter extends Exporter {
       throw new Error('SVG export is only supported for images 128x128 or smaller');
     }
 
-    const includeBaseLayer = frascoRenderer ? frascoRenderer.getIncludeBaseLayer() : true;
-    const buffer = projectSession.renderCompositeRgbaSync({ includeBaseLayer });
+    const includeBackground = canvasRenderer ? canvasRenderer.getIncludeBackground() : true;
+    const buffer = project.canvas.readCompositedRgba({ includeBackground });
     return this.buildSvgBlob(buffer, width, height, scale);
   }
 
@@ -23,13 +22,13 @@ export class SVGExporter extends Exporter {
       throw new Error('SVG export is only supported for images 128x128 or smaller');
     }
 
-    const buffer = projectSession.exportLayerRgbaSync(layer.id);
+    const buffer = project.layers.readRgba(layer.id);
     return this.buildSvgBlob(buffer, width, height, scale);
   }
 
   private buildSvgBlob(buffer: Uint8ClampedArray, width: number, height: number, scale: number): Blob {
-    const mask = create_opacity_mask(toUint8Array(buffer), width, height);
-    const svgPath = mask_to_path(mask, width, height, 0, 0);
+    const mask = createOpacityMask(toUint8Array(buffer), width, height);
+    const svgPath = maskToSvgPath(mask, width, height, 0, 0);
     const scaledWidth = Math.round(width * scale);
     const scaledHeight = Math.round(height * scale);
 

@@ -28,7 +28,7 @@ const restrictedImports = {
 
 export default [
   {
-    ignores: ['dist/**', 'node_modules/**', 'wasm/pkg/**', 'src-tauri/**'],
+    ignores: ['dist/**', 'node_modules/**', 'packages/**', 'src-tauri/**'],
   },
   {
     files: ['**/*.{ts,tsx,js,jsx}'],

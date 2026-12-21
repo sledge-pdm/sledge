@@ -1,6 +1,4 @@
-import type { BrushShape } from '@sledge-pdm/frasco';
-import { BrushBitmaskShape, buildBrushPointBitmask } from '~/engine';
-import { mask_to_path } from '~/utils/wasm';
+import { BrushBitmaskShape, buildBrushPointBitmask, maskToSvgPath, type BrushShape } from '@sledge-pdm/engine';
 
 export type PreviewShape = {
   bitmaskShape: BrushBitmaskShape;
@@ -17,7 +15,7 @@ class PreviewMaskManager {
     if (cached) return cached;
 
     const bitmaskShape = buildBrushPointBitmask(shape, normalizedSize);
-    const svgPath = mask_to_path(bitmaskShape.mask, bitmaskShape.width, bitmaskShape.height, 0, 0);
+    const svgPath = maskToSvgPath(bitmaskShape.mask, bitmaskShape.width, bitmaskShape.height, 0, 0);
     const created: PreviewShape = { bitmaskShape, svgPath };
     this.stores.set(key, created);
     return created;

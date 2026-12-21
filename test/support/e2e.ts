@@ -1,4 +1,4 @@
-import { disposeFrascoRenderer, initFrascoRenderer } from '~/webgl/FrascoRenderer';
+import { disposeCanvasRenderer, initCanvasRenderer } from '~/webgl/CanvasRenderer';
 
 export type E2EImage = {
   data: Uint8Array;
@@ -26,7 +26,7 @@ export const createWebGLCanvas = (options: WebGLCanvasOptions = {}): WebGLCanvas
   if (appendToBody) document.body.appendChild(canvas);
 
   if (attachRenderer) {
-    const renderer = initFrascoRenderer(canvas, { width, height });
+    const renderer = initCanvasRenderer(canvas, { width, height });
     return { canvas, gl: renderer.getGLContext() };
   }
 
@@ -36,7 +36,7 @@ export const createWebGLCanvas = (options: WebGLCanvasOptions = {}): WebGLCanvas
 };
 
 export const disposeWebGLCanvas = (): void => {
-  disposeFrascoRenderer();
+  disposeCanvasRenderer();
 };
 
 export async function loadImageData(path: URL): Promise<E2EImage> {

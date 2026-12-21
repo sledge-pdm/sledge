@@ -1,8 +1,8 @@
-﻿import { Layer } from '@sledge-pdm/core';
-import { projectSession } from '~/engine';
+﻿import { Layer } from '@sledge-pdm/engine';
+import { project } from '~/engine';
 import { EXPORT_TYPES } from '~/features/io/export/types';
 import { projectStore } from '~/stores/RuntimeProjectStore';
-import { frascoRenderer } from '~/webgl/FrascoRenderer';
+import { canvasRenderer } from '~/webgl/CanvasRenderer';
 
 export abstract class Exporter {
   abstract canvasToBlob(quality?: number, scale?: number): Promise<Blob>;
@@ -10,8 +10,8 @@ export abstract class Exporter {
 }
 
 export async function convertCanvasToBlob(format: 'png' | 'jpeg' | 'webp_lossy', quality: number = 0.92, scale: number = 1): Promise<Blob> {
-  const includeBaseLayer = frascoRenderer ? frascoRenderer.getIncludeBaseLayer() : true;
-  const buffer = new Uint8ClampedArray(projectSession.renderCompositeRgbaSync({ includeBaseLayer }));
+  const includeBackground = canvasRenderer ? canvasRenderer.getIncludeBackground() : true;
+  const buffer = new Uint8ClampedArray(project.canvas.readCompositedRgba({ includeBackground }));
   const offscreen = getScaledCanvas(buffer, scale);
   const mimeType = EXPORT_TYPES[format].mimeType;
   if (!mimeType) {
@@ -35,9 +35,7 @@ export async function convertLayerToBlob(
   quality: number = 0.92,
   scale: number = 1
 ): Promise<Blob> {
-  // Top-down canvas-space RGBA8 directly (fixes legacy upside-down single-layer export)
-  const buffer = new Uint8ClampedArray(projectSession.exportLayerRgbaSync(layer.id));
-
+  const buffer = new Uint8ClampedArray(project.layers.readRgba(layer.id));
   const offscreen = getScaledCanvas(buffer, scale);
   const mimeType = EXPORT_TYPES[format].mimeType;
   if (!mimeType) {

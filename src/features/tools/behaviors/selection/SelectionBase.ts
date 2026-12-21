@@ -1,4 +1,4 @@
-import { Vec2 } from '@sledge-pdm/core';
+import { Vec2 } from '@sledge-pdm/engine';
 import { logUserInfo } from '~/features/log/service';
 import { selectionManager } from '~/features/selection/SelectionManager';
 import { ToolArgs, ToolBehavior, ToolResult } from '~/features/tools/behaviors/ToolBehavior';

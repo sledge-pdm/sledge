@@ -1,7 +1,7 @@
 import { render } from 'solid-js/web';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { StrokeCanvas } from '~/components/canvas/canvas/StrokeCanvas';
-import { projectSession } from '~/engine';
+import { getActiveStroke, project } from '~/engine';
 import { historyManager, tryUndo } from '~/features/history';
 import { floatingMoveManager } from '~/features/selection/FloatingMoveManager';
 import { selectionManager } from '~/features/selection/SelectionManager';
@@ -17,7 +17,7 @@ const SIZE = 16;
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 const countOpaquePixels = () => {
-  const raw = projectSession.exportLayerRgbaSync('a');
+  const raw = project.layers.readRgba('a');
   let count = 0;
   for (let i = 0; i < SIZE * SIZE; i++) {
     if (raw[i * 4 + 3] > 0) count++;
@@ -105,7 +105,7 @@ describe('undo pressed mid-gesture (e2e)', () => {
     window.dispatchEvent(pointer('pointermove', 9, 8));
     await settled();
     expect(historyManager.getUndoStack()).toHaveLength(1);
-    expect(projectSession.getStage().kind).toBe('stroke');
+    expect(getActiveStroke()?.kind).toBe('stroke');
 
     tryUndo();
     await settled();
@@ -113,7 +113,7 @@ describe('undo pressed mid-gesture (e2e)', () => {
     // the open stroke was ended - it has a history entry of its own now - and nothing was undone: the
     // first stroke's pixels are all still there and the second stroke's pixels are now committed
     expect(historyManager.getUndoStack()).toHaveLength(2);
-    expect(projectSession.getStage().kind).toBe('idle');
+    expect(getActiveStroke()).toBeNull();
     const afterSecondStroke = countOpaquePixels();
     expect(afterSecondStroke).toBeGreaterThan(afterFirstStroke);
 
@@ -139,8 +139,8 @@ describe('undo pressed mid-gesture (e2e)', () => {
 
   it('ends the stroke when the drag key comes down, rather than only dropping its claim', async () => {
     // the key that makes a drag out of a stroke is the one undo is bound to, so it arrives first on the way
-    // to ctrl+z. the stroke has to be settled by it: dropping the claim alone would leave frasco holding
-    // the base texture with the undo that follows free to rewrite the layer underneath it.
+    // to ctrl+z. the stroke has to be settled by it: dropping the claim alone would leave the stroke holding
+    // the base surface with the undo that follows free to rewrite the layer underneath it.
     setActiveToolCategory('pen');
     const area = mountStrokeCanvas();
 
@@ -148,7 +148,7 @@ describe('undo pressed mid-gesture (e2e)', () => {
     window.dispatchEvent(pointer('pointermove', 5, 2));
     await settled();
     expect(historyManager.getUndoStack()).toHaveLength(0);
-    expect(projectSession.getStage().kind).toBe('stroke');
+    expect(getActiveStroke()?.kind).toBe('stroke');
 
     // ctrl comes down while the pointer is still moving: the stroke stops being a drawable click here. the
     // position is the one already drawn to, so what the end stamps cannot be mistaken for the stroke having
@@ -158,7 +158,7 @@ describe('undo pressed mid-gesture (e2e)', () => {
 
     // the stroke is in history at the point it reached, not left in the layer unaccounted for
     expect(historyManager.getUndoStack()).toHaveLength(1);
-    expect(projectSession.getStage().kind).toBe('idle');
+    expect(getActiveStroke()).toBeNull();
     expect(countOpaquePixels()).toBeGreaterThan(0);
 
     // and the undo that the same keypress leads to steps history rather than being spent on the gesture

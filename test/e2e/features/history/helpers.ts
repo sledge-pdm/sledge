@@ -1,5 +1,5 @@
-import { Layer } from '@sledge-pdm/core';
-import { projectSession } from '~/engine';
+import { createEmptySurface, type Layer } from '@sledge-pdm/engine';
+import { project } from '~/engine';
 import { NEW_LAYER_PROPS } from '~/features/layer/service';
 import { createWebGLCanvas } from '../../../support/e2e';
 
@@ -7,10 +7,11 @@ export const buildLayer = (id: string, name = id): Layer => ({
   ...NEW_LAYER_PROPS,
   id,
   name,
+  surface: createEmptySurface('rgba8'),
 });
 
 export const resetStore = (layers: Layer[], canvasSize: { width: number; height: number } = { width: 1, height: 1 }) => {
-  projectSession.resetWithLayers(layers, canvasSize);
+  project.io.resetWithLayers(layers, canvasSize);
 };
 
 export const setupWebGL = (): HTMLCanvasElement => {
@@ -20,26 +21,24 @@ export const setupWebGL = (): HTMLCanvasElement => {
 
 export const registerLayers = (layers: Layer[], width: number, height: number, buffer?: Uint8ClampedArray) => {
   const baseBuffer = buffer ?? new Uint8ClampedArray(width * height * 4);
-  const currentSize = projectSession.getState().canvasSize;
+  const currentSize = project.canvas.size;
   if (currentSize.width !== width || currentSize.height !== height) {
-    projectSession.resizeCanvas({ width, height }, { x: 0, y: 0 }, { x: 0, y: 0 }, { register: false });
+    project.canvas.resize({ width, height }, { srcOrigin: { x: 0, y: 0 }, destOrigin: { x: 0, y: 0 }, register: false });
   }
   for (const layer of layers) {
-    if (projectSession.getLayer(layer.id)) {
-      projectSession.replaceLayerPixels(layer.id, new Uint8ClampedArray(baseBuffer), { register: false });
+    if (project.layers.get(layer.id)) {
+      project.layers.replaceRgba(layer.id, new Uint8ClampedArray(baseBuffer), { register: false });
     } else {
-      projectSession.addLayer(
-        projectSession.getState().layers.length,
+      project.layers.add(
+        project.layers.list.length,
         {
           id: layer.id,
           name: layer.name,
-          type: layer.type,
-          visible: layer.enabled,
+          visible: layer.visible,
           opacity: layer.opacity,
-          blendMode: layer.mode,
-          cutFreeze: layer.cutFreeze,
+          blendMode: layer.blendMode,
         },
-        { initImage: new Uint8ClampedArray(baseBuffer), register: false, activate: false }
+        { initRgba: new Uint8ClampedArray(baseBuffer), register: false, activate: false }
       );
     }
   }

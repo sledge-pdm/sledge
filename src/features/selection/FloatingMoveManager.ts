@@ -1,13 +1,11 @@
-﻿import { Vec2 } from '@sledge-pdm/core';
+﻿import { applyMaskOffset, FloatingMove, type Vec2 } from '@sledge-pdm/engine';
 import { VERBOSE_LOG_ENABLED } from '~/Consts';
-import { projectSession } from '~/engine';
-import { beginEditSession } from '~/features/edit_session';
+import { project, setActiveFloatingMove } from '~/engine';
 import { logSystemError, logSystemInfo } from '~/features/log/service';
 import { selectionManager } from '~/features/selection/SelectionManager';
 import SelectionMask from '~/features/selection/SelectionMask';
 import { projectStore } from '~/stores/RuntimeProjectStore';
-import { apply_mask_offset } from '~/utils/wasm';
-import { updateFrascoCanvas } from '~/webgl/service';
+import { requestCanvasRender } from '~/webgl/service';
 
 export type MoveMode = 'selection' | 'pasted';
 type FloatingMoveListener = () => void;
@@ -26,9 +24,9 @@ class FloatingMoveManager {
   private targetLayerId: string | undefined = undefined;
   private floatingBuffer: FloatingBuffer | undefined = undefined;
   private floatingArea: SelectionMask | undefined = undefined;
+  private floatingMove: FloatingMove | undefined = undefined;
   private state: MoveMode | undefined = undefined;
   private listeners = new Set<FloatingMoveListener>();
-  private endSession: (() => void) | undefined = undefined;
 
   public getTargetLayerId(): string | undefined {
     return this.targetLayerId;
@@ -55,14 +53,14 @@ class FloatingMoveManager {
   }
 
   private requestFrame() {
-    updateFrascoCanvas('floating-move');
+    requestCanvasRender('floating-move');
     this.emitChange();
   }
 
   public async startMove(floatingBuffer: FloatingBuffer, state: MoveMode, targetLayerId: string, selectionMask?: SelectionMask) {
     const canvasSize = projectStore.canvas.size;
     if (!canvasSize.width || !canvasSize.height) return;
-    if (!projectSession.getLayer(targetLayerId)) return;
+    if (!project.layers.get(targetLayerId)) return;
 
     this.floatingArea = selectionMask ? cloneMask(selectionMask) : undefined;
     this.targetLayerId = targetLayerId;
@@ -73,12 +71,13 @@ class FloatingMoveManager {
     };
     this.state = state;
 
-    const liftedMask01 = state === 'selection' ? (this.floatingArea?.getMask() ?? null) : null;
+    const liftedMask = state === 'selection' ? (this.floatingArea?.getMask() ?? null) : null;
     const origin = this.floatingBuffer.origin ?? { x: 0, y: 0 };
 
-    const started = projectSession.beginFloatingMove({
+    const move = new FloatingMove({
       targetLayerId,
-      liftedMask01,
+      canvasSize,
+      liftedMask,
       liftBounds: {
         x: origin.x,
         y: origin.y,
@@ -94,85 +93,74 @@ class FloatingMoveManager {
       offset: this.floatingBuffer.offset,
     });
 
-    if (!started) {
-      this.reset();
-      return;
-    }
-
+    this.floatingMove = move;
+    setActiveFloatingMove(move);
     this.debugLog('startMove', { floatingBuffer, state });
-
-    this.endSession?.();
-    this.endSession = beginEditSession({
-      label: 'move',
-      isExclusive: () => this.isMoving(),
-      interrupt: () => this.cancel(),
-      finalize: () => this.commit(),
-    });
-
     this.requestFrame();
   }
 
   public async moveDelta(delta: Vec2) {
     this.debugLog('moveDelta', { delta });
-    if (!this.floatingBuffer) {
+    if (!this.floatingBuffer || !this.floatingMove) {
       logSystemError('attempt to move, but nothing is moving.', { label: this.LOG_LABEL });
       return;
     }
 
-    const nextOffset = {
-      x: this.floatingBuffer.offset.x + delta.x,
-      y: this.floatingBuffer.offset.y + delta.y,
-    };
+    const nextOffset = this.floatingMove.moveDelta(delta);
     this.floatingBuffer.offset = nextOffset;
-    projectSession.updateFloatingMoveOffset(nextOffset);
     this.requestFrame();
     return this.floatingBuffer;
   }
 
   public async moveTo(newOffset: Vec2) {
     this.debugLog('moveTo', { offset: newOffset });
-    if (!this.floatingBuffer) {
+    if (!this.floatingBuffer || !this.floatingMove) {
       logSystemError('attempt to move, but nothing is moving.', { label: this.LOG_LABEL });
       return;
     }
 
     this.floatingBuffer.offset = { x: newOffset.x, y: newOffset.y };
-    projectSession.updateFloatingMoveOffset(this.floatingBuffer.offset);
+    this.floatingMove.setOffset(this.floatingBuffer.offset);
     this.requestFrame();
     return this.floatingBuffer;
   }
 
   public commit() {
     this.debugLog('commit', {});
-    if (!this.floatingBuffer || !this.targetLayerId) {
+    if (!this.floatingBuffer || !this.targetLayerId || !this.floatingMove) {
       logSystemError('attempt to commit, but nothing is moving.', { label: this.LOG_LABEL });
       this.reset();
       return;
     }
 
     try {
-      if (!projectSession.getLayer(this.targetLayerId)) {
+      const targetLayer = project.layers.get(this.targetLayerId);
+      if (!targetLayer) {
         logSystemError('attempt to commit, but the target layer is missing. the move is dropped.', { label: this.LOG_LABEL });
-        projectSession.cancelStage();
         this.restoreSelectionOnDrop();
         return;
       }
 
-      let nextSelectionMask01: Uint8Array | null = null;
+      let nextSelectionMask: Uint8Array | null = null;
       if (this.state === 'selection' && this.floatingArea) {
         const width = this.floatingArea.getWidth();
         const height = this.floatingArea.getHeight();
-        const canvasSize = projectSession.getState().canvasSize;
+        const canvasSize = project.canvas.size;
         if (width === canvasSize.width && height === canvasSize.height) {
           const offset = this.floatingBuffer.offset;
-          nextSelectionMask01 = new Uint8Array(apply_mask_offset(this.floatingArea.getMask(), width, height, offset.x, offset.y));
+          nextSelectionMask = new Uint8Array(applyMaskOffset(this.floatingArea.getMask(), width, height, offset.x, offset.y));
         }
       }
 
-      // Single atomic commit updates both the layer surface and shifted selection mask together!
-      const committed = projectSession.commitFloatingMove(nextSelectionMask01);
-      if (!committed) {
-        this.restoreSelectionOnDrop();
+      const patch = this.floatingMove.createPatch(project.tiles, targetLayer.surface);
+      setActiveFloatingMove(null);
+      const committed = project.layers.applyPatch(patch, {
+        selectionMask: nextSelectionMask,
+        label: 'move',
+        actionKind: 'move',
+      });
+      if (!committed && nextSelectionMask) {
+        project.selection.set(nextSelectionMask, { register: false });
       }
     } finally {
       this.reset();
@@ -181,7 +169,7 @@ class FloatingMoveManager {
 
   public cancel() {
     try {
-      projectSession.cancelStage();
+      setActiveFloatingMove(null);
       this.restoreSelectionOnDrop();
     } finally {
       this.reset();
@@ -199,14 +187,12 @@ class FloatingMoveManager {
   }
 
   private reset() {
+    setActiveFloatingMove(null);
+    this.floatingMove = undefined;
     this.state = undefined;
     this.floatingBuffer = undefined;
     this.targetLayerId = undefined;
     this.floatingArea = undefined;
-
-    this.endSession?.();
-    this.endSession = undefined;
-
     this.requestFrame();
   }
 

@@ -1,20 +1,24 @@
-import { NamedSnapshotV3 } from '@sledge-pdm/core';
+import type { NamedSnapshot } from '@sledge-pdm/engine';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { projectSession } from '~/engine';
+import { project } from '~/engine';
 import { addSnapshot, overwriteSnapshotWithName } from '~/features/snapshot/service';
 import { projectStore } from '~/stores/RuntimeProjectStore';
 
-const makeSnapshot = (id: string, name: string): NamedSnapshotV3 => ({
+const makeSnapshot = (id: string, name: string): NamedSnapshot => ({
   id,
   name,
   createdAt: 1,
-  state: projectSession.getState(),
+  canvasSize: { ...project.canvas.size },
+  background: [...project.canvas.background],
+  layers: [...project.layers.list],
+  selection: null,
+  images: [],
   thumbnail: undefined,
 });
 
 describe('snapshot service', () => {
   beforeEach(() => {
-    projectSession.initNewProject({ width: 8, height: 8 });
+    project.io.initNew({ width: 8, height: 8 });
   });
 
   it('addSnapshot appends a zero-copy V3 snapshot entry', () => {

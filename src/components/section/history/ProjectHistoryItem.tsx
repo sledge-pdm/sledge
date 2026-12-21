@@ -1,4 +1,5 @@
 import { css } from '@acab/ecsstatic';
+import type { HistoryActionKind } from '@sledge-pdm/engine';
 import { Icon } from '@sledge-pdm/ui';
 import { Accessor, Component } from 'solid-js';
 import { type HistoryEntry } from '~/features/history';
@@ -38,6 +39,28 @@ const descriptionStyle = css`
   overflow: visible;
 `;
 
+const ACTION_KIND_ICONS: Readonly<Record<string, string>> = {
+  stroke: '/assets/icons/tools/pen.png',
+  eraser: '/assets/icons/tools/eraser.png',
+  fill: '/assets/icons/tools/fill.png',
+  selection: '/assets/icons/tools/rect_select.png',
+  move: '/assets/icons/tools/move.png',
+  layer: '/assets/icons/actions/layer.png',
+  merge: '/assets/icons/context_menu/merge_down.png',
+  clear: '/assets/icons/actions/clear.png',
+  effect: '/assets/icons/actions/fx.png',
+  image: '/assets/icons/actions/image.png',
+  canvas: '/assets/icons/actions/canvas_size_bigger.png',
+  color: '/assets/icons/actions/color_change.png',
+  snapshot: '/assets/icons/actions/layer.png',
+  init: '/assets/icons/actions/unknown.png',
+};
+
+function resolveHistoryIcon(actionKind?: HistoryActionKind): string {
+  if (!actionKind) return '/assets/icons/actions/unknown.png';
+  return ACTION_KIND_ICONS[actionKind] ?? '/assets/icons/actions/unknown.png';
+}
+
 const HistoryItemRow: Component<{
   undo?: boolean;
   action: HistoryEntry;
@@ -46,7 +69,7 @@ const HistoryItemRow: Component<{
   isFuture?: boolean;
   onClick?: () => void;
 }> = (props) => {
-  const icon = () => props.action?.icon ?? '/assets/icons/actions/unknown.png';
+  const icon = () => resolveHistoryIcon(props.action?.actionKind);
   const description = () => props.action?.label || '<unknown>';
 
   return (

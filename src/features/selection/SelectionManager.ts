@@ -1,40 +1,36 @@
-import { Size2D, Vec2 } from '@sledge-pdm/core';
-import { projectSession } from '~/engine';
-import { apply_mask_offset } from '~/utils/wasm';
+import { applyMaskOffset, type Size2D, type Vec2 } from '@sledge-pdm/engine';
+import { project } from '~/engine';
 import SelectionMask from './SelectionMask';
 
 export type SelectionUpdateType = 'front' | 'back' | 'both';
 type SelectionListener = (payload: { type: SelectionUpdateType }) => void;
 
 class SelectionManager {
-  // NOTE: "Empty mask" should be undefined as much as possible
-  // preview (temporary, not in history)
   private front: SelectionMask | undefined;
-  // committed (projected from ProjectSession.getState().selection)
   private back: SelectionMask | undefined;
   private offset: Vec2 = { x: 0, y: 0 };
   private listeners = new Set<SelectionListener>();
-  private syncingFromSession = false;
+  private syncingFromProject = false;
 
   constructor() {
     this.front = undefined;
     this.back = undefined;
 
-    projectSession.subscribe((ev) => {
-      if (this.syncingFromSession) return;
+    project.subscribe((ev) => {
+      if (this.syncingFromProject) return;
       if (ev.selectionChanged || ev.kind === 'load' || ev.kind === 'undo' || ev.kind === 'redo') {
-        this.syncFromSession();
+        this.syncFromProject();
       }
     });
   }
 
-  private syncFromSession(): void {
-    const state = projectSession.getState();
-    const raw = projectSession.getSelectionMask01();
+  private syncFromProject(): void {
+    const size = project.canvas.size;
+    const raw = project.selection.getBinaryMask();
     this.front = undefined;
     this.offset = { x: 0, y: 0 };
-    if (raw && state.canvasSize.width > 0 && state.canvasSize.height > 0) {
-      const mask = new SelectionMask(state.canvasSize.width, state.canvasSize.height, raw);
+    if (raw && size.width > 0 && size.height > 0) {
+      const mask = new SelectionMask(size.width, size.height, raw);
       this.back = mask.isCleared() ? undefined : mask;
     } else {
       this.back = undefined;
@@ -42,17 +38,17 @@ class SelectionManager {
     this.emitChange('both');
   }
 
-  private pushBackToSession(mask: SelectionMask | undefined, options?: { register?: boolean; label?: string; icon?: string }): void {
+  private pushBackToProject(mask: SelectionMask | undefined, options?: { register?: boolean; label?: string }): void {
     const normalized = mask && !mask.isCleared() ? mask.getMask() : undefined;
-    this.syncingFromSession = true;
+    this.syncingFromProject = true;
     try {
-      projectSession.setSelectionMask(normalized, {
+      project.selection.set(normalized, {
         register: options?.register ?? false,
         label: options?.label,
-        icon: options?.icon,
+        actionKind: 'selection',
       });
     } finally {
-      this.syncingFromSession = false;
+      this.syncingFromProject = false;
     }
   }
 
@@ -69,25 +65,22 @@ class SelectionManager {
     this.emitChange('front');
   }
 
-  /** Update committed selection silently (without pushing a history revision). */
   setBack(mask: SelectionMask | undefined) {
     this.back = mask && !mask.isCleared() ? mask : undefined;
-    this.pushBackToSession(this.back, { register: false });
+    this.pushBackToProject(this.back, { register: false });
     this.emitChange('back');
   }
 
-  /** Commit a new selection mask as a single undoable revision on ProjectSession. */
-  commitBack(mask: SelectionMask | undefined, options?: { label?: string; icon?: string }) {
+  commitBack(mask: SelectionMask | undefined, options?: { label?: string }) {
     const normalized = mask && !mask.isCleared() ? mask : undefined;
     this.front = undefined;
     this.back = normalized;
     this.clearOffset();
-    this.pushBackToSession(normalized, { register: true, label: options?.label, icon: options?.icon });
+    this.pushBackToProject(normalized, { register: true, label: options?.label });
     this.emitChange('both');
   }
 
-  /** Commit current front preview mask to back as a single undoable revision. */
-  commitFrontToBack(options?: { label?: string; icon?: string }) {
+  commitFrontToBack(options?: { label?: string }) {
     this.commitBack(this.front, options);
   }
 
@@ -124,11 +117,11 @@ class SelectionManager {
 
     const width = target.getWidth();
     const height = target.getHeight();
-    const newMask = new Uint8Array(apply_mask_offset(target.getMask(), width, height, this.offset.x, this.offset.y));
+    const newMask = new Uint8Array(applyMaskOffset(target.getMask(), width, height, this.offset.x, this.offset.y));
     target.setMask(newMask);
     this.clearOffset();
     if (target === this.back) {
-      this.pushBackToSession(this.back, { register: false });
+      this.pushBackToProject(this.back, { register: false });
     }
     this.emitChange(this.front ? 'front' : 'back');
   }
@@ -147,14 +140,14 @@ class SelectionManager {
     this.front?.changeSize(size);
     this.back?.changeSize(size);
     this.clearOffset();
-    this.pushBackToSession(this.back, { register: false });
+    this.pushBackToProject(this.back, { register: false });
     this.emitChange('both');
   }
 
   applyFrontToBack() {
     this.back = this.front && !this.front.isCleared() ? this.front : undefined;
     this.front = undefined;
-    this.pushBackToSession(this.back, { register: false });
+    this.pushBackToProject(this.back, { register: false });
     this.emitChange('both');
   }
 
@@ -167,7 +160,7 @@ class SelectionManager {
   clearBack() {
     this.back = undefined;
     this.clearOffset();
-    this.pushBackToSession(undefined, { register: false });
+    this.pushBackToProject(undefined, { register: false });
     this.emitChange('back');
   }
 
@@ -175,7 +168,7 @@ class SelectionManager {
     this.front = undefined;
     this.back = undefined;
     this.clearOffset();
-    this.pushBackToSession(undefined, { register: false });
+    this.pushBackToProject(undefined, { register: false });
     this.emitChange('both');
   }
 

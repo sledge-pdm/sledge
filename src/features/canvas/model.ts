@@ -1,4 +1,4 @@
-import { Size2D } from '@sledge-pdm/core';
+import { Size2D } from '@sledge-pdm/engine';
 import { DropdownOption } from '@sledge-pdm/ui';
 
 export type ImageRenderingAttribute = 'auto' | 'pixelated' | 'crisp-edges';

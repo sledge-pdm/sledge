@@ -1,12 +1,8 @@
 import { css } from '@acab/ecsstatic';
 import { Dropdown, Slider } from '@sledge-pdm/ui';
-import { debounce } from '@solid-primitives/scheduled';
-import { Component, onCleanup } from 'solid-js';
-import { projectSession } from '~/engine';
-import { beginEditSession } from '~/features/edit_session';
-import { activeLayer, blendModeOptions, findLayerById, setLayerProp } from '~/features/layer';
+import { Component, onCleanup, onMount } from 'solid-js';
+import { activeLayer, blendModeOptions, setLayerProp } from '~/features/layer';
 import { flexRow } from '~/styles/styles';
-import { updateFrascoCanvas } from '~/webgl/service';
 
 const layerConfigRow = css`
   display: flex;
@@ -17,45 +13,23 @@ const layerConfigRow = css`
 `;
 
 const LayerListPropsRow: Component = () => {
-  let opacityBeforeHistorySet: number | null = null;
   let opacityTargetLayerId: string | null = null;
-  let endSession: (() => void) | undefined;
+  let activeOpacityRevisionId: string | undefined;
 
-  const setHistory = () => {
-    if (opacityTargetLayerId === null || opacityBeforeHistorySet === null) return;
-    const layer = findLayerById(opacityTargetLayerId);
-    if (layer && layer.opacity !== opacityBeforeHistorySet) {
-      projectSession.commitLayerPropsPreview(`${layer.name} / props change`, '/assets/icons/actions/layer.png');
-    } else {
-      projectSession.cancelLayerPropsPreview();
-    }
-
-    opacityBeforeHistorySet = null;
+  const endOpacityDrag = () => {
     opacityTargetLayerId = null;
-
-    endSession?.();
-    endSession = undefined;
+    activeOpacityRevisionId = undefined;
   };
 
-  const setHistoryDebounced = debounce(setHistory, 200);
-
-  const settlePendingOpacity = () => {
-    setHistoryDebounced.clear();
-    setHistory();
-  };
-
-  const openOpacitySession = () => {
-    if (endSession) return;
-    endSession = beginEditSession({
-      label: 'layer opacity',
-      isExclusive: () => opacityTargetLayerId !== null,
-      interrupt: settlePendingOpacity,
-      finalize: settlePendingOpacity,
-    });
-  };
+  onMount(() => {
+    window.addEventListener('pointerup', endOpacityDrag);
+    window.addEventListener('pointercancel', endOpacityDrag);
+  });
 
   onCleanup(() => {
-    settlePendingOpacity();
+    window.removeEventListener('pointerup', endOpacityDrag);
+    window.removeEventListener('pointercancel', endOpacityDrag);
+    endOpacityDrag();
   });
 
   return (
@@ -68,18 +42,18 @@ const LayerListPropsRow: Component = () => {
         }}
       >
         <Dropdown
-          value={activeLayer()?.mode}
+          value={activeLayer()?.blendMode}
           options={blendModeOptions}
           wheelSpin={true}
           onChange={(e) => {
-            setLayerProp(activeLayer().id, 'mode', e);
+            setLayerProp(activeLayer().id, 'blendMode', e);
           }}
         />
       </div>
       <div class={flexRow} style={{ width: '100%', 'align-items': 'center' }}>
-        <p style={{ width: '40px' }}>{Math.ceil(activeLayer()?.opacity * 100)}%</p>
+        <p style={{ width: '40px' }}>{Math.ceil((activeLayer()?.opacity ?? 0) * 100)}%</p>
         <Slider
-          value={activeLayer()?.opacity}
+          value={activeLayer()?.opacity ?? 1}
           min={0}
           max={1}
           allowFloat={true}
@@ -87,17 +61,20 @@ const LayerListPropsRow: Component = () => {
           labelMode={'none'}
           onPointerDownOnValidArea={(_e) => {
             const layer = activeLayer();
-            opacityBeforeHistorySet = layer.opacity;
+            if (!layer) return false;
             opacityTargetLayerId = layer.id;
+            activeOpacityRevisionId = undefined;
             return true;
           }}
           onChange={(newValue) => {
-            if (opacityTargetLayerId) {
-              if (projectSession.setLayerPropsPreview(opacityTargetLayerId, { opacity: newValue })) {
-                updateFrascoCanvas('Layer opacity preview');
-              }
-              setHistoryDebounced();
-              openOpacitySession();
+            const targetId = opacityTargetLayerId ?? activeLayer()?.id;
+            if (!targetId) return;
+            const revId = setLayerProp(targetId, 'opacity', newValue, {
+              register: true,
+              replaceRevisionId: activeOpacityRevisionId,
+            });
+            if (revId) {
+              activeOpacityRevisionId = revId;
             }
           }}
         />

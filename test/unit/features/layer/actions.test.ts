@@ -1,6 +1,6 @@
-import { BlendMode, LayerType } from '@sledge-pdm/core';
+import { BlendMode } from '@sledge-pdm/engine';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { projectSession } from '~/engine';
+import { project } from '~/engine';
 import { historyManager } from '~/features/history';
 import { setGlobalConfig } from '~/stores/GlobalStores';
 import { projectStore } from '~/stores/RuntimeProjectStore';
@@ -17,21 +17,19 @@ vi.mock('~/features/log/service', () => ({
 
 import { addLayer, addLayerTo, removeLayer, reorderLayer, setLayerProp, toggleLayerVisibility } from '~/features/layer/actions';
 
-const makeLayer = (id: string, enabled: boolean = true) => ({
+const makeLayer = (id: string, visible: boolean = true) => ({
   id,
   name: id.toUpperCase(),
-  type: LayerType.Dot,
-  enabled,
+  visible,
   opacity: 1,
-  mode: BlendMode.normal,
-  cutFreeze: false,
+  blendMode: BlendMode.normal,
 });
 
 describe('features/layer/actions', () => {
   beforeEach(() => {
-    projectSession.resetWithLayers([makeLayer('l1', true), makeLayer('l2', false), makeLayer('l3', true)], { width: 4, height: 4 });
-    projectSession.setActiveLayerId('l1');
-    projectSession.setLayerSelectionUI(true, new Set(['l1', 'l2']));
+    project.io.resetWithLayers([makeLayer('l1', true), makeLayer('l2', false), makeLayer('l3', true)], { width: 4, height: 4 });
+    project.layers.setActive('l1');
+    project.layers.setSelected(true, new Set(['l1', 'l2']));
     setGlobalConfig('editor', 'maxLayerCount', 64);
     historyManager.clearHistory();
 
@@ -91,21 +89,20 @@ describe('features/layer/actions', () => {
     expect(historyManager.canUndo()).toBe(false);
   });
 
-  it('setLayerProp ignores id/no-change and updates only on change', () => {
-    setLayerProp('l1', 'id', 'x' as any, { register: true });
-    setLayerProp('l1', 'enabled', true, { register: true });
-    setLayerProp('missing', 'enabled', false, { register: true });
+  it('setLayerProp ignores no-change or missing layer and updates only on change', () => {
+    setLayerProp('l1', 'visible', true, { register: true });
+    setLayerProp('missing', 'visible', false, { register: true });
     expect(historyManager.canUndo()).toBe(false);
 
-    setLayerProp('l1', 'enabled', false, { register: true });
-    expect(projectStore.layers.layers[0].enabled).toBe(false);
+    setLayerProp('l1', 'visible', false, { register: true });
+    expect(projectStore.layers.layers[0].visible).toBe(false);
     expect(historyManager.canUndo()).toBe(true);
   });
 
   it('toggleLayerVisibility updates target layers and clears layer selection state', () => {
     toggleLayerVisibility(['l1', 'l2']);
 
-    expect(projectStore.layers.layers[1].enabled).toBe(true);
+    expect(projectStore.layers.layers[1].visible).toBe(true);
     expect(projectStore.layers.state.selectionEnabled).toBe(false);
     expect(Array.from(projectStore.layers.state.selected)).toEqual([]);
     expect(mocks.logUserInfo).toHaveBeenCalledTimes(1);

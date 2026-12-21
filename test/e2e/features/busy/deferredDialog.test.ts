@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { busyStore, isBusy } from '~/features/busy';
 import { canvasThumbnailGenerator } from '~/features/canvas/CanvasThumbnailGenerator';
-import { importImagesFromDialog } from '~/features/image_pool';
+import { importImagesFromDialog } from '~/features/images';
 import { markProjectChanged, markProjectSaved } from '~/features/project';
 import { CURRENT_PROJECT_VERSION } from '~/features/project/Consts';
 import { deleteSnapshot, loadSnapshot, registerCurrentProjectSnapshot } from '~/features/snapshot';
@@ -73,7 +73,7 @@ describe('features/busy deferred modal (e2e)', () => {
       // the restriction was on the whole time - only the cover waited
       expect(restrictedDuringPicker).toBe(true);
       expect(visibleAtRead).toBe(true);
-      expect(projectStore.imagePool.entries).toHaveLength(1);
+      expect(projectStore.images.items).toHaveLength(1);
       expect(busyStore.dialogVisible).toBe(false);
     });
 
@@ -89,7 +89,7 @@ describe('features/busy deferred modal (e2e)', () => {
 
       expect(visibleDuringPicker).toBe(false);
       expect(platform.fs.readFile).not.toHaveBeenCalled();
-      expect(projectStore.imagePool.entries).toHaveLength(0);
+      expect(projectStore.images.items).toHaveLength(0);
       expect(busyStore.dialogVisible).toBe(false);
     });
   });

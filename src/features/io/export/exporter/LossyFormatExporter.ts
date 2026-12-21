@@ -1,4 +1,4 @@
-import { Layer } from '@sledge-pdm/core';
+import { Layer } from '@sledge-pdm/engine';
 import { convertCanvasToBlob, convertLayerToBlob, Exporter } from './Exporter';
 
 type LossyFormat = 'png' | 'jpeg' | 'webp_lossy';

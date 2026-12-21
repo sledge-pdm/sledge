@@ -1,4 +1,4 @@
-import { projectSession } from '~/engine';
+import { project } from '~/engine';
 import { activeLayer } from '~/features/layer';
 import { projectStore } from '~/stores/RuntimeProjectStore';
 import type { ColorSelectionSource, ColorSelectionTarget } from './types';
@@ -15,11 +15,11 @@ export function buildColorSelectionSource(target: ColorSelectionTarget): ColorSe
       target,
       width,
       height,
-      buffer: new Uint8ClampedArray(projectSession.exportLayerRgbaSync(layer.id)),
+      buffer: new Uint8ClampedArray(project.layers.readRgba(layer.id)),
     };
   }
 
-  const buffer = projectSession.renderCompositeRgbaSync({ includeBaseLayer: false });
+  const buffer = project.canvas.readCompositedRgba({ includeBackground: false });
   if (buffer.length !== width * height * 4) return;
 
   return {

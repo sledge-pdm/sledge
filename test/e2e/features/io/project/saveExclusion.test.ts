@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setActiveStrokeFinalizer } from '~/engine';
 import { busyStore, isBusy, runExclusive } from '~/features/busy';
-import { beginEditSession } from '~/features/edit_session';
 import { saveProject } from '~/features/io/project/ProjectSave';
 import { markProjectChanged, markProjectSaved } from '~/features/project';
 import { CURRENT_PROJECT_VERSION } from '~/features/project/Consts';
@@ -137,7 +137,7 @@ describe('io/project/save exclusion (e2e)', () => {
       await expect(saving).resolves.toBe('saved');
       // released only after the last store this save writes - lastSavedAt among them
       expect(isBusy()).toBe(false);
-      expect(projectStore.project.lastSavedAt).toBeInstanceOf(Date);
+      expect(projectStore.project.lastSavedAt).toEqual(expect.any(Number));
     });
 
     it('recovers after a write failure, and the next save succeeds', async () => {
@@ -208,15 +208,8 @@ describe('io/project/save exclusion (e2e)', () => {
 
   it('settles what is still under the pointer before it reads anything', async () => {
     const order: string[] = [];
-    let open = true;
-    const unregister = beginEditSession({
-      label: 'stroke',
-      isExclusive: () => open,
-      interrupt: () => {},
-      finalize: () => {
-        order.push('finalize');
-        open = false;
-      },
+    setActiveStrokeFinalizer(() => {
+      order.push('finalize');
     });
     platform.fs.writeFile = vi.fn(async () => {
       order.push('write');
@@ -225,7 +218,7 @@ describe('io/project/save exclusion (e2e)', () => {
     try {
       await expect(saveProject('demo.sledge', 'C:/work')).resolves.toBe('saved');
     } finally {
-      unregister();
+      setActiveStrokeFinalizer(null);
     }
 
     // the stroke ends and its history entry is registered before the bytes are assembled, so the file and

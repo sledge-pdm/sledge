@@ -1,4 +1,4 @@
-import { RGBA, Vec2 } from '@sledge-pdm/core';
+import { RGBA, Vec2 } from '@sledge-pdm/engine';
 
 type DebugPoint = Vec2 & {
   color: RGBA;

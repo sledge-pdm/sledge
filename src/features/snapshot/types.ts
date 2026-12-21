@@ -1,5 +1,5 @@
-import type { NamedSnapshotV3 } from '@sledge-pdm/core';
+import type { NamedSnapshot } from '@sledge-pdm/engine';
 
 export const SNAPSHOT_THUMBNAIL_SIZE = 500;
 
-export type RuntimeProjectSnapshot = NamedSnapshotV3;
+export type RuntimeProjectSnapshot = NamedSnapshot;

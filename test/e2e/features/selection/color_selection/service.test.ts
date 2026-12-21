@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { projectSession } from '~/engine';
+import { project } from '~/engine';
 import { historyManager } from '~/features/history';
 import {
   applyColorSelection,
@@ -11,7 +11,7 @@ import {
 } from '~/features/selection/color_selection';
 import { selectionManager } from '~/features/selection/SelectionManager';
 import SelectionMask from '~/features/selection/SelectionMask';
-import { disposeFrascoRenderer, initFrascoRenderer } from '~/webgl/FrascoRenderer';
+import { disposeCanvasRenderer, initCanvasRenderer } from '~/webgl/CanvasRenderer';
 import { buildLayer, registerLayers, resetStore, setupWebGL } from '../../history/helpers';
 
 describe('color selection service (e2e)', () => {
@@ -29,7 +29,7 @@ describe('color selection service (e2e)', () => {
     resetColorSelectionState();
     selectionManager.clearAll();
     historyManager.clearHistory();
-    disposeFrascoRenderer();
+    disposeCanvasRenderer();
     canvas.remove();
   });
 
@@ -57,12 +57,12 @@ describe('color selection service (e2e)', () => {
     const visible = buildLayer('layer-visible');
 
     resetStore([active, visible], { width: 1, height: 1 });
-    projectSession.setActiveLayerId(active.id);
+    project.layers.setActive(active.id);
 
     registerLayers([active], 1, 1, new Uint8ClampedArray([0, 0, 0, 0]));
     registerLayers([visible], 1, 1, new Uint8ClampedArray([0, 255, 0, 255]));
 
-    initFrascoRenderer(canvas, { width: 1, height: 1 });
+    initCanvasRenderer(canvas, { width: 1, height: 1 });
 
     setColorSelectionThreshold(0);
     setColorSelectionTargetColor([0, 255, 0, 255]);

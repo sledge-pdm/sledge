@@ -1,7 +1,7 @@
-import { unpackProjectV3 } from '@sledge-pdm/core';
+import { unpackProjectV3 } from '@sledge-pdm/engine';
 import { createEffect, createRoot } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { projectSession } from '~/engine';
+import { project } from '~/engine';
 import { runExclusive } from '~/features/busy';
 import { cancelSave, isSaveInProgress, saveProject } from '~/features/io/project/ProjectSave';
 import { isProjectChanged, markProjectChanged } from '~/features/project';
@@ -132,17 +132,17 @@ describe('io/project/save progress and cancellation (e2e)', () => {
 
     await saveProject('demo.sledge', 'C:/work');
 
-    projectSession.replaceLayerPixels('a', makeSeed(255), { register: false });
+    project.layers.replaceRgba('a', makeSeed(255), { register: false });
     const progress = collectProgress();
     await saveProject('demo.sledge', 'C:/work');
     progress.stop();
 
     const firstUnpacked = unpackProjectV3(firstBytes!);
     const secondUnpacked = unpackProjectV3(secondBytes!);
-    const firstLayerBTile = Array.from(firstUnpacked.data.timeline[0].state.layers[1].surface.tiles.values())[0];
-    const secondLayerBTile = Array.from(secondUnpacked.data.timeline[0].state.layers[1].surface.tiles.values())[0];
-    const firstLayerATile = Array.from(firstUnpacked.data.timeline[0].state.layers[0].surface.tiles.values())[0];
-    const secondLayerATile = Array.from(secondUnpacked.data.timeline[0].state.layers[0].surface.tiles.values())[0];
+    const firstLayerBTile = Array.from(firstUnpacked.document.timeline[0].state.layers[1].surface.tiles.values())[0];
+    const secondLayerBTile = Array.from(secondUnpacked.document.timeline[0].state.layers[1].surface.tiles.values())[0];
+    const firstLayerATile = Array.from(firstUnpacked.document.timeline[0].state.layers[0].surface.tiles.values())[0];
+    const secondLayerATile = Array.from(secondUnpacked.document.timeline[0].state.layers[0].surface.tiles.values())[0];
 
     expect(secondLayerBTile).toBe(firstLayerBTile);
     expect(secondLayerATile).not.toBe(firstLayerATile);
@@ -295,7 +295,7 @@ describe('io/project/save progress and cancellation (e2e)', () => {
     expect(platform.fs.rename).toHaveBeenCalled();
     expect(emit).not.toHaveBeenCalledWith('project:saveCancelled', {});
     expect(ioStore.recentFiles.length).toBeGreaterThan(0);
-    expect(projectStore.project.lastSavedAt).toBeInstanceOf(Date);
+    expect(projectStore.project.lastSavedAt).toEqual(expect.any(Number));
     expect(isProjectChanged()).toBe(false);
   });
 });

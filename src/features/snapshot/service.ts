@@ -1,19 +1,33 @@
-import { NamedSnapshotV3, Size2D } from '@sledge-pdm/core';
-import { projectSession } from '~/engine';
+import { type NamedSnapshot, type Size2D } from '@sledge-pdm/engine';
+import { finalizeActiveFrameInteractions } from '~/components/canvas/overlays/OnCanvasFrameInteract';
+import { finalizeActiveStroke, project } from '~/engine';
 import { runExclusive, type BusyMode } from '~/features/busy';
 import { canvasThumbnailGenerator } from '~/features/canvas/CanvasThumbnailGenerator';
-import { finalizeEditSessions } from '~/features/edit_session';
 import { logSystemError } from '~/features/log/service';
+import { floatingMoveManager } from '~/features/selection/FloatingMoveManager';
 import { projectStore } from '~/stores/RuntimeProjectStore';
 import { dialog } from '~/utils/platform';
 import { calcThumbnailSize } from '~/utils/ThumbnailUtils';
-import { updateFrascoCanvas } from '~/webgl/service';
+import { requestCanvasRender } from '~/webgl/service';
 
-/**
- * Create a zero-copy V3 snapshot of the current ProjectStateV3 + thumbnail blob.
- * Works identically in Tauri desktop and browser runtimes without disk I/O.
- */
-export async function createCurrentProjectSnapshot(name?: string): Promise<NamedSnapshotV3> {
+function settleInFlightInteractions(): void {
+  const active = typeof document !== 'undefined' ? document.activeElement : null;
+  if (active instanceof HTMLElement && isEditableElement(active)) {
+    active.blur();
+  }
+  finalizeActiveStroke();
+  if (floatingMoveManager.isMoving()) {
+    floatingMoveManager.commit();
+  }
+  finalizeActiveFrameInteractions();
+}
+
+function isEditableElement(element: HTMLElement): boolean {
+  const tagName = element.tagName.toLowerCase();
+  return tagName === 'input' || tagName === 'textarea' || tagName === 'select' || element.isContentEditable;
+}
+
+export async function createCurrentProjectSnapshot(name?: string): Promise<NamedSnapshot> {
   try {
     const canvasSize: Size2D = { ...projectStore.canvas.size };
     const thumbSize = calcThumbnailSize(canvasSize.width, canvasSize.height);
@@ -23,7 +37,7 @@ export async function createCurrentProjectSnapshot(name?: string): Promise<Named
       ? new Uint8Array(thumbnailImageData.data.buffer, thumbnailImageData.data.byteOffset, thumbnailImageData.data.byteLength)
       : undefined;
 
-    return projectSession.createSnapshot({
+    return project.snapshots.create({
       name,
       thumbnailRgba,
       thumbnailSize: thumbnailImageData ? { width: thumbnailImageData.width, height: thumbnailImageData.height } : undefined,
@@ -34,26 +48,26 @@ export async function createCurrentProjectSnapshot(name?: string): Promise<Named
   }
 }
 
-export async function registerCurrentProjectSnapshot(name?: string, options?: { busy?: BusyMode }): Promise<NamedSnapshotV3 | undefined> {
+export async function registerCurrentProjectSnapshot(name?: string, options?: { busy?: BusyMode }): Promise<NamedSnapshot | undefined> {
   return await runExclusive(
     'snapshotCreate',
     async () => {
-      finalizeEditSessions();
+      settleInFlightInteractions();
       return await createCurrentProjectSnapshot(name);
     },
     { mode: options?.busy ?? 'acquire' }
   );
 }
 
-export function addSnapshot(snapshot: NamedSnapshotV3) {
-  projectSession.addSnapshotRecord(snapshot);
+export function addSnapshot(snapshot: NamedSnapshot) {
+  project.snapshots.addRecord(snapshot);
 }
 
-export function overwriteSnapshotWithName(name: string, snapshot: NamedSnapshotV3) {
-  projectSession.overwriteSnapshotByName(name, snapshot);
+export function overwriteSnapshotWithName(name: string, snapshot: NamedSnapshot) {
+  project.snapshots.overwriteByName(name, snapshot);
 }
 
-export async function deleteSnapshot(snapshot: NamedSnapshotV3) {
+export async function deleteSnapshot(snapshot: NamedSnapshot) {
   await runExclusive(
     'snapshotDelete',
     async () => {
@@ -66,14 +80,14 @@ export async function deleteSnapshot(snapshot: NamedSnapshotV3) {
 
       if (!confirmResult) return;
 
-      projectSession.deleteSnapshot(snapshot.id);
+      project.snapshots.delete(snapshot.id);
     },
     { deferDialog: true }
   );
 }
 
 export async function loadSnapshot(
-  snapshot: NamedSnapshotV3,
+  snapshot: NamedSnapshot,
   option?: {
     backup?: boolean;
   }
@@ -81,16 +95,16 @@ export async function loadSnapshot(
   await runExclusive(
     'snapshotLoad',
     async (handle) => {
-      finalizeEditSessions();
+      settleInFlightInteractions();
 
-      let backupThumb: { rgba: Uint8Array; size: Size2D } | undefined;
+      let backupThumbnail: { rgba: Uint8Array; size: Size2D } | undefined;
       if (option?.backup) {
         handle.presentDialog();
         const canvasSize: Size2D = { ...projectStore.canvas.size };
         const thumbSize = calcThumbnailSize(canvasSize.width, canvasSize.height);
         const img = canvasThumbnailGenerator.generateCanvasThumbnail(thumbSize.width, thumbSize.height);
         if (img) {
-          backupThumb = {
+          backupThumbnail = {
             rgba: new Uint8Array(img.data.buffer, img.data.byteOffset, img.data.byteLength),
             size: { width: img.width, height: img.height },
           };
@@ -111,11 +125,11 @@ This will NOT backup your current state (unless you did manually backup.)`,
         handle.presentDialog();
       }
 
-      projectSession.restoreSnapshot(snapshot.id, {
+      project.snapshots.restore(snapshot.id, {
         backup: option?.backup,
-        backupThumb,
+        backupThumbnail,
       });
-      updateFrascoCanvas('snapshot loaded');
+      requestCanvasRender('snapshot loaded');
     },
     { deferDialog: true }
   );

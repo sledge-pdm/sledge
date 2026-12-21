@@ -99,10 +99,10 @@ const SaveSection: Component = () => {
     await saveProject(ioStore.savedLocation.name, ioStore.savedLocation.path);
   };
 
-  const { saveTimeText, updatePastTimeStamp } = useTimeAgoText(projectStore.project.lastSavedAt?.getTime());
+  const { saveTimeText, updatePastTimeStamp } = useTimeAgoText(projectStore.project.lastSavedAt);
 
   createEffect(() => {
-    updatePastTimeStamp(projectStore.project.lastSavedAt?.getTime());
+    updatePastTimeStamp(projectStore.project.lastSavedAt);
   });
 
   const [patternOffset, setPatternOffset] = createSignal(0);

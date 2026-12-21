@@ -1,9 +1,9 @@
-import { FileLocation, LoadedSledgeProject, loadSledgeProjectBytes, ProjectBase, RawPixelData } from '@sledge-pdm/core';
-import { projectSession } from '~/engine';
+import { decodeProjectBytes, type LegacyProjectBase, type LoadedSledgeProject, type RawPixelData } from '@sledge-pdm/engine';
+import { clearAllRenderOverlays, project } from '~/engine';
 import { runExclusive, type BusyMode } from '~/features/busy';
 import { setSavedLocation } from '~/features/config';
 import { addRecentFile } from '~/features/config/RecentFileController';
-import { clearImagePoolBlobUrls } from '~/features/image_pool/blobManager';
+import { clearImageBlobUrls } from '~/features/images/blobManager';
 import { addLayer } from '~/features/layer';
 import { logSystemError, logUserError } from '~/features/log/service';
 import { markProjectSaved } from '~/features/project';
@@ -13,11 +13,12 @@ import { selectionManager } from '~/features/selection/SelectionManager';
 import { defaultInteractStore } from '~/stores/editor/InteractStore';
 import { setInteractStore, setIOStore } from '~/stores/EditorStores';
 import { applyLoadedProjectToRuntime, initRuntimeProject } from '~/stores/RuntimeProject';
+import { FileLocation } from '~/types/FileLocation';
 import { loadImageData, loadLocalImage } from '~/utils/DataUtils';
 import { pathToFileLocation } from '~/utils/FileUtils';
 import { fs } from '~/utils/platform';
 import { getCurrentVersion } from '~/utils/VersionUtils';
-import { updateFrascoCanvas } from '~/webgl/service';
+import { requestCanvasRender } from '~/webgl/service';
 import { tryGetImageFromClipboard } from '../clipboard/ClipboardUtils';
 import { applyProjectLocation, applyProjectLocationFromPathOrEmpty } from './ProjectLocationManager';
 
@@ -35,7 +36,7 @@ interface PathLoadOption extends LoadOption {
 }
 
 interface ProjectObjLoadOption extends LoadOption {
-  project: ProjectBase | Uint8Array | LoadedSledgeProject;
+  project: LegacyProjectBase | Uint8Array | LoadedSledgeProject;
   locationOverride?: FileLocation;
 }
 
@@ -165,8 +166,9 @@ export class ProjectLoader<T extends LoadOption> {
 
 function resetUiBeforeSwap() {
   floatingMoveManager.cancel();
+  clearAllRenderOverlays();
   selectionManager.clearFront();
-  clearImagePoolBlobUrls();
+  clearImageBlobUrls();
   setInteractStore(structuredClone(defaultInteractStore));
   setIOStore('savedLocation', { name: undefined, path: undefined });
   setIOStore('loadProjectVersion', undefined);
@@ -183,9 +185,9 @@ async function loadNewProject(options: NewProjectLoadOption): Promise<InternalLo
       sledge: sledgeVersion,
     });
     applyProjectLocation(undefined, 'new_project');
-    projectSession.initNewProject({ width, height }, { sledgeVersion, initialLayerName: 'layer 1' });
+    project.io.initNew({ width, height }, { sledgeVersion, initialLayerName: 'layer 1' });
     markProjectSaved();
-    updateFrascoCanvas('loadNewProject');
+    requestCanvasRender('loadNewProject');
     return { ok: true };
   } catch (e) {
     return {
@@ -206,7 +208,7 @@ async function loadFromPath(options: PathLoadOption): Promise<InternalLoadResult
   try {
     fileExists = await fs.exists(path);
   } catch (_e) {
-    // Let pass through as not existing file
+    // pass through
   }
 
   if (fileExists) {
@@ -226,15 +228,11 @@ async function loadFromPath(options: PathLoadOption): Promise<InternalLoadResult
   }
 }
 
-/**
- * Non-destructive load: reads & decodes the entire .sledge file (V3 OR legacy V0/V1/V2)
- * before touching the currently open project!
- */
 async function loadFromPathProject(path: string): Promise<InternalLoadResult> {
   try {
     const raw = await fs.readFile(path);
     const bytes = raw instanceof Uint8Array ? raw : new Uint8Array(raw as ArrayBuffer);
-    const loaded = await loadSledgeProjectBytes(bytes);
+    const loaded = await decodeProjectBytes(bytes);
 
     resetUiBeforeSwap();
     setIOStore('openAs', 'project');
@@ -242,7 +240,7 @@ async function loadFromPathProject(path: string): Promise<InternalLoadResult> {
     applyLoadedProjectToRuntime(loaded);
     setSavedLocation(path);
     markProjectSaved();
-    updateFrascoCanvas('loadFromPathProject');
+    requestCanvasRender('loadFromPathProject');
     return { ok: true, path };
   } catch (e) {
     logSystemError('Failed to read project.', { label: LOG_LABEL, details: [path, e] });
@@ -287,11 +285,10 @@ async function loadFromPathImage(path: string): Promise<InternalLoadResult> {
 
 async function loadFromProjectObj(options: ProjectObjLoadOption): Promise<InternalLoadResult> {
   try {
-    // Validate & decode BEFORE wiping existing UI/session
     const loaded =
       options.project instanceof Uint8Array
-        ? await loadSledgeProjectBytes(options.project)
-        : 'sourceVersion' in options.project && 'data' in options.project && 'chunks' in options.project
+        ? await decodeProjectBytes(options.project)
+        : 'sourceVersion' in options.project && 'document' in options.project && 'chunks' in options.project
           ? (options.project as LoadedSledgeProject)
           : undefined;
 
@@ -304,7 +301,7 @@ async function loadFromProjectObj(options: ProjectObjLoadOption): Promise<Intern
     }
     if (options.locationOverride) setIOStore('savedLocation', options.locationOverride);
     markProjectSaved();
-    updateFrascoCanvas('loadFromProjectObj');
+    requestCanvasRender('loadFromProjectObj');
     return { ok: true };
   } catch (e) {
     return {
@@ -317,7 +314,7 @@ async function loadFromProjectObj(options: ProjectObjLoadOption): Promise<Intern
 async function applyImageToProject(options: ImageLoadOptions): Promise<InternalLoadResult> {
   setIOStore('openAs', 'image');
   const size = { width: options.width, height: options.height };
-  projectSession.resetEmpty(size);
+  project.io.resetEmpty(size);
   addLayer(
     { name: options.name ?? 'layer 1' },
     {
@@ -326,7 +323,7 @@ async function applyImageToProject(options: ImageLoadOptions): Promise<InternalL
       initImage: options.buffer,
     }
   );
-  updateFrascoCanvas('applyImageToProject');
+  requestCanvasRender('applyImageToProject');
   return { ok: true };
 }
 

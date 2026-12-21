@@ -1,12 +1,12 @@
 import { css } from '@acab/ecsstatic';
-import { Vec2 } from '@sledge-pdm/core';
+import { Vec2 } from '@sledge-pdm/engine';
 import { batch, Component, createSignal, onCleanup, onMount } from 'solid-js';
 import CanvasAreaInteract from '~/components/canvas/CanvasAreaInteract';
 import { VERBOSE_LOG_ENABLED } from '~/Consts';
+import { setActiveStrokeFinalizer } from '~/engine';
 import { isBusy } from '~/features/busy';
 import CanvasToolOperator, { DrawState } from '~/features/canvas/CanvasToolOperator';
 import { getCanvasMousePosition, getWindowMousePosition } from '~/features/canvas/transform/CanvasPositionCalculator';
-import { beginEditSession } from '~/features/edit_session';
 import { clipboardCopy, clipboardCut } from '~/features/io/clipboard/ClipboardActions';
 import { activeLayer } from '~/features/layer';
 import { logSystemInfo, logSystemWarn, logUserError } from '~/features/log/service';
@@ -52,31 +52,14 @@ export const StrokeCanvas: Component = () => {
   const [isInStroke, setIsInStroke] = createSignal<boolean>(false);
   const handledPointerDown = new WeakSet<PointerEvent>();
 
-  /** closes the edit session the open gesture holds; undefined while no gesture is open. */
-  let endGestureSession: (() => void) | undefined;
-
-  /**
-   * @description the tool has taken the pointer. from here until the gesture ends it is holding the pixels
-   *   it read at the start, so nothing else may edit them - see `~/features/edit_session`.
-   */
   function openGesture() {
     setIsInStroke(true);
-    endGestureSession?.();
-    endGestureSession = beginEditSession({
-      label: 'stroke',
-      isExclusive: () => isInStroke(),
-      // the pointer is still down and the user is partway through a line. ending it where it is keeps what
-      // they drew and gives it a history entry; dropping it would lose a stroke they had already made.
-      interrupt: finalizeStroke,
-      finalize: finalizeStroke,
-    });
+    setActiveStrokeFinalizer(finalizeStroke);
   }
 
-  /** @description the gesture is over - by a pointerup, a cancel, or having been finalized from outside. */
   function closeGesture() {
     setIsInStroke(false);
-    endGestureSession?.();
-    endGestureSession = undefined;
+    setActiveStrokeFinalizer(null);
   }
 
   function isDrawableClick(e: PointerEvent): boolean {
@@ -167,7 +150,7 @@ export const StrokeCanvas: Component = () => {
     if (!isDrawableClick(e)) {
       // the gesture stops being drawable for more reasons than an operation taking the window: holding the
       // drag key does it too, and that key is the modifier undo is bound to. merely dropping the session
-      // here would let the very undo this guards against through while frasco still holds the stroke's base
+      // here would let the very undo this guards against through while the active stroke still holds the base
       // texture, and the pointerup that follows would find nothing open and never register the entry. so it
       // is ended rather than let go of - at the position `updatePointerState` just recorded. an operation
       // that finalized this gesture on its way in leaves nothing open, and this returns straight away.
@@ -176,7 +159,7 @@ export const StrokeCanvas: Component = () => {
       return;
     }
 
-    if (onCanvas && !activeLayer().enabled) {
+    if (onCanvas && !activeLayer().visible) {
       setInteractStore('strokeAreaCursor', 'not-allowed');
     } else {
       setInteractStore('strokeAreaCursor', 'none');

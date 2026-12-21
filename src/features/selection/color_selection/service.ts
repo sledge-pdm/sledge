@@ -1,4 +1,4 @@
-import type { RGBA } from '@sledge-pdm/core';
+import type { RGBA } from '@sledge-pdm/engine';
 import { currentColor } from '~/features/color';
 import { logUserInfo, logUserWarn } from '~/features/log/service';
 import { selectionManager } from '~/features/selection/SelectionManager';
@@ -10,23 +10,23 @@ import { buildColorSelectionSource } from './source';
 import {
   colorSelectionStore,
   createDefaultColorSelectionState,
-  getColorSelectionPickSource,
-  setColorSelectionPickSource,
+  getColorSelectionPipetteSource,
+  setColorSelectionPipetteSource,
   setColorSelectionStore,
 } from './store';
 import type { ColorSelectionMode, ColorSelectionTarget } from './types';
 
 const cloneColor = (color: RGBA): RGBA => [color[0], color[1], color[2], color[3]];
 
-const clearPickingState = () => {
-  setColorSelectionStore('isPicking', false);
+const clearPipetteState = () => {
+  setColorSelectionStore('isPipetteActive', false);
   setColorSelectionStore('restoreToolId', undefined);
-  setColorSelectionPickSource(undefined);
+  setColorSelectionPipetteSource(undefined);
 };
 
-const refreshPickSource = () => {
-  if (!colorSelectionStore.isPicking) return;
-  setColorSelectionPickSource(buildColorSelectionSource(colorSelectionStore.target));
+const refreshPipetteSource = () => {
+  if (!colorSelectionStore.isPipetteActive) return;
+  setColorSelectionPipetteSource(buildColorSelectionSource(colorSelectionStore.target));
 };
 
 export function openColorSelectionDialog() {
@@ -37,13 +37,13 @@ export function openColorSelectionDialog() {
 }
 
 export function closeColorSelectionDialog() {
-  cancelColorSelectionPick();
+  cancelColorSelectionPipette();
   setColorSelectionStore('isOpen', false);
 }
 
 export function setColorSelectionTarget(target: ColorSelectionTarget) {
   setColorSelectionStore('target', target);
-  refreshPickSource();
+  refreshPipetteSource();
 }
 
 export function setColorSelectionMode(mode: ColorSelectionMode) {
@@ -62,22 +62,22 @@ export function getColorSelectionTargetColor(): RGBA {
   return cloneColor(colorSelectionStore.targetColor);
 }
 
-export function isColorSelectionPicking(): boolean {
-  return colorSelectionStore.isPicking;
+export function isColorSelectionPipetteActive(): boolean {
+  return colorSelectionStore.isPipetteActive;
 }
 
-export function shouldRestoreToolAfterColorSelectionPick(): boolean {
+export function shouldRestoreToolAfterColorSelectionPipette(): boolean {
   return !!colorSelectionStore.restoreToolId;
 }
 
 export function getColorSelectionPreviewColor(x: number, y: number): RGBA | undefined {
-  if (!colorSelectionStore.isPicking) return undefined;
-  const source = getColorSelectionPickSource();
+  if (!colorSelectionStore.isPipetteActive) return undefined;
+  const source = getColorSelectionPipetteSource();
   if (!source) return undefined;
   return readColorFromBuffer(source.buffer, source.width, source.height, x, y);
 }
 
-export function startColorSelectionPick() {
+export function startColorSelectionPipette() {
   const source = buildColorSelectionSource(colorSelectionStore.target);
   if (!source) {
     logUserWarn('Failed to start color selection pipette.');
@@ -85,9 +85,9 @@ export function startColorSelectionPick() {
   }
 
   const activeToolId = getActiveToolCategoryId();
-  setColorSelectionStore('isPicking', true);
+  setColorSelectionStore('isPipetteActive', true);
   setColorSelectionStore('restoreToolId', activeToolId === TOOL_CATEGORIES.PIPETTE ? undefined : activeToolId);
-  setColorSelectionPickSource(source);
+  setColorSelectionPipetteSource(source);
 
   if (activeToolId !== TOOL_CATEGORIES.PIPETTE) {
     setActiveToolCategory(TOOL_CATEGORIES.PIPETTE);
@@ -96,22 +96,22 @@ export function startColorSelectionPick() {
   return true;
 }
 
-export function completeColorSelectionPick(sampledColor?: RGBA, options?: { keepPicking?: boolean }) {
+export function completeColorSelectionPipette(sampledColor?: RGBA, options?: { keepPipetteActive?: boolean }) {
   if (sampledColor) {
     setColorSelectionTargetColor(sampledColor);
   }
 
-  if (options?.keepPicking) {
-    refreshPickSource();
+  if (options?.keepPipetteActive) {
+    refreshPipetteSource();
     return;
   }
 
-  clearPickingState();
+  clearPipetteState();
 }
 
-export function cancelColorSelectionPick() {
+export function cancelColorSelectionPipette() {
   const restoreToolId = colorSelectionStore.restoreToolId;
-  clearPickingState();
+  clearPipetteState();
 
   if (restoreToolId && getActiveToolCategoryId() === TOOL_CATEGORIES.PIPETTE) {
     setActiveToolCategory(restoreToolId);
@@ -119,7 +119,7 @@ export function cancelColorSelectionPick() {
 }
 
 export function applyColorSelection() {
-  const source = getColorSelectionPickSource() ?? buildColorSelectionSource(colorSelectionStore.target);
+  const source = getColorSelectionPipetteSource() ?? buildColorSelectionSource(colorSelectionStore.target);
   if (!source) {
     logUserWarn('Failed to build color selection source.');
     return false;
@@ -135,7 +135,7 @@ export function applyColorSelection() {
   const hasPixels = hasMaskPixels(mergedMask);
   const selection = hasPixels ? new SelectionMask(source.width, source.height, mergedMask) : undefined;
 
-  selectionManager.commitBack(selection, { label: 'color selection', icon: '/assets/icons/actions/layer.png' });
+  selectionManager.commitBack(selection, { label: 'color selection' });
 
   if (hasPixels) {
     logUserInfo('Color selection applied.');
@@ -149,13 +149,13 @@ export function applyColorSelection() {
 export function resetColorSelectionState() {
   const defaults = createDefaultColorSelectionState();
   setColorSelectionStore('isOpen', defaults.isOpen);
-  setColorSelectionStore('isPicking', defaults.isPicking);
+  setColorSelectionStore('isPipetteActive', defaults.isPipetteActive);
   setColorSelectionStore('target', defaults.target);
   setColorSelectionStore('mode', defaults.mode);
   setColorSelectionStore('threshold', defaults.threshold);
   setColorSelectionStore('targetColor', cloneColor(currentColor()));
   setColorSelectionStore('restoreToolId', defaults.restoreToolId);
-  setColorSelectionPickSource(undefined);
+  setColorSelectionPipetteSource(undefined);
 }
 
 export function syncColorSelectionColorToCurrentColor() {

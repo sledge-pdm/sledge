@@ -31,7 +31,7 @@ export type AppearanceStore = {
   };
 
   ruler: boolean;
-  onscreenControl: boolean;
+  floatingController: boolean;
   explorerPath?: string;
 };
 
@@ -50,7 +50,7 @@ export const createDefaultAppearanceStore = (): AppearanceStore => ({
   },
 
   ruler: false,
-  onscreenControl: false,
+  floatingController: false,
   explorerPath: undefined,
 });
 
@@ -139,7 +139,7 @@ export const sanitizeAppearanceStore = (state?: Partial<AppearanceStore>): Appea
       width: pickWidth('rightSide', state?.rightSide?.width),
     },
     ruler: state?.ruler ?? base.ruler,
-    onscreenControl: state?.onscreenControl ?? base.onscreenControl,
+    floatingController: state?.floatingController ?? (state as { onscreenControl?: boolean } | undefined)?.onscreenControl ?? base.floatingController,
     explorerPath: state?.explorerPath ?? base.explorerPath,
   };
 };

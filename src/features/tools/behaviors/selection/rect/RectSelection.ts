@@ -33,7 +33,7 @@ export class RectSelection extends SelectionBase {
   }
 
   protected onEndSelection(_args: ToolArgs, _mode: SelectionEditMode) {
-    selectionManager.commitFrontToBack({ label: 'selection change', icon: '/assets/icons/actions/layer.png' });
+    selectionManager.commitFrontToBack({ label: 'selection change' });
     this.baseMaskSnapshot = undefined;
   }
 

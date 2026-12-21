@@ -1,6 +1,6 @@
 import { css } from '@acab/ecsstatic';
-import { clsx, FileLocation, Vec2 } from '@sledge-pdm/core';
-import { Checkbox, color, Dropdown, DropdownOption, fonts, Icon, MenuList, MenuListOption, Slider } from '@sledge-pdm/ui';
+import { Vec2 } from '@sledge-pdm/engine';
+import { Checkbox, clsx, color, Dropdown, DropdownOption, fonts, Icon, MenuList, MenuListOption, Slider } from '@sledge-pdm/ui';
 import { Component, createEffect, createMemo, createSignal, onCleanup, onMount, Show } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { saveEditorStateImmediate } from '~/features/io/editor/save';
@@ -11,6 +11,7 @@ import { logUserError } from '~/features/log';
 import { lastSettingsStore, setLastSettingsStore } from '~/stores/EditorStores';
 import { projectStore } from '~/stores/RuntimeProjectStore';
 import { accentedButton, flexCol } from '~/styles/styles';
+import { FileLocation } from '~/types/FileLocation';
 import { eventBus, Events } from '~/utils/EventBus';
 import { exportDir, exportFileName, normalizeJoin, normalizePath } from '~/utils/FileUtils';
 import { revealInFileBrowser } from '~/utils/NativeOpener';

@@ -1,67 +1,70 @@
-// Layer domain service - Stateful layer operations backed by ProjectSession
-
-import { BaseLayerColorMode, BlendMode, Layer, LayerType } from '@sledge-pdm/core';
-import { projectSession } from '~/engine';
+import { BlendMode, type Layer, type LayerPatch, type RGBA } from '@sledge-pdm/engine';
+import { applyEffectWebGL } from '@sledge-pdm/engine/webgl';
+import { hasActiveStroke, project } from '~/engine';
 import { fitCanvasInVisibleArea } from '~/features/canvas';
-import { refuseIfExclusiveEditSession } from '~/features/edit_session';
 import { logUserError, logUserInfo, logUserWarn } from '~/features/log/service';
 import { floatingMoveManager } from '~/features/selection/FloatingMoveManager';
 import { cancelMove, cancelSelection } from '~/features/selection/service';
 import { globalConfig } from '~/stores/GlobalStores';
 import { projectStore } from '~/stores/RuntimeProjectStore';
 import { dialog } from '~/utils/platform';
-import { updateFrascoCanvas } from '~/webgl/service';
+import { getWebGLContext } from '~/webgl/CanvasRenderer';
+import { requestCanvasRender } from '~/webgl/service';
 import { addLayer, removeLayer, RemoveLayerOptions } from './actions';
-import { changeBaseLayerColor } from './model';
 
 const LOG_LABEL = 'LayerService';
 
-export const NEW_LAYER_PROPS: Omit<Layer, 'id'> = {
+export const NEW_LAYER_PROPS: Pick<Layer, 'name' | 'kind' | 'visible' | 'opacity' | 'blendMode'> = {
   name: 'layer 1',
-  type: LayerType.Dot,
-  enabled: true,
+  kind: 'raster',
+  visible: true,
   opacity: 1,
-  mode: BlendMode.normal,
-  cutFreeze: false,
+  blendMode: BlendMode.normal,
 };
 
+function refuseIfGestureOpen(action: string): boolean {
+  const open: string[] = [];
+  if (hasActiveStroke()) open.push('stroke');
+  if (floatingMoveManager.isMoving()) open.push('move');
+  if (open.length === 0) return false;
+  logUserError(`commit or cancel ${open.join(', ')} before ${action}.`, { label: LOG_LABEL });
+  return true;
+}
+
 export function duplicateLayer(layerId: string) {
-  const layer = findLayerById(layerId);
-  const v3Layer = projectSession.getLayer(layerId);
-  if (!layer || !v3Layer) return;
-  // Zero-copy structural sharing: duplicated layer shares immutable tile IDs with source!
+  const layer = project.layers.get(layerId);
+  if (!layer) return;
   const added = addLayer(
     {
       name: layer.name,
-      type: layer.type,
-      enabled: layer.enabled,
+      visible: layer.visible,
       opacity: layer.opacity,
-      mode: layer.mode,
+      blendMode: layer.blendMode,
     },
-    { initSurface: v3Layer.surface }
+    { initSurface: layer.surface }
   );
   if (!added) return;
-  updateFrascoCanvas(`Layer(${layerId}) duplicated`);
+  requestCanvasRender(`Layer(${layerId}) duplicated`);
   logUserInfo(`Layer "${layer.name}" duplicated.`, { label: LOG_LABEL });
 }
 
 export function duplicateLayers(layerIds?: string[]) {
-  if (refuseIfExclusiveEditSession('duplicating a layer')) return;
+  if (refuseIfGestureOpen('duplicating a layer')) return;
   const targets = getOperationTargetLayerIds(layerIds);
   targets.forEach((id) => duplicateLayer(id));
   if (targets.length > 0) resetSelectionState();
 }
 
 export async function mergeToBelowLayer(layerId: string) {
-  if (refuseIfExclusiveEditSession('merging a layer')) return;
+  if (refuseIfGestureOpen('merging a layer')) return;
   const originLayerIndex = getLayerIndex(layerId);
   const targetLayerIndex = originLayerIndex + 1;
   if (originLayerIndex < 0 || targetLayerIndex >= projectStore.layers.layers.length) return;
 
   const originLayer = projectStore.layers.layers[originLayerIndex];
   const targetLayer = projectStore.layers.layers[targetLayerIndex];
-  if (projectSession.mergeToBelowLayer(originLayer.id, targetLayer.id)) {
-    updateFrascoCanvas(`Layer(${originLayer.id}) merged into (${targetLayer.id})`);
+  if (project.layers.mergeDown(originLayer.id, targetLayer.id)) {
+    requestCanvasRender(`Layer(${originLayer.id}) merged into (${targetLayer.id})`);
     logUserInfo(`Layer "${originLayer.name}" merged into "${targetLayer.name}".`, { label: LOG_LABEL });
   }
 }
@@ -69,7 +72,7 @@ export async function mergeToBelowLayer(layerId: string) {
 export function setActiveLayerId(id: string): void {
   const layer = findLayerById(id);
   if (layer) {
-    if (!layer.enabled) {
+    if (!layer.visible) {
       logUserError('Cannot set inactive layer to active', { label: LOG_LABEL });
       return;
     }
@@ -80,7 +83,7 @@ export function setActiveLayerId(id: string): void {
       cancelSelection();
     }
 
-    projectSession.setActiveLayerId(id);
+    project.layers.setActive(id);
   }
 }
 
@@ -97,9 +100,7 @@ type LayerOrder = 'asc' | 'desc';
 function normalizeLayerIds(layerIds: string[], order: LayerOrder = 'asc') {
   const uniqueIds = Array.from(new Set(layerIds));
   const withIndex = uniqueIds.map((id) => ({ id, index: getLayerIndex(id) })).filter((item) => item.index !== -1);
-
   withIndex.sort((a, b) => (order === 'asc' ? a.index - b.index : b.index - a.index));
-
   return withIndex.map((item) => item.id);
 }
 
@@ -134,17 +135,17 @@ function dropFromSelection(layerIds: string[]) {
   if (!layerIds.length) return;
   const updated = new Set(projectStore.layers.state.selected);
   layerIds.forEach((id) => updated.delete(id));
-  projectSession.setLayerSelectionUI(projectStore.layers.state.selectionEnabled, updated);
+  project.layers.setSelected(projectStore.layers.state.selectionEnabled, updated);
 }
 
 export function resetSelectionState() {
-  projectSession.setLayerSelectionUI(false, new Set<string>());
+  project.layers.setSelected(false, new Set<string>());
 }
 
 export const resetAllLayers = () => {
-  if (refuseIfExclusiveEditSession('resetting the layers')) return;
-  projectSession.clearAllLayers({ register: false });
-  updateFrascoCanvas('Reset all layers');
+  if (refuseIfGestureOpen('resetting the layers')) return;
+  project.layers.clearAll({ register: false });
+  requestCanvasRender('Reset all layers');
   fitCanvasInVisibleArea();
 };
 
@@ -153,7 +154,7 @@ export const removeLayerFromUser = async (layerId: string, options?: RemoveLayer
 };
 
 export const removeLayersFromUser = async (layerIds?: string[], options?: RemoveLayerOptions) => {
-  if (refuseIfExclusiveEditSession('removing a layer')) return;
+  if (refuseIfGestureOpen('removing a layer')) return;
   const targets = getOperationTargetLayerIds(layerIds, { order: 'desc' });
   if (targets.length === 0) {
     logUserWarn('No layer selected for removal.', { label: LOG_LABEL });
@@ -182,7 +183,7 @@ export const removeLayersFromUser = async (layerIds?: string[], options?: Remove
 };
 
 export const clearLayersFromUser = async (layerIds?: string[]) => {
-  if (refuseIfExclusiveEditSession('clearing a layer')) return;
+  if (refuseIfGestureOpen('clearing a layer')) return;
   const targets = getOperationTargetLayerIds(layerIds);
   if (targets.length === 0) {
     logUserWarn('No layer selected for clear.', { label: LOG_LABEL });
@@ -210,10 +211,10 @@ export const clearLayerFromUser = async (layerId: string) => {
 };
 
 export function clearLayer(layerId: string) {
-  if (refuseIfExclusiveEditSession('clearing a layer')) return;
+  if (refuseIfGestureOpen('clearing a layer')) return;
   const name = findLayerById(layerId)?.name ?? layerId;
-  if (projectSession.clearLayer(layerId)) {
-    updateFrascoCanvas(`Layer(${layerId}) cleared`);
+  if (project.layers.clear(layerId)) {
+    requestCanvasRender(`Layer(${layerId}) cleared`);
     logUserInfo(`Layer "${name}" cleared.`, { label: LOG_LABEL });
   }
 }
@@ -223,29 +224,23 @@ export const findLayerById = (id: string) => allLayers().find((layer) => layer.i
 export const activeLayer = () => findLayerById(projectStore.layers.state.activeLayerId) || allLayers()[0];
 export const activeIndex = () => allLayers().findIndex((layer) => layer.id === projectStore.layers.state.activeLayerId);
 
-export function setBaseLayerColorMode(colorMode: BaseLayerColorMode, customColor?: string) {
-  const updatedBaseLayer = changeBaseLayerColor(projectStore.layers.state.baseLayer, colorMode, customColor);
-  projectSession.setBaseLayer(updatedBaseLayer);
-  updateFrascoCanvas(`BaseLayer color mode changed to ${colorMode}`);
-}
-
-export function setBaseLayerCustomColor(customColor: string) {
-  const updatedBaseLayer = changeBaseLayerColor(projectStore.layers.state.baseLayer, 'custom', customColor);
-  projectSession.setBaseLayer(updatedBaseLayer);
-  updateFrascoCanvas(`BaseLayer custom color changed to ${customColor}`);
+export function setCanvasBackground(color: RGBA) {
+  if (project.canvas.setBackground(color)) {
+    requestCanvasRender('canvas background changed');
+  }
 }
 
 export function selectLayer(layerId: string) {
   if (!findLayerById(layerId)) return;
   const updated = new Set(projectStore.layers.state.selected);
   updated.add(layerId);
-  projectSession.setLayerSelectionUI(projectStore.layers.state.selectionEnabled, updated);
+  project.layers.setSelected(projectStore.layers.state.selectionEnabled, updated);
 }
 
 export function deselectLayer(layerId: string) {
   const updated = new Set(projectStore.layers.state.selected);
   updated.delete(layerId);
-  projectSession.setLayerSelectionUI(projectStore.layers.state.selectionEnabled, updated);
+  project.layers.setSelected(projectStore.layers.state.selectionEnabled, updated);
 }
 
 export function getSelectedLayers(noFallbackToActive: boolean = false): string[] {
@@ -259,33 +254,67 @@ export const flipLayers = (
     flipY?: boolean;
   }
 ) => {
-  if (refuseIfExclusiveEditSession('flipping a layer')) return;
+  if (refuseIfGestureOpen('flipping a layer')) return;
+  if (!options?.flipX && !options?.flipY) return;
   const targets = getOperationTargetLayerIds(layerIds);
   if (targets.length === 0) {
     logUserWarn('No layer selected for flip.', { label: LOG_LABEL });
     return;
   }
 
-  if (projectSession.flipLayers(targets, { flipX: options?.flipX, flipY: options?.flipY })) {
-    updateFrascoCanvas('flip layers');
+  const gl = getWebGLContext();
+  const layerPatches: LayerPatch[] = [];
+  if (gl) {
+    const canvasSize = project.canvas.size;
+    for (const id of targets) {
+      const layer = project.layers.get(id);
+      if (!layer || layer.surface.tiles.size === 0) continue;
+      layerPatches.push(
+        applyEffectWebGL(gl, {
+          layerId: id,
+          surface: layer.surface,
+          canvasSize,
+          tiles: project.tiles,
+          spec: { kind: 'flip', flipX: options.flipX, flipY: options.flipY },
+        })
+      );
+    }
+  }
+
+  if (project.layers.flip(targets, { flipX: options.flipX, flipY: options.flipY, layerPatches })) {
+    requestCanvasRender('flip layers');
   }
 };
 
 export const flipAllLayer = (options?: { flipX?: boolean; flipY?: boolean }) => {
-  if (refuseIfExclusiveEditSession('flipping the canvas')) return;
+  if (refuseIfGestureOpen('flipping the canvas')) return;
+  if (!options?.flipX && !options?.flipY) return;
   const ids = allLayers().map((l) => l.id);
-  if (projectSession.flipLayers(ids, { flipX: options?.flipX, flipY: options?.flipY })) {
-    updateFrascoCanvas('flip all layers');
-  }
+  flipLayers(ids, options);
 };
 
-/**
- * Rotate all layers and canvas 90 degrees in canvas coordinate space ('cw' = clockwise / right, 'ccw' = counter-clockwise / left).
- */
 export const rotateAllLayer = (direction: 'cw' | 'ccw') => {
-  if (refuseIfExclusiveEditSession('rotating the canvas')) return;
-  if (projectSession.rotateCanvas90(direction)) {
+  if (refuseIfGestureOpen('rotating the canvas')) return;
+  const gl = getWebGLContext();
+  const layerPatches: LayerPatch[] = [];
+  if (gl) {
+    const canvasSize = project.canvas.size;
+    for (const layer of project.layers.list) {
+      if (layer.surface.tiles.size === 0) continue;
+      layerPatches.push(
+        applyEffectWebGL(gl, {
+          layerId: layer.id,
+          surface: layer.surface,
+          canvasSize,
+          tiles: project.tiles,
+          spec: { kind: 'rotate90', direction },
+        })
+      );
+    }
+  }
+
+  if (project.canvas.rotate90(direction, { layerPatches })) {
     fitCanvasInVisibleArea();
-    updateFrascoCanvas('rotate canvas');
+    requestCanvasRender('rotate canvas');
   }
 };

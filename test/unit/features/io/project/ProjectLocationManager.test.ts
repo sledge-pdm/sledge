@@ -7,13 +7,11 @@ import {
   hasActiveProjectLocation,
 } from '~/features/io/project/ProjectLocationManager';
 import { ioStore, setIOStore } from '~/stores/EditorStores';
-import { setProjectStore } from '~/stores/RuntimeProjectStore';
 
 describe('ProjectLocationManager', () => {
   beforeEach(() => {
     setIOStore('savedLocation', { path: undefined, name: undefined });
     setIOStore('openAs', 'new_project');
-    setProjectStore('project', 'lastSavedPath', undefined);
   });
 
   it('applyProjectLocation sets saved location and lastSavedPath for project mode', () => {

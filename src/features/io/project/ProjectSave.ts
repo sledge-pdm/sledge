@@ -1,18 +1,36 @@
 import { createSignal } from 'solid-js';
-import { projectSession } from '~/engine';
+import { finalizeActiveFrameInteractions } from '~/components/canvas/overlays/OnCanvasFrameInteract';
+import { finalizeActiveStroke, project } from '~/engine';
 import { formatProgress, isBusy, runExclusive, setBusyProgress, type BusyHandle, type BusyMode } from '~/features/busy';
 import { setSavedLocation } from '~/features/config';
 import { addRecentFile } from '~/features/config/RecentFileController';
-import { finalizeEditSessions } from '~/features/edit_session';
 import { logSystemError, logSystemInfo, logSystemWarn, logUserError, logUserInfo, logUserSuccess, logUserWarn } from '~/features/log/service';
 import { markProjectSaved } from '~/features/project';
 import { CURRENT_PROJECT_VERSION } from '~/features/project/Consts';
+import { floatingMoveManager } from '~/features/selection/FloatingMoveManager';
 import { ioStore, setIOStore } from '~/stores/EditorStores';
 import { exportRuntimeProjectV3Bytes } from '~/stores/RuntimeProject';
 import { eventBus, SaveProgressPhase } from '~/utils/EventBus';
 import { getFileNameWithoutExtension, normalizeJoin, pathToFileLocation, projectSaveDir } from '~/utils/FileUtils';
 import { getCurrentVersion } from '~/utils/VersionUtils';
 import { core, dialog, fs } from '~/utils/platform';
+
+function settleInFlightInteractions(): void {
+  const active = typeof document !== 'undefined' ? document.activeElement : null;
+  if (active instanceof HTMLElement && isEditableElement(active)) {
+    active.blur();
+  }
+  finalizeActiveStroke();
+  if (floatingMoveManager.isMoving()) {
+    floatingMoveManager.commit();
+  }
+  finalizeActiveFrameInteractions();
+}
+
+function isEditableElement(element: HTMLElement): boolean {
+  const tagName = element.tagName.toLowerCase();
+  return tagName === 'input' || tagName === 'textarea' || tagName === 'select' || element.isContentEditable;
+}
 
 async function folderSelection(nameWOExtension: string) {
   const defaultPath = normalizeJoin(await projectSaveDir(), `${nameWOExtension}.sledge`);
@@ -40,9 +58,6 @@ function reportSaveProgress(phase: SaveProgressPhase, done: number, total: numbe
   eventBus.emit('project:saveProgress', { phase, done, total });
 }
 
-/**
- * @description Pack the current runtime project into .sledge V3 binary container bytes.
- */
 export async function getPackedCurrentProject(options?: { signal?: AbortSignal; onProgress?: SaveProgressReporter }): Promise<Uint8Array> {
   const { signal, onProgress } = options ?? {};
   return await exportRuntimeProjectV3Bytes({ signal, onProgress });
@@ -57,7 +72,7 @@ async function writeProjectFile(path: string, data: Uint8Array): Promise<void> {
     try {
       await fs.remove(tempPath);
     } catch (_e) {
-      // leaving the temp file behind is not worth masking the rename error
+      // ignore temp cleanup failure
     }
     throw error;
   }
@@ -112,7 +127,7 @@ export async function saveProject(name?: string, existingPath?: string, options?
   const save = runExclusive(
     'save',
     async (handle) => {
-      finalizeEditSessions();
+      settleInFlightInteractions();
       return await saveProjectExclusive(name, existingPath, controller.signal, handle);
     },
     {
@@ -187,7 +202,7 @@ function applySaveToStores(sledgeVersion: string, savedRevision: number): void {
     project: CURRENT_PROJECT_VERSION,
   });
   setIOStore('openAs', 'project');
-  projectSession.updateProjectInfo({ lastSavedAt: new Date() });
+  project.io.setLastSavedAt(Date.now());
   markProjectSaved(savedRevision);
 }
 

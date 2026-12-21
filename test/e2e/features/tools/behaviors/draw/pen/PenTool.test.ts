@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { projectSession } from '~/engine';
+import { project } from '~/engine';
 import { historyManager } from '~/features/history';
 import { setToolStore, toolStore } from '~/stores/EditorStores';
 import { setGlobalConfig } from '~/stores/GlobalStores';
@@ -16,7 +16,7 @@ const args = (x: number, y: number, color: [number, number, number, number], eve
 });
 
 const countOpaquePixels = (layerId: string, width: number, height: number) => {
-  const raw = projectSession.exportLayerRgbaSync(layerId);
+  const raw = project.layers.readRgba(layerId);
   let count = 0;
   for (let i = 0; i < width * height; i++) {
     if (raw[i * 4 + 3] > 0) count++;

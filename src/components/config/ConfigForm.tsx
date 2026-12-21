@@ -1,6 +1,5 @@
 import { css } from '@acab/ecsstatic';
-import { clsx } from '@sledge-pdm/core';
-import { Light } from '@sledge-pdm/ui';
+import { clsx, Light } from '@sledge-pdm/ui';
 import { Component, createEffect, createSignal, For, Match, on, onCleanup, onMount, Show, Switch } from 'solid-js';
 import { ConfigSections } from '~/components/config/ConfigSections';
 import CanvasConfigSection from '~/components/config/sections/CanvasConfigSection';

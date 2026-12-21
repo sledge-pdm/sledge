@@ -1,4 +1,4 @@
-import { Size2D, Vec2 } from '@sledge-pdm/core';
+import { Size2D, Vec2 } from '@sledge-pdm/engine';
 
 export type SelectionEditMode = 'add' | 'subtract' | 'replace' | 'move';
 export type InteractStore = {
@@ -34,6 +34,8 @@ export type InteractStore = {
   isCanvasSizeFrameMode: boolean;
   canvasSizeFrameOffset: Vec2;
   canvasSizeFrameSize: Size2D;
+
+  imagePreserveAspectRatio: boolean;
 };
 
 export const defaultInteractStore: InteractStore = {
@@ -65,4 +67,6 @@ export const defaultInteractStore: InteractStore = {
   isCanvasSizeFrameMode: false,
   canvasSizeFrameOffset: { x: 0, y: 0 },
   canvasSizeFrameSize: { width: 0, height: 0 },
+
+  imagePreserveAspectRatio: true,
 };

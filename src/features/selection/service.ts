@@ -1,12 +1,12 @@
-import { Vec2 } from '@sledge-pdm/core';
-import { projectSession } from '~/engine';
+import { Vec2 } from '@sledge-pdm/engine';
+import { project } from '~/engine';
 import { activeLayer } from '~/features/layer';
 import { logUserInfo } from '~/features/log/service';
 import { floatingMoveManager } from '~/features/selection/FloatingMoveManager';
 import { selectionManager } from '~/features/selection/SelectionManager';
 import { toolStore } from '~/stores/EditorStores';
 import { projectStore } from '~/stores/RuntimeProjectStore';
-import { updateFrascoCanvas } from '~/webgl/service';
+import { requestCanvasRender } from '~/webgl/service';
 import { computeMaskBBox, extractSelectionBufferFromMask } from './selectionBuffer';
 
 export function isDrawingAllowed(pos: Vec2, checkState?: boolean): boolean {
@@ -49,7 +49,7 @@ export function cancelSelection() {
   }
   selectionManager.clearAll();
 
-  updateFrascoCanvas('selection cancelled');
+  requestCanvasRender('selection cancelled');
 
   if (wasMoving || hadSelection) {
     logUserInfo('Selection cancelled.');
@@ -68,7 +68,7 @@ export function cancelMove() {
   const wasMoving = floatingMoveManager.isMoving();
   floatingMoveManager.cancel();
 
-  updateFrascoCanvas('move cancelled');
+  requestCanvasRender('move cancelled');
 
   if (wasMoving) {
     logUserInfo('Selection move cancelled.');
@@ -89,7 +89,7 @@ export function getCurrentSelectionBuffer():
 
   const active = activeLayer();
   if (!active) return;
-  const sourceBuffer = projectSession.exportLayerRgbaSync(active.id);
+  const sourceBuffer = project.layers.readRgba(active.id);
   return extractSelectionBufferFromMask(sourceBuffer, mask, width, height);
 }
 

@@ -1,6 +1,6 @@
-import { BlendMode, LayerType } from '@sledge-pdm/core';
+import { BlendMode } from '@sledge-pdm/engine';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { projectSession } from '~/engine';
+import { project } from '~/engine';
 import { changeCanvasSize } from '~/features/canvas/actions';
 import { resizeBufferWithOrigins } from '~/features/canvas/service';
 import { historyManager } from '~/features/history';
@@ -12,11 +12,9 @@ import { projectStore } from '~/stores/RuntimeProjectStore';
 const makeLayer = (id: string) => ({
   id,
   name: id,
-  type: LayerType.Dot,
-  enabled: true,
+  visible: true,
   opacity: 1,
-  mode: BlendMode.normal,
-  cutFreeze: false,
+  blendMode: BlendMode.normal,
 });
 
 const makeBuffer = (width: number, height: number, seed: number) => {
@@ -33,7 +31,7 @@ const makeBuffer = (width: number, height: number, seed: number) => {
 
 describe('features/canvas/actions', () => {
   beforeEach(() => {
-    projectSession.resetWithLayers(
+    project.io.resetWithLayers(
       [
         { ...makeLayer('l1'), rgba: makeBuffer(8, 8, 10) },
         { ...makeLayer('l2'), rgba: makeBuffer(8, 8, 60) },
@@ -65,7 +63,7 @@ describe('features/canvas/actions', () => {
   });
 
   it('resizes buffers and registers history by default', () => {
-    const oldL2 = projectSession.exportLayerRgbaSync('l2');
+    const oldL2 = project.layers.readRgba('l2');
 
     const ok = changeCanvasSize(
       { width: 10, height: 9 },
@@ -79,7 +77,7 @@ describe('features/canvas/actions', () => {
     expect(projectStore.canvas.size).toEqual({ width: 10, height: 9 });
 
     const expectedL2 = resizeBufferWithOrigins(oldL2, { width: 8, height: 8 }, { width: 10, height: 9 }, { x: 1, y: 2 }, { x: 3, y: 4 });
-    const actualL2 = projectSession.exportLayerRgbaSync('l2');
+    const actualL2 = project.layers.readRgba('l2');
     expect(Array.from(actualL2)).toEqual(Array.from(expectedL2));
 
     expect(historyManager.canUndo()).toBe(true);
@@ -89,7 +87,7 @@ describe('features/canvas/actions', () => {
 
     historyManager.undo();
     expect(projectStore.canvas.size).toEqual({ width: 8, height: 8 });
-    expect(Array.from(projectSession.exportLayerRgbaSync('l2'))).toEqual(Array.from(oldL2));
+    expect(Array.from(project.layers.readRgba('l2'))).toEqual(Array.from(oldL2));
   });
 
   it('skips history registration when register is false', () => {

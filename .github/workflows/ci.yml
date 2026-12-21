@@ -11,7 +11,6 @@ on:
 
 permissions:
   contents: read
-  packages: read
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -37,7 +36,6 @@ jobs:
           filters: |
             rust:
               - 'src-tauri/**'
-              - 'wasm/**'
               - '**/Cargo.toml'
               - '**/Cargo.lock'
               - '.github/workflows/ci.yml'
@@ -83,9 +81,6 @@ jobs:
           node-version: '26'
           cache: 'pnpm'
           cache-dependency-path: 'pnpm-lock.yaml'
-
-      - name: Configure pnpm Auth for private registry
-        run: pnpm config set //npm.pkg.github.com/:_authToken=${{ secrets.GITHUB_TOKEN }}
 
       - name: Install JS dependencies
         run: pnpm install
@@ -142,7 +137,6 @@ jobs:
         with:
           workspaces: |
             src-tauri
-            wasm
 
       - name: install dependencies
         run: |
@@ -159,16 +153,4 @@ jobs:
 
       - name: Rust check
         working-directory: src-tauri
-        run: cargo check --all-targets
-
-      - name: WASM Rust format check
-        working-directory: wasm
-        run: cargo fmt --all -- --check
-
-      - name: WASM Rust clippy
-        working-directory: wasm
-        run: cargo clippy --all-targets -- -D warnings
-
-      - name: WASM Rust check
-        working-directory: wasm
         run: cargo check --all-targets

@@ -38,7 +38,7 @@ describe('SaveSection (e2e)', () => {
 
     setIOStore('openAs', 'project');
     setIOStore('savedLocation', { name: 'demo.sledge', path: 'C:/work' });
-    setProjectStore('project', 'lastSavedAt', new Date(Date.now() - 3 * 60 * 60 * 1000));
+    setProjectStore('project', 'lastSavedAt', Date.now() - 3 * 60 * 60 * 1000);
 
     root = document.createElement('div');
     document.body.appendChild(root);

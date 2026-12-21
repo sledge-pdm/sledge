@@ -2,18 +2,16 @@ import { playwright } from '@vitest/browser-playwright';
 import dotenv from 'dotenv';
 import path from 'path';
 import solidPlugin from 'vite-plugin-solid';
-import wasmPlugin from 'vite-plugin-wasm';
 import { defineConfig } from 'vitest/config';
 
 const projectRoot = path.resolve(__dirname);
 
 export default defineConfig({
-  plugins: [wasmPlugin(), solidPlugin()],
+  plugins: [solidPlugin()],
   resolve: {
     alias: {
       '~': path.resolve(projectRoot, 'src'),
       '@assets': path.resolve(projectRoot, 'public/assets'),
-      '@sledge/wasm': path.resolve(projectRoot, 'wasm/pkg/sledge_wasm.js'),
     },
   },
   test: {
@@ -21,7 +19,7 @@ export default defineConfig({
     globals: true,
     env: dotenv.config({ path: path.resolve(__dirname, './test/.env.vitest') }).parsed,
     setupFiles: [path.resolve(__dirname, './test/vitest-e2e.setup.ts')],
-    exclude: ['**/dist/**', '**/node_modules/**', '**/target/**'],
+    exclude: ['**/dist/**', '**/node_modules/**', '**/target/**', 'packages/**'],
     benchmark: {
       include: ['test/**/*.bench.(js|ts)'],
       outputJson: './test/bench/result.json',

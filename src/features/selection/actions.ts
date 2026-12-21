@@ -1,12 +1,11 @@
-import { gzipInflate } from '@sledge-pdm/core';
-import { projectSession } from '~/engine';
+import { invertBinaryMask } from '@sledge-pdm/engine';
+import { project } from '~/engine';
 import { runExclusive } from '~/features/busy';
-import { createEntryFromRawBuffer } from '~/features/image_pool';
+import { createImagePayloadFromRawBuffer, insertImage } from '~/features/images';
 import { activeLayer } from '~/features/layer';
 import { logUserInfo, logUserWarn } from '~/features/log';
 import { projectStore } from '~/stores/RuntimeProjectStore';
-import { combine_masks_subtract } from '~/utils/wasm';
-import { updateFrascoCanvas } from '~/webgl/service';
+import { requestCanvasRender } from '~/webgl/service';
 import { selectionManager } from './SelectionManager';
 import SelectionMask from './SelectionMask';
 import { getCurrentSelectionBuffer } from './service';
@@ -23,16 +22,17 @@ export function deleteSelectedArea(props?: { layerId?: string; noAction?: boolea
     return;
   }
 
-  const result = projectSession.deleteSelectedPixels(lid, selection.getMask(), {
+  const revId = project.selection.deletePixels(lid, {
+    mask: selection.getMask(),
     register: !props?.noAction,
     label: 'delete selection',
-    icon: '/assets/icons/tools/rect_selection.png',
+    actionKind: 'selection',
   });
-  if (!result) return;
+  if (!revId && !project.layers.get(lid)) return;
 
-  updateFrascoCanvas('delete selected area');
+  requestCanvasRender('delete selected area');
   logUserInfo('Selected area cleared.');
-  return result;
+  return project.layers.readRgba(lid);
 }
 
 export function invertSelectionArea() {
@@ -44,10 +44,9 @@ export function invertSelectionArea() {
     return;
   }
 
-  const ones = new Uint8Array(mask.length).fill(1);
-  const inverted = new Uint8Array(combine_masks_subtract(ones, mask));
+  const inverted = invertBinaryMask(mask);
   const next = new SelectionMask(selection.getWidth(), selection.getHeight(), inverted);
-  selectionManager.commitBack(next, { label: 'invert selection', icon: '/assets/icons/actions/layer.png' });
+  selectionManager.commitBack(next, { label: 'invert selection' });
   logUserInfo('Selection inverted.');
 }
 
@@ -62,24 +61,34 @@ async function convertSelectionToImageInternal(deleteAfter?: boolean) {
   const mask = selectionManager.getSelection()?.getMask();
   if (!mask) return;
 
-  const { entry, image } = await createEntryFromRawBuffer(buffer, bbox.width, bbox.height);
-  entry.descriptionName = '[ from selection ]';
-  entry.transform.x = bbox.x;
-  entry.transform.y = bbox.y;
-  entry.transform.scaleX = 1;
-  entry.transform.scaleY = 1;
-
-  const rawBytes = gzipInflate(image.deflatedBuffer);
-  projectSession.convertSelectionToImagePoolItem({
-    entry,
-    rawImageBytes: rawBytes,
-    mimeType: image.mimeType,
-    layerId: projectStore.layers.state.activeLayerId,
-    mask01: mask,
-    deleteAfter: Boolean(deleteAfter),
-  });
+  const payload = await createImagePayloadFromRawBuffer(buffer, bbox.width, bbox.height);
+  insertImage(
+    {
+      ...payload,
+      name: '[ from selection ]',
+      transform: {
+        ...payload.transform,
+        x: bbox.x,
+        y: bbox.y,
+        scaleX: 1,
+        scaleY: 1,
+      },
+    },
+    {
+      select: true,
+      clearLayerSelectionPixels: deleteAfter
+        ? {
+            layerId: projectStore.layers.state.activeLayerId,
+            mask,
+          }
+        : undefined,
+      clearSelection: true,
+      label: 'convert selection to image',
+      actionKind: 'image',
+    }
+  );
 
   if (deleteAfter) {
-    updateFrascoCanvas('delete selected area');
+    requestCanvasRender('delete selected area');
   }
 }

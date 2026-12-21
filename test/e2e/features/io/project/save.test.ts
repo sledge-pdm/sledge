@@ -1,5 +1,6 @@
+import type { TileStore } from '@sledge-pdm/engine';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { projectSession } from '~/engine';
+import { project } from '~/engine';
 import { saveProject } from '~/features/io/project/ProjectSave';
 import { saveThumbnailExternal } from '~/features/io/project/ProjectThumbnail';
 import { isProjectChanged, markProjectChanged } from '~/features/project';
@@ -28,7 +29,7 @@ describe('io/project/save (e2e)', () => {
     const seed = new Uint8ClampedArray(16 * 16 * 4);
     seed[0] = 255;
     seed[3] = 255;
-    projectSession.resetWithLayers([{ ...buildLayer('a'), rgba: seed }], { width: 16, height: 16 });
+    project.io.resetWithLayers([{ ...buildLayer('a'), rgba: seed }], { width: 16, height: 16 });
 
     platform.dialog.save = vi.fn(async () => 'C:/work/demo.sledge') as any;
     platform.dialog.confirm = vi.fn(async () => true) as any;
@@ -145,7 +146,9 @@ describe('io/project/save (e2e)', () => {
     setIOStore('openAs', 'project');
     setIOStore('savedLocation', { path: 'C:/work', name: 'demo.sledge' });
     await registerCurrentProjectSnapshot('snap');
-    vi.spyOn(projectSession.tileBacking, 'exportChunkAsync').mockRejectedValueOnce(new Error('chunk export failed'));
+    vi.spyOn(project.tiles as TileStore, 'exportChunk').mockImplementationOnce(() => {
+      throw new Error('chunk export failed');
+    });
 
     const result = await saveProject('demo.sledge', 'C:/work');
 

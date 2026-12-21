@@ -1,4 +1,4 @@
-import { Size2D, Vec2 } from '@sledge-pdm/core';
+import { Size2D, Vec2 } from '@sledge-pdm/engine';
 import { logSystemWarn } from '~/features/log';
 
 export interface BoundBox {

@@ -1,4 +1,4 @@
-import type { RGBA } from '@sledge-pdm/core';
+import type { RGBA } from '@sledge-pdm/engine';
 import type { ToolCategoryId } from '~/features/tools/Tools';
 
 export type ColorSelectionTarget = 'layer' | 'canvas';
@@ -13,7 +13,7 @@ export interface ColorSelectionSource {
 
 export interface ColorSelectionState {
   isOpen: boolean;
-  isPicking: boolean;
+  isPipetteActive: boolean;
   target: ColorSelectionTarget;
   mode: ColorSelectionMode;
   threshold: number;

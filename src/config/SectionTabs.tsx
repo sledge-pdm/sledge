@@ -1,6 +1,6 @@
 import { Component } from 'solid-js';
 import Color from '~/components/section/editor/color/Color';
-import Images from '~/components/section/editor/image_pool/Images';
+import Images from '~/components/section/editor/images/Images';
 import LayerList from '~/components/section/editor/layer/LayerList';
 import Tools from '~/components/section/editor/tool/Tools';
 import Effects from '~/components/section/effects/Effects';

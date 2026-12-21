@@ -1,5 +1,6 @@
+import type { TileStore } from '@sledge-pdm/engine';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { projectSession } from '~/engine';
+import { project } from '~/engine';
 import { isBusy } from '~/features/busy';
 import { saveProject } from '~/features/io/project/ProjectSave';
 import { CURRENT_PROJECT_VERSION } from '~/features/project/Consts';
@@ -60,7 +61,9 @@ describe('io/project/save recovery after a failure (e2e)', () => {
   });
 
   it('recovers after chunk export fails', async () => {
-    vi.spyOn(projectSession.tileBacking, 'exportChunkAsync').mockRejectedValueOnce(new Error('chunk export failed'));
+    vi.spyOn(project.tiles as TileStore, 'exportChunk').mockImplementationOnce(() => {
+      throw new Error('chunk export failed');
+    });
 
     await expect(saveProject('demo.sledge', 'C:/work')).resolves.toBe('failed');
     expect(platform.fs.writeFile).not.toHaveBeenCalled();
@@ -72,7 +75,7 @@ describe('io/project/save recovery after a failure (e2e)', () => {
   });
 
   it('recovers after assembly/packing fails', async () => {
-    vi.spyOn(projectSession, 'exportV3Bytes').mockRejectedValueOnce(new Error('pack failed'));
+    vi.spyOn(project.io, 'exportV3Bytes').mockRejectedValueOnce(new Error('pack failed'));
 
     await expect(saveProject('demo.sledge', 'C:/work')).resolves.toBe('failed');
     // the failure came before any bytes existed, so nothing was written over the existing project

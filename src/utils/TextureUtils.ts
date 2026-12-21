@@ -1,4 +1,4 @@
-import { RawPixelData, Rect2D } from '@sledge-pdm/core';
+import { RawPixelData, Rect2D } from '@sledge-pdm/engine';
 
 export function createTexture(gl: WebGL2RenderingContext, width: number, height: number, data?: RawPixelData): WebGLTexture {
   if (data) {

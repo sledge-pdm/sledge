@@ -3,7 +3,7 @@ import { Component, createEffect, createMemo, createSignal, onCleanup, onMount, 
 import { cancelMove, commitMove } from '~/features/selection/service';
 
 import { css } from '@acab/ecsstatic';
-import { Vec2 } from '@sledge-pdm/core';
+import { Vec2 } from '@sledge-pdm/engine';
 import { color } from '@sledge-pdm/ui';
 import { coordinateTransform } from '~/features/canvas/transform/UnifiedCoordinateTransform';
 import { floatingMoveManager } from '~/features/selection/FloatingMoveManager';

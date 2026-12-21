@@ -1,6 +1,6 @@
-import { unpackProjectV3 } from '@sledge-pdm/core';
+import { unpackProjectV3, type TileStore } from '@sledge-pdm/engine';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { projectSession } from '~/engine';
+import { project } from '~/engine';
 import { ProjectLoader } from '~/features/io/project/ProjectLoader';
 import { saveProject } from '~/features/io/project/ProjectSave';
 import { CURRENT_PROJECT_VERSION } from '~/features/project/Consts';
@@ -29,8 +29,8 @@ function makePattern(size: number): Uint8ClampedArray {
 const sameBytes = (actual: Uint8Array, expected: Uint8Array) => expect(Array.from(actual)).toEqual(Array.from(expected));
 
 /**
- * a save assembles for long enough that the user can undo halfway through it. frasco's own tests cover what
- * `exportPacked` hands back in that case; this covers the part only sledge can see - that those bytes survive
+ * a save assembles for long enough that the user can undo halfway through it. engine's own tests cover what
+ * `exportV3Bytes` hands back in that case; this covers the part only sledge can see - that those bytes survive
  * being packed into a `.sledge`, read back out, and pushed onto a fresh layer.
  */
 describe('io/project/save interrupted by an undo (e2e)', () => {
@@ -73,19 +73,20 @@ describe('io/project/save interrupted by an undo (e2e)', () => {
   });
 
   it('writes a file that still loads, with the history intact', async () => {
-    const pattern = projectSession.exportLayerRgbaSync('a');
-    projectSession.clearLayer('a', { register: true });
-    const cleared = projectSession.exportLayerRgbaSync('a');
+    const pattern = project.layers.readRgba('a');
+    project.layers.clear('a', { register: true });
+    const cleared = project.layers.readRgba('a');
 
     // Trigger an undo midway through chunk export to confirm the in-flight save remains pinned
     // to the exact immutable point-in-time state when the save started.
     let triggeredUndo = false;
-    const origExportChunk = projectSession.tileBacking.exportChunkAsync.bind(projectSession.tileBacking);
-    vi.spyOn(projectSession.tileBacking, 'exportChunkAsync').mockImplementation(async (id) => {
-      const res = await origExportChunk(id);
+    const tileStore = project.tiles as TileStore;
+    const origExportChunk = tileStore.exportChunk.bind(tileStore);
+    vi.spyOn(tileStore, 'exportChunk').mockImplementation((id) => {
+      const res = origExportChunk(id);
       if (!triggeredUndo) {
         triggeredUndo = true;
-        projectSession.undo();
+        project.history.undo();
       }
       return res;
     });
@@ -94,19 +95,19 @@ describe('io/project/save interrupted by an undo (e2e)', () => {
     expect(written).toBeDefined();
 
     const unpacked = unpackProjectV3(written!);
-    expect(unpacked.data.timeline).toHaveLength(2);
-    expect(unpacked.data.cursor).toBe(1);
+    expect(unpacked.document.timeline).toHaveLength(2);
+    expect(unpacked.document.cursor).toBe(1);
 
     const result = await ProjectLoader.fromProjectObj({ project: written! }).load();
     expect(result.ok).toBe(true);
 
     // The save captured the pre-undo state, so reload starts on cleared, undo restores pattern, redo returns to cleared.
-    sameBytes(new Uint8Array(projectSession.exportLayerRgbaSync('a')), new Uint8Array(cleared));
+    sameBytes(new Uint8Array(project.layers.readRgba('a')), new Uint8Array(cleared));
 
-    projectSession.undo();
-    sameBytes(new Uint8Array(projectSession.exportLayerRgbaSync('a')), new Uint8Array(pattern));
+    project.history.undo();
+    sameBytes(new Uint8Array(project.layers.readRgba('a')), new Uint8Array(pattern));
 
-    projectSession.redo();
-    sameBytes(new Uint8Array(projectSession.exportLayerRgbaSync('a')), new Uint8Array(cleared));
+    project.history.redo();
+    sameBytes(new Uint8Array(project.layers.readRgba('a')), new Uint8Array(cleared));
   });
 });

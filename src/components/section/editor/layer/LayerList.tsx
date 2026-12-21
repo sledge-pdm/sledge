@@ -1,7 +1,7 @@
 import { css } from '@acab/ecsstatic';
 import { CleanupFn } from '@atlaskit/pragmatic-drag-and-drop/dist/types/internal-types';
 import { dropTargetForElements } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
-import { clsx } from '@sledge-pdm/core';
+import { clsx } from '@sledge-pdm/ui';
 import { Component, createEffect, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import LayerListButtonsRow from '~/components/section/editor/layer/row/LayerListButtonsRow';
 import LayerListPropsRow from '~/components/section/editor/layer/row/LayerListPropsRow';
@@ -10,7 +10,7 @@ import { allLayers, reorderLayer } from '~/features/layer';
 import { projectStore } from '~/stores/RuntimeProjectStore';
 import { ensureDropLine, getDropCandidates, getDropIndex, hideDropLine, updateDropLine } from '~/utils/dndUtils';
 import { sectionContent } from '../../SectionStyles';
-import BaseLayerItem from './BaseLayerItem';
+import CanvasBackgroundItem from './CanvasBackgroundItem';
 import LayerItem from './LayerItem';
 
 const layerListSectionContent = css`
@@ -113,7 +113,7 @@ const LayerList: Component = () => {
               return <LayerItem layer={layer} index={index()} isLast={index() === items().length - 1} />;
             }}
           </For>
-          <BaseLayerItem />
+          <CanvasBackgroundItem />
         </div>
       </div>
     </SectionItem>

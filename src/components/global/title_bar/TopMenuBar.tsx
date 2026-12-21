@@ -203,11 +203,11 @@ Unsaved changes will be discarded!`);
           retainAfterSelect: true,
         },
         {
-          label: 'onscreen control',
+          label: 'floating controller',
           type: 'item',
-          icon: appearanceStore.onscreenControl ? '/assets/icons/misc/check_8.png' : '/assets/icons/misc/empty.png',
+          icon: appearanceStore.floatingController ? '/assets/icons/misc/check_8.png' : '/assets/icons/misc/empty.png',
           onSelect: () => {
-            setAppearanceStore('onscreenControl', (v) => !v);
+            setAppearanceStore('floatingController', (v) => !v);
           },
           retainAfterSelect: true,
         },

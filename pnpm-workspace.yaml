@@ -1,10 +1,10 @@
+packages:
+  - 'packages/*'
+
 allowBuilds:
   esbuild: true
   msgpackr-extract: true
   simple-git-hooks: true
+
 minimumReleaseAgeExclude:
   - '@sledge-pdm/*'
-
-overrides:
-  '@sledge-pdm/core': link:../../packages/core
-  '@sledge-pdm/frasco': link:../../packages/frasco

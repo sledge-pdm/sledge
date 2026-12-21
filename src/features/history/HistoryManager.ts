@@ -1,6 +1,6 @@
-import type { HistoryRevisionV3 } from '@sledge-pdm/core';
+import type { HistoryRevision } from '@sledge-pdm/engine';
 import { normalizeMaxLayerCount } from '~/config/GlobalConfig';
-import { projectSession } from '~/engine';
+import { project } from '~/engine';
 import { PaletteType } from '~/features/color/palette';
 import { setPaletteColor } from '~/features/color/service';
 import { markProjectChanged } from '~/features/project';
@@ -14,22 +14,18 @@ export type HistoryStateSnapshot = {
 
 type HistoryListener = (state: HistoryStateSnapshot) => void;
 
-/**
- * Thin facade over `projectSession`'s Git-style immutable timeline.
- * Preserves the reactive subscription API consumed by History panel & CanvasControls.
- */
 export class HistoryManager {
   private readonly listeners = new Set<HistoryListener>();
 
   constructor() {
-    projectSession.setMaxHistoryGetter(() => globalConfig.editor.maxHistoryItemsCount);
-    projectSession.setMaxLayerCountGetter(() => normalizeMaxLayerCount(Number(globalConfig.editor.maxLayerCount)));
-    projectSession.setPaletteApplier((updates) => {
+    project.history.setMaxHistoryGetter(() => globalConfig.editor.maxHistoryItemsCount);
+    project.layers.setMaxLayerCountGetter(() => normalizeMaxLayerCount(Number(globalConfig.editor.maxLayerCount)));
+    project.history.setPaletteApplier((updates) => {
       for (const u of updates) {
         setPaletteColor(u.palette as PaletteType, u.color);
       }
     });
-    projectSession.subscribe((ev) => {
+    project.subscribe((ev) => {
       if (ev.markDirty) {
         markProjectChanged();
       }
@@ -39,40 +35,40 @@ export class HistoryManager {
     });
   }
 
-  getTimeline(): readonly HistoryRevisionV3[] {
-    return projectSession.getTimeline();
+  getTimeline(): readonly HistoryRevision[] {
+    return project.history.timeline;
   }
 
   getCursor(): number {
-    return projectSession.getCursor();
+    return project.history.cursor;
   }
 
-  getUndoStack(): HistoryRevisionV3[] {
-    return projectSession.getUndoRevisions();
+  getUndoStack(): HistoryRevision[] {
+    return project.history.getUndoRevisions();
   }
 
-  getRedoStack(): HistoryRevisionV3[] {
-    return projectSession.getRedoRevisions();
+  getRedoStack(): HistoryRevision[] {
+    return project.history.getRedoRevisions();
   }
 
   undo(): void {
-    projectSession.undo();
+    project.history.undo();
   }
 
   redo(): void {
-    projectSession.redo();
+    project.history.redo();
   }
 
   jumpToRevision(index: number): boolean {
-    return projectSession.jumpToRevision(index);
+    return project.history.jumpTo(index);
   }
 
   canUndo(): boolean {
-    return projectSession.canUndo();
+    return project.history.canUndo;
   }
 
   canRedo(): boolean {
-    return projectSession.canRedo();
+    return project.history.canRedo;
   }
 
   onChange(listener: HistoryListener): () => void {
@@ -82,11 +78,11 @@ export class HistoryManager {
   }
 
   clearHistory(): void {
-    projectSession.clearHistory();
+    project.history.clear();
   }
 
   private snapshot(): HistoryStateSnapshot {
-    const rev = projectSession.getCurrentRevision();
+    const rev = project.history.current;
     return {
       canUndo: this.canUndo(),
       canRedo: this.canRedo(),

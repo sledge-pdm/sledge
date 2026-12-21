@@ -4,7 +4,7 @@ import { selectionManager, SelectionUpdateType } from '~/features/selection/Sele
 import { cancelSelection, convertSelectionToImage, deleteSelectedArea } from '~/features/selection/service';
 
 import { css } from '@acab/ecsstatic';
-import { Vec2 } from '@sledge-pdm/core';
+import { Vec2 } from '@sledge-pdm/engine';
 import { color } from '@sledge-pdm/ui';
 import { coordinateTransform } from '~/features/canvas/transform/UnifiedCoordinateTransform';
 import { interactStore } from '~/stores/EditorStores';

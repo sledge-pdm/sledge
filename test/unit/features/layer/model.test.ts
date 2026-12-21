@@ -1,62 +1,57 @@
-import { BlendMode } from '@sledge-pdm/core';
+import { BlendMode, createEmptySurface } from '@sledge-pdm/engine';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { changeBaseLayerColor, createLayer, getBaseLayerColor, getBlendModeName } from '~/features/layer/model';
+import { backgroundModeToRgba, createLayer, getBlendModeName, rgbaToBackgroundMode } from '~/features/layer/model';
 import { setProjectStore } from '~/stores/RuntimeProjectStore';
 
 describe('layer model', () => {
   beforeEach(() => {
+    const surface = createEmptySurface('rgba8');
     setProjectStore('layers', 'layers', [
-      { id: 'l1', name: 'Layer', type: 1 as any, enabled: true, opacity: 1, mode: BlendMode.normal, cutFreeze: false },
-      { id: 'l2', name: 'Layer 2', type: 1 as any, enabled: true, opacity: 1, mode: BlendMode.normal, cutFreeze: false },
-      { id: 'l3', name: 'Layer 4', type: 1 as any, enabled: true, opacity: 1, mode: BlendMode.normal, cutFreeze: false },
+      { id: 'l1', name: 'Layer', kind: 'raster', visible: true, opacity: 1, blendMode: BlendMode.normal, surface },
+      { id: 'l2', name: 'Layer 2', kind: 'raster', visible: true, opacity: 1, blendMode: BlendMode.normal, surface },
+      { id: 'l3', name: 'Layer 4', kind: 'raster', visible: true, opacity: 1, blendMode: BlendMode.normal, surface },
     ]);
   });
 
-  it('getBaseLayerColor returns normalized RGBA for each mode', () => {
-    expect(getBaseLayerColor({ colorMode: 'transparent' })).toEqual([0, 0, 0, 0]);
-    expect(getBaseLayerColor({ colorMode: 'white' })).toEqual([1, 1, 1, 1]);
-    expect(getBaseLayerColor({ colorMode: 'black' })).toEqual([0, 0, 0, 1]);
-    expect(getBaseLayerColor({ colorMode: 'custom', customColor: '#336699' })).toEqual([51 / 255, 102 / 255, 153 / 255, 1]);
+  it('converts between background RGBA and BackgroundMode', () => {
+    expect(rgbaToBackgroundMode([0, 0, 0, 0])).toBe('transparent');
+    expect(rgbaToBackgroundMode([255, 255, 255, 255])).toBe('white');
+    expect(rgbaToBackgroundMode([0, 0, 0, 255])).toBe('black');
+    expect(rgbaToBackgroundMode([51, 102, 153, 255])).toBe('custom');
+
+    expect(backgroundModeToRgba('transparent')).toEqual([0, 0, 0, 0]);
+    expect(backgroundModeToRgba('white')).toEqual([255, 255, 255, 255]);
+    expect(backgroundModeToRgba('black')).toEqual([0, 0, 0, 255]);
+    expect(backgroundModeToRgba('custom', '#336699')).toEqual([51, 102, 153, 255]);
   });
 
   it('createLayer assigns next available numbered name when checkUnique is true', () => {
     const created = createLayer(
       {
         name: 'Layer',
-        type: 1 as any,
-        enabled: true,
+        visible: true,
         opacity: 1,
-        mode: BlendMode.normal,
-        cutFreeze: false,
+        blendMode: BlendMode.normal,
       },
       true
     );
 
     expect(created.name).toBe('Layer 3');
+    expect(created.kind).toBe('raster');
   });
 
   it('createLayer keeps original name when checkUnique is false', () => {
     const created = createLayer(
       {
         name: 'Layer',
-        type: 1 as any,
-        enabled: true,
+        visible: true,
         opacity: 1,
-        mode: BlendMode.normal,
-        cutFreeze: false,
+        blendMode: BlendMode.normal,
       },
       false
     );
 
     expect(created.name).toBe('Layer');
-  });
-
-  it('changeBaseLayerColor returns a copied object with updated mode/color', () => {
-    const base = { colorMode: 'black' as const };
-    const changed = changeBaseLayerColor(base, 'custom', '#123456');
-
-    expect(changed).toEqual({ colorMode: 'custom', customColor: '#123456' });
-    expect(base).toEqual({ colorMode: 'black' });
   });
 
   it('getBlendModeName resolves known modes', () => {

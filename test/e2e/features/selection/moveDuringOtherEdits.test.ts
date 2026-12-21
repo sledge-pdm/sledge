@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { projectSession } from '~/engine';
+import { project } from '~/engine';
 import { applyEffect } from '~/features/effect/Effects';
 import { historyManager, tryUndo } from '~/features/history';
 import { clearLayer, mergeToBelowLayer } from '~/features/layer/service';
@@ -53,7 +53,7 @@ describe('a move floating while something else edits (e2e)', () => {
     registerLayers([buildLayer('layer-1')], 3, 2, RED_TOP_LEFT());
 
     // something in history to undo, so we can tell "the move was cancelled" apart from "nothing happened"
-    projectSession.clearLayer('layer-1', { register: true });
+    project.layers.clear('layer-1', { register: true });
     expect(historyManager.canUndo()).toBe(true);
     expect(historyManager.getUndoStack().length).toBe(1);
 
@@ -68,12 +68,12 @@ describe('a move floating while something else edits (e2e)', () => {
     // the project for one keypress
     expect(floatingMoveManager.isMoving()).toBe(false);
     expect(historyManager.getUndoStack().length).toBe(1);
-    expect(projectSession.readPixelSync('layer-1', 0, 0)).toEqual([0, 0, 0, 0]);
+    expect(project.layers.readPixel('layer-1', 0, 0)).toEqual([0, 0, 0, 0]);
 
     tryUndo();
 
     expect(historyManager.getUndoStack().length).toBe(0);
-    expect(projectSession.readPixelSync('layer-1', 0, 0)).toEqual([255, 0, 0, 255]);
+    expect(project.layers.readPixel('layer-1', 0, 0)).toEqual([255, 0, 0, 255]);
   });
 
   it('keeps an edit that landed on the layer while the move was floating', () => {
@@ -95,15 +95,15 @@ describe('a move floating while something else edits (e2e)', () => {
     edited[2 * 4 + 1] = 255;
     edited[2 * 4 + 2] = 0;
     edited[2 * 4 + 3] = 255;
-    projectSession.replaceLayerPixels('layer-1', edited, { register: true });
-    expect(projectSession.readPixelSync('layer-1', 2, 0)).toEqual([0, 255, 0, 255]);
+    project.layers.replaceRgba('layer-1', edited, { register: true });
+    expect(project.layers.readPixel('layer-1', 2, 0)).toEqual([0, 255, 0, 255]);
 
     floatingMoveManager.commit();
 
     // the moved pixel landed where it was dragged to...
-    expect(projectSession.readPixelSync('layer-1', 1, 0)).toEqual([255, 0, 0, 255]);
+    expect(project.layers.readPixel('layer-1', 1, 0)).toEqual([255, 0, 0, 255]);
     // ...and the pixel written while it floated is still there
-    expect(projectSession.readPixelSync('layer-1', 2, 0)).toEqual([0, 255, 0, 255]);
+    expect(project.layers.readPixel('layer-1', 2, 0)).toEqual([0, 255, 0, 255]);
   });
 
   it('turns down an effect rather than letting the commit undo it', () => {
@@ -116,7 +116,7 @@ describe('a move floating while something else edits (e2e)', () => {
     const applied = applyEffect('layer-1', 'invert', { kind: 'invert' });
 
     expect(applied).toBe(false);
-    expect(projectSession.readPixelSync('layer-1', 0, 0)).toEqual([255, 0, 0, 255]);
+    expect(project.layers.readPixel('layer-1', 0, 0)).toEqual([255, 0, 0, 255]);
   });
 
   it('turns down a layer clear while a move is floating', () => {
@@ -129,7 +129,7 @@ describe('a move floating while something else edits (e2e)', () => {
     // clearLayer is the entry the keyboard shortcut and the layer panel both reach
     clearLayer('layer-1');
 
-    expect(projectSession.readPixelSync('layer-1', 0, 0)).toEqual([255, 0, 0, 255]);
+    expect(project.layers.readPixel('layer-1', 0, 0)).toEqual([255, 0, 0, 255]);
   });
 
   it('turns down a merge down while a move is floating', () => {
@@ -161,7 +161,7 @@ describe('a move floating while something else edits (e2e)', () => {
     tool.onMove(args(1, 1));
     expect(floatingMoveManager.isMoving()).toBe(true);
 
-    projectSession.removeLayer('layer-1', { register: false });
+    project.layers.remove('layer-1', { register: false });
 
     // commit must reset cleanly instead of leaving the move floating over a missing layer
     floatingMoveManager.commit();

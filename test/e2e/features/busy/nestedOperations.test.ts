@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { projectSession } from '~/engine';
+import { project } from '~/engine';
 import { busyStore, currentBusyOperation, isBusy, runExclusive } from '~/features/busy';
 import { historyManager, tryRedo, tryUndo } from '~/features/history';
 import { clipboardCopy, clipboardCut } from '~/features/io/clipboard/ClipboardActions';
@@ -48,7 +48,7 @@ describe('features/busy nested operations (e2e)', () => {
     const layer = buildLayer(LAYER_ID);
     resetStore([layer], { width: SIZE, height: SIZE });
     registerLayers([layer], SIZE, SIZE, pixels());
-    projectSession.setActiveLayerId(LAYER_ID);
+    project.layers.setActive(LAYER_ID);
 
     setIOStore('openAs', 'project');
     setIOStore('savedLocation', { path: 'C:/work', name: 'demo.sledge' });
@@ -68,12 +68,12 @@ describe('features/busy nested operations (e2e)', () => {
 
   it('carries the copy inside a cut through to the delete', async () => {
     selectAll();
-    const before = projectSession.exportLayerRgbaSync(LAYER_ID);
+    const before = project.layers.readRgba(LAYER_ID);
 
     await clipboardCut();
 
     // the copy did not release and retake the window, so the delete that follows it actually ran
-    expect(Array.from(projectSession.exportLayerRgbaSync(LAYER_ID))).not.toEqual(Array.from(before));
+    expect(Array.from(project.layers.readRgba(LAYER_ID))).not.toEqual(Array.from(before));
     expect(isBusy()).toBe(false);
   });
 
@@ -119,8 +119,8 @@ describe('features/busy nested operations (e2e)', () => {
 
   it('refuses undo and redo wherever they are asked for', async () => {
     // one entry to step through, so a refusal cannot be mistaken for an empty stack
-    projectSession.clearLayer(LAYER_ID, { register: true });
-    const cleared = projectSession.exportLayerRgbaSync(LAYER_ID);
+    project.layers.clear(LAYER_ID, { register: true });
+    const cleared = project.layers.readRgba(LAYER_ID);
 
     let release: (() => void) | undefined;
     const gate = new Promise<void>((resolve) => (release = resolve));
@@ -129,15 +129,15 @@ describe('features/busy nested operations (e2e)', () => {
     // the guard sits in tryUndo/tryRedo, so the shortcut, the on-canvas buttons and the mouse side buttons
     // are all covered by it rather than each having to remember
     tryUndo();
-    expect(Array.from(projectSession.exportLayerRgbaSync(LAYER_ID))).toEqual(Array.from(cleared));
+    expect(Array.from(project.layers.readRgba(LAYER_ID))).toEqual(Array.from(cleared));
 
     release!();
     await running;
 
     tryUndo();
-    expect(Array.from(projectSession.exportLayerRgbaSync(LAYER_ID))).not.toEqual(Array.from(cleared));
+    expect(Array.from(project.layers.readRgba(LAYER_ID))).not.toEqual(Array.from(cleared));
     tryRedo();
-    expect(Array.from(projectSession.exportLayerRgbaSync(LAYER_ID))).toEqual(Array.from(cleared));
+    expect(Array.from(project.layers.readRgba(LAYER_ID))).toEqual(Array.from(cleared));
   });
 
   it('turns down a snapshot restore that arrives while something else is running', async () => {

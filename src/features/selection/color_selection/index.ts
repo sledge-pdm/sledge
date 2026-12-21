@@ -1,20 +1,20 @@
 export { hasMaskPixels, mergeSelectionMasks, readColorFromBuffer, selectColorRangeMask } from './mask';
 export {
   applyColorSelection,
-  cancelColorSelectionPick,
+  cancelColorSelectionPipette,
   closeColorSelectionDialog,
-  completeColorSelectionPick,
+  completeColorSelectionPipette,
   getColorSelectionPreviewColor,
   getColorSelectionTargetColor,
-  isColorSelectionPicking,
+  isColorSelectionPipetteActive,
   openColorSelectionDialog,
   resetColorSelectionState,
   setColorSelectionMode,
   setColorSelectionTarget,
   setColorSelectionTargetColor,
   setColorSelectionThreshold,
-  shouldRestoreToolAfterColorSelectionPick,
-  startColorSelectionPick,
+  shouldRestoreToolAfterColorSelectionPipette,
+  startColorSelectionPipette,
   syncColorSelectionColorToCurrentColor,
 } from './service';
 export { buildColorSelectionSource } from './source';

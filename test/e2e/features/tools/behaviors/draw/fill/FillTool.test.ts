@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { projectSession } from '~/engine';
+import { project } from '~/engine';
 import { historyManager } from '~/features/history';
 import { selectionManager } from '~/features/selection/SelectionManager';
 import SelectionMask from '~/features/selection/SelectionMask';
@@ -16,7 +16,7 @@ const args = (x: number, y: number, presetName = 'default') => ({
   presetName,
 });
 
-const readR = (x: number, y: number) => projectSession.readPixelSync('layer-1', x, y)?.[0] ?? 0;
+const readR = (x: number, y: number) => project.layers.readPixel('layer-1', x, y)?.[0] ?? 0;
 
 describe('FillTool (e2e)', () => {
   let canvas: HTMLCanvasElement;

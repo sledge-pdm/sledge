@@ -1,31 +1,13 @@
 import { type NamedSnapshot, type Size2D } from '@sledge-pdm/engine';
-import { finalizeActiveFrameInteractions } from '~/components/canvas/overlays/OnCanvasFrameInteract';
-import { finalizeActiveStroke, project } from '~/engine';
+import { project } from '~/engine';
 import { runExclusive, type BusyMode } from '~/features/busy';
 import { canvasThumbnailGenerator } from '~/features/canvas/CanvasThumbnailGenerator';
+import { settleInFlightInteractions } from '~/features/canvas/interactionGuard';
 import { logSystemError } from '~/features/log/service';
-import { floatingMoveManager } from '~/features/selection/FloatingMoveManager';
 import { projectStore } from '~/stores/RuntimeProjectStore';
 import { dialog } from '~/utils/platform';
 import { calcThumbnailSize } from '~/utils/ThumbnailUtils';
 import { requestCanvasRender } from '~/webgl/service';
-
-function settleInFlightInteractions(): void {
-  const active = typeof document !== 'undefined' ? document.activeElement : null;
-  if (active instanceof HTMLElement && isEditableElement(active)) {
-    active.blur();
-  }
-  finalizeActiveStroke();
-  if (floatingMoveManager.isMoving()) {
-    floatingMoveManager.commit();
-  }
-  finalizeActiveFrameInteractions();
-}
-
-function isEditableElement(element: HTMLElement): boolean {
-  const tagName = element.tagName.toLowerCase();
-  return tagName === 'input' || tagName === 'textarea' || tagName === 'select' || element.isContentEditable;
-}
 
 export async function createCurrentProjectSnapshot(name?: string): Promise<NamedSnapshot> {
   try {

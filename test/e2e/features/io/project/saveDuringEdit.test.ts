@@ -1,4 +1,4 @@
-import { unpackProjectV3, type TileStore } from '@sledge-pdm/engine';
+import { ProjectSession, type TileStore } from '@sledge-pdm/engine';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { project } from '~/engine';
 import { ProjectLoader } from '~/features/io/project/ProjectLoader';
@@ -94,9 +94,10 @@ describe('io/project/save interrupted by an undo (e2e)', () => {
     expect(await saveProject('demo.sledge', 'C:/work')).toBe('saved');
     expect(written).toBeDefined();
 
-    const unpacked = unpackProjectV3(written!);
-    expect(unpacked.document.timeline).toHaveLength(2);
-    expect(unpacked.document.cursor).toBe(1);
+    const verify = new ProjectSession();
+    await verify.io.loadBytes(written!);
+    expect(verify.history.timeline).toHaveLength(2);
+    expect(verify.history.cursor).toBe(1);
 
     const result = await ProjectLoader.fromProjectObj({ project: written! }).load();
     expect(result.ok).toBe(true);

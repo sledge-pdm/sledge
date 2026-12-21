@@ -11,7 +11,7 @@ export const CanvasImages: Component = () => {
         left: 0,
         width: `${projectStore.canvas.size.width}px`,
         height: `${projectStore.canvas.size.height}px`,
-        'z-index': 'var(--zindex-image-pool)',
+        'z-index': 'var(--zindex-canvas-images)',
         'pointer-events': 'none',
         'touch-action': 'none',
       }}

@@ -2,15 +2,18 @@ import { transferImageWebGL } from '@sledge-pdm/engine/webgl';
 import { project } from '~/engine';
 import { runExclusive } from '~/features/busy';
 import { normalizeRotation } from '~/features/canvas';
+import { refuseIfGestureOpen } from '~/features/canvas/interactionGuard';
 import { activeLayer } from '~/features/layer';
 import { logSystemError, logUserInfo } from '~/features/log/service';
 import { loadImageData } from '~/utils/DataUtils';
 import { getWebGLContext } from '~/webgl/CanvasRenderer';
 import { requestCanvasRender } from '~/webgl/service';
+import { removeImageBlobUrl } from './blobManager';
 import { getImageItem } from './service';
 
 export async function transferToCurrentLayer(imageId: string, removeAfter: boolean) {
   await runExclusive('imageTransfer', async () => {
+    if (refuseIfGestureOpen('transferring an image', 'Images')) return;
     const active = activeLayer();
     if (!active) return;
 
@@ -70,6 +73,9 @@ async function transferToLayer(layerId: string, imageId: string, removeAfter: bo
     label: 'transfer image to layer',
     actionKind: 'image',
   });
+  if (removeAfter) {
+    removeImageBlobUrl(imageId);
+  }
 
   requestCanvasRender(`Image Transfer to Layer(${layerId})`);
   return true;

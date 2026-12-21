@@ -1,7 +1,6 @@
 import { Size2D, Vec2 } from '@sledge-pdm/engine';
-import { hasActiveStroke, project } from '~/engine';
-import { logUserError } from '~/features/log/service';
-import { floatingMoveManager } from '~/features/selection/FloatingMoveManager';
+import { project } from '~/engine';
+import { refuseIfGestureOpen } from '~/features/canvas/interactionGuard';
 import { setInteractStore } from '~/stores/EditorStores';
 import { requestCanvasRender } from '~/webgl/service';
 import { isValidCanvasSize } from './service';
@@ -15,14 +14,7 @@ export interface ChangeCanvasSizeOptions {
 export function changeCanvasSize(newSize: Size2D, options: ChangeCanvasSizeOptions = {}): boolean {
   const { register = true, srcOrigin = { x: 0, y: 0 }, destOrigin = { x: 0, y: 0 } } = options;
   if (!isValidCanvasSize(newSize)) return false;
-
-  const open: string[] = [];
-  if (hasActiveStroke()) open.push('stroke');
-  if (floatingMoveManager.isMoving()) open.push('move');
-  if (open.length > 0) {
-    logUserError(`commit or cancel ${open.join(', ')} before resizing the canvas.`, { label: 'Canvas' });
-    return false;
-  }
+  if (refuseIfGestureOpen('resizing the canvas', 'Canvas')) return false;
 
   const changed = project.canvas.resize(newSize, { register, srcOrigin, destOrigin });
   if (!changed) return false;

@@ -1,33 +1,14 @@
 import type { RGBA } from '@sledge-pdm/engine';
+import { project } from '~/engine';
 import { currentColor } from '~/features/color';
 import { logUserInfo, logUserWarn } from '~/features/log/service';
 import { selectionManager } from '~/features/selection/SelectionManager';
 import SelectionMask from '~/features/selection/SelectionMask';
 import { getActiveToolCategoryId, setActiveToolCategory } from '~/features/tools/ToolController';
 import { TOOL_CATEGORIES } from '~/features/tools/Tools';
-import { hasMaskPixels, mergeSelectionMasks, readColorFromBuffer, selectColorRangeMask } from './mask';
-import { buildColorSelectionSource } from './source';
-import {
-  colorSelectionStore,
-  createDefaultColorSelectionState,
-  getColorSelectionPipetteSource,
-  setColorSelectionPipetteSource,
-  setColorSelectionStore,
-} from './store';
+import { hasMaskPixels, mergeSelectionMasks, selectColorRangeMask } from './mask';
+import { colorSelectionStore, createDefaultColorSelectionState, setColorSelectionStore } from './store';
 import type { ColorSelectionMode, ColorSelectionTarget } from './types';
-
-const cloneColor = (color: RGBA): RGBA => [color[0], color[1], color[2], color[3]];
-
-const clearPipetteState = () => {
-  setColorSelectionStore('isPipetteActive', false);
-  setColorSelectionStore('restoreToolId', undefined);
-  setColorSelectionPipetteSource(undefined);
-};
-
-const refreshPipetteSource = () => {
-  if (!colorSelectionStore.isPipetteActive) return;
-  setColorSelectionPipetteSource(buildColorSelectionSource(colorSelectionStore.target));
-};
 
 export function openColorSelectionDialog() {
   if (colorSelectionStore.isOpen) return;
@@ -43,7 +24,6 @@ export function closeColorSelectionDialog() {
 
 export function setColorSelectionTarget(target: ColorSelectionTarget) {
   setColorSelectionStore('target', target);
-  refreshPipetteSource();
 }
 
 export function setColorSelectionMode(mode: ColorSelectionMode) {
@@ -72,14 +52,18 @@ export function shouldRestoreToolAfterColorSelectionPipette(): boolean {
 
 export function getColorSelectionPreviewColor(x: number, y: number): RGBA | undefined {
   if (!colorSelectionStore.isPipetteActive) return undefined;
-  const source = getColorSelectionPipetteSource();
-  if (!source) return undefined;
-  return readColorFromBuffer(source.buffer, source.width, source.height, x, y);
+  const px = Math.floor(x);
+  const py = Math.floor(y);
+  if (colorSelectionStore.target === 'canvas') {
+    return project.canvas.readCompositedPixel(px, py, { includeBackground: false });
+  }
+  const activeId = project.layers.activeId;
+  if (!activeId) return undefined;
+  return project.layers.readPixel(activeId, px, py);
 }
 
 export function startColorSelectionPipette() {
-  const source = buildColorSelectionSource(colorSelectionStore.target);
-  if (!source) {
+  if (!canReadColorSelectionTarget(colorSelectionStore.target)) {
     logUserWarn('Failed to start color selection pipette.');
     return false;
   }
@@ -87,7 +71,6 @@ export function startColorSelectionPipette() {
   const activeToolId = getActiveToolCategoryId();
   setColorSelectionStore('isPipetteActive', true);
   setColorSelectionStore('restoreToolId', activeToolId === TOOL_CATEGORIES.PIPETTE ? undefined : activeToolId);
-  setColorSelectionPipetteSource(source);
 
   if (activeToolId !== TOOL_CATEGORIES.PIPETTE) {
     setActiveToolCategory(TOOL_CATEGORIES.PIPETTE);
@@ -101,10 +84,7 @@ export function completeColorSelectionPipette(sampledColor?: RGBA, options?: { k
     setColorSelectionTargetColor(sampledColor);
   }
 
-  if (options?.keepPipetteActive) {
-    refreshPipetteSource();
-    return;
-  }
+  if (options?.keepPipetteActive) return;
 
   clearPipetteState();
 }
@@ -119,23 +99,22 @@ export function cancelColorSelectionPipette() {
 }
 
 export function applyColorSelection() {
-  const source = getColorSelectionPipetteSource() ?? buildColorSelectionSource(colorSelectionStore.target);
-  if (!source) {
+  const { width, height } = project.canvas.size;
+  const buffer = readColorSelectionTargetBuffer(colorSelectionStore.target);
+  if (!buffer || width <= 0 || height <= 0) {
     logUserWarn('Failed to build color selection source.');
     return false;
   }
 
-  const mask = selectColorRangeMask(source.buffer, source.width, source.height, colorSelectionStore.targetColor, colorSelectionStore.threshold);
-  const currentSelection = selectionManager.getBack();
-  const baseMask =
-    currentSelection && currentSelection.getWidth() === source.width && currentSelection.getHeight() === source.height
-      ? currentSelection.getMask()
-      : undefined;
+  const mask = selectColorRangeMask(buffer, width, height, colorSelectionStore.targetColor, colorSelectionStore.threshold);
+  const currentMask = project.selection.getBinaryMask();
+  const baseMask = currentMask && currentMask.length === width * height ? currentMask : undefined;
   const mergedMask = mergeSelectionMasks(baseMask, mask, colorSelectionStore.mode);
   const hasPixels = hasMaskPixels(mergedMask);
-  const selection = hasPixels ? new SelectionMask(source.width, source.height, mergedMask) : undefined;
 
-  selectionManager.commitBack(selection, { label: 'color selection' });
+  selectionManager.commitBack(hasPixels ? new SelectionMask(width, height, mergedMask) : undefined, {
+    label: 'color selection',
+  });
 
   if (hasPixels) {
     logUserInfo('Color selection applied.');
@@ -155,9 +134,35 @@ export function resetColorSelectionState() {
   setColorSelectionStore('threshold', defaults.threshold);
   setColorSelectionStore('targetColor', cloneColor(currentColor()));
   setColorSelectionStore('restoreToolId', defaults.restoreToolId);
-  setColorSelectionPipetteSource(undefined);
 }
 
 export function syncColorSelectionColorToCurrentColor() {
   setColorSelectionTargetColor(currentColor());
+}
+
+function cloneColor(color: RGBA): RGBA {
+  return [color[0], color[1], color[2], color[3]];
+}
+
+function clearPipetteState() {
+  setColorSelectionStore('isPipetteActive', false);
+  setColorSelectionStore('restoreToolId', undefined);
+}
+
+function canReadColorSelectionTarget(target: ColorSelectionTarget): boolean {
+  const { width, height } = project.canvas.size;
+  if (width <= 0 || height <= 0) return false;
+  if (target === 'canvas') return true;
+  return Boolean(project.layers.getActive());
+}
+
+function readColorSelectionTargetBuffer(target: ColorSelectionTarget): Uint8ClampedArray | undefined {
+  const { width, height } = project.canvas.size;
+  if (width <= 0 || height <= 0) return undefined;
+  if (target === 'canvas') {
+    return project.canvas.readCompositedRgba({ includeBackground: false });
+  }
+  const activeLayer = project.layers.getActive();
+  if (!activeLayer) return undefined;
+  return project.layers.readRgba(activeLayer.id);
 }

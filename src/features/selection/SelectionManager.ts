@@ -1,114 +1,123 @@
-import { applyMaskOffset, type Size2D, type Vec2 } from '@sledge-pdm/engine';
+import { applyMaskOffset, type Size2D, type SparseTileSurface, type Vec2 } from '@sledge-pdm/engine';
 import { project } from '~/engine';
-import SelectionMask from './SelectionMask';
+import SelectionMask, { type BoundBox } from './SelectionMask';
 
 export type SelectionUpdateType = 'front' | 'back' | 'both';
 type SelectionListener = (payload: { type: SelectionUpdateType }) => void;
 
 class SelectionManager {
   private front: SelectionMask | undefined;
-  private back: SelectionMask | undefined;
   private offset: Vec2 = { x: 0, y: 0 };
+  private cachedBack: SelectionMask | undefined;
+  private cachedBackSurface: SparseTileSurface | null | undefined;
+  private cachedBackSize: Size2D | undefined;
   private listeners = new Set<SelectionListener>();
-  private syncingFromProject = false;
 
   constructor() {
-    this.front = undefined;
-    this.back = undefined;
-
     project.subscribe((ev) => {
-      if (this.syncingFromProject) return;
       if (ev.selectionChanged || ev.kind === 'load' || ev.kind === 'undo' || ev.kind === 'redo') {
-        this.syncFromProject();
+        this.front = undefined;
+        this.offset = { x: 0, y: 0 };
+        this.invalidateBackCache();
+        this.emitChange('both');
       }
     });
   }
 
-  private syncFromProject(): void {
-    const size = project.canvas.size;
-    const raw = project.selection.getBinaryMask();
-    this.front = undefined;
-    this.offset = { x: 0, y: 0 };
-    if (raw && size.width > 0 && size.height > 0) {
-      const mask = new SelectionMask(size.width, size.height, raw);
-      this.back = mask.isCleared() ? undefined : mask;
-    } else {
-      this.back = undefined;
-    }
-    this.emitChange('both');
+  private invalidateBackCache(): void {
+    this.cachedBack = undefined;
+    this.cachedBackSurface = undefined;
+    this.cachedBackSize = undefined;
   }
 
-  private pushBackToProject(mask: SelectionMask | undefined, options?: { register?: boolean; label?: string }): void {
-    const normalized = mask && !mask.isCleared() ? mask.getMask() : undefined;
-    this.syncingFromProject = true;
-    try {
-      project.selection.set(normalized, {
-        register: options?.register ?? false,
-        label: options?.label,
-        actionKind: 'selection',
-      });
-    } finally {
-      this.syncingFromProject = false;
-    }
-  }
-
-  getFront() {
+  getFront(): SelectionMask | undefined {
     return this.front;
   }
 
-  getBack() {
-    return this.back;
+  getBack(): SelectionMask | undefined {
+    const surface = project.selection.getSurface();
+    const size = project.canvas.size;
+    if (!surface || size.width <= 0 || size.height <= 0) {
+      this.cachedBackSurface = null;
+      this.cachedBackSize = size;
+      this.cachedBack = undefined;
+      return undefined;
+    }
+    if (this.cachedBackSurface === surface && this.cachedBackSize?.width === size.width && this.cachedBackSize?.height === size.height) {
+      return this.cachedBack;
+    }
+
+    const raw = project.selection.getBinaryMask();
+    this.cachedBackSurface = surface;
+    this.cachedBackSize = size;
+    if (!raw) {
+      this.cachedBack = undefined;
+      return undefined;
+    }
+    const mask = new SelectionMask(size.width, size.height, raw);
+    this.cachedBack = mask.isCleared() ? undefined : mask;
+    return this.cachedBack;
   }
 
-  setFront(mask: SelectionMask | undefined) {
+  setFront(mask: SelectionMask | undefined): void {
     this.front = mask;
     this.emitChange('front');
   }
 
-  setBack(mask: SelectionMask | undefined) {
-    this.back = mask && !mask.isCleared() ? mask : undefined;
-    this.pushBackToProject(this.back, { register: false });
-    this.emitChange('back');
+  setBack(mask: SelectionMask | undefined): void {
+    const normalized = mask && !mask.isCleared() ? mask.getMask() : undefined;
+    const rev = project.selection.set(normalized, { register: false, actionKind: 'selection' });
+    if (rev === undefined && (this.front !== undefined || this.offset.x !== 0 || this.offset.y !== 0)) {
+      this.front = undefined;
+      this.clearOffset();
+      this.emitChange('both');
+    }
   }
 
-  commitBack(mask: SelectionMask | undefined, options?: { label?: string }) {
-    const normalized = mask && !mask.isCleared() ? mask : undefined;
+  commitBack(mask: SelectionMask | undefined, options?: { label?: string }): void {
+    const hadTransient = this.front !== undefined || this.offset.x !== 0 || this.offset.y !== 0;
     this.front = undefined;
-    this.back = normalized;
     this.clearOffset();
-    this.pushBackToProject(normalized, { register: true, label: options?.label });
-    this.emitChange('both');
+    const normalized = mask && !mask.isCleared() ? mask.getMask() : undefined;
+    const rev = project.selection.set(normalized, {
+      register: true,
+      label: options?.label,
+      actionKind: 'selection',
+    });
+    if (rev === undefined && hadTransient) {
+      this.emitChange('both');
+    }
   }
 
-  commitFrontToBack(options?: { label?: string }) {
+  commitFrontToBack(options?: { label?: string }): void {
     this.commitBack(this.front, options);
   }
 
   getSelection(): SelectionMask | undefined {
-    if (this.front) return this.front;
-    return this.back;
+    return this.front ?? this.getBack();
   }
 
-  getOffset() {
+  getOffset(): Vec2 {
     return this.offset;
   }
 
-  setOffset(offset: Vec2) {
+  setOffset(offset: Vec2): void {
     this.offset = offset;
     this.emitChange(this.front ? 'front' : 'back');
   }
 
-  shiftOffset(delta: Vec2) {
+  shiftOffset(delta: Vec2): void {
     this.offset = { x: this.offset.x + delta.x, y: this.offset.y + delta.y };
     this.emitChange(this.front ? 'front' : 'back');
   }
 
-  clearOffset() {
+  clearOffset(): void {
     this.offset = { x: 0, y: 0 };
   }
 
-  commitOffset() {
-    const target = this.back ?? this.front;
+  commitOffset(): void {
+    const back = this.getBack();
+    const target = back ?? this.front;
     if (!target) {
       this.clearOffset();
       return;
@@ -118,58 +127,68 @@ class SelectionManager {
     const width = target.getWidth();
     const height = target.getHeight();
     const newMask = new Uint8Array(applyMaskOffset(target.getMask(), width, height, this.offset.x, this.offset.y));
-    target.setMask(newMask);
     this.clearOffset();
-    if (target === this.back) {
-      this.pushBackToProject(this.back, { register: false });
+    if (back) {
+      const rev = project.selection.set(newMask, { register: false, actionKind: 'selection' });
+      if (rev === undefined) {
+        this.emitChange('back');
+      }
+    } else if (this.front) {
+      this.front.setMask(newMask);
+      this.emitChange('front');
     }
-    this.emitChange(this.front ? 'front' : 'back');
   }
 
-  getBoundBox() {
-    return this.front?.getBoundBox() ?? this.back?.getBoundBox();
+  getBoundBox(): BoundBox | undefined {
+    if (this.front) return this.front.getBoundBox();
+    const bounds = project.selection.getBounds();
+    if (!bounds) return undefined;
+    return {
+      left: bounds.x,
+      top: bounds.y,
+      right: bounds.x + bounds.width - 1,
+      bottom: bounds.y + bounds.height - 1,
+    };
   }
 
-  hasSelection() {
-    const mask = this.front ?? this.back;
-    if (!mask) return false;
-    return !mask.isCleared();
+  hasSelection(): boolean {
+    if (this.front) return !this.front.isCleared();
+    return project.selection.hasSelection;
   }
 
-  resize(size: Size2D) {
-    this.front?.changeSize(size);
-    this.back?.changeSize(size);
-    this.clearOffset();
-    this.pushBackToProject(this.back, { register: false });
-    this.emitChange('both');
-  }
-
-  applyFrontToBack() {
-    this.back = this.front && !this.front.isCleared() ? this.front : undefined;
+  applyFrontToBack(): void {
+    const hadFront = this.front !== undefined;
+    const next = this.front && !this.front.isCleared() ? this.front.getMask() : undefined;
     this.front = undefined;
-    this.pushBackToProject(this.back, { register: false });
-    this.emitChange('both');
+    const rev = project.selection.set(next, { register: false, actionKind: 'selection' });
+    if (rev === undefined && hadFront) {
+      this.emitChange('both');
+    }
   }
 
-  clearFront() {
+  clearFront(): void {
     this.front = undefined;
     this.clearOffset();
     this.emitChange('front');
   }
 
-  clearBack() {
-    this.back = undefined;
+  clearBack(): void {
+    const hadOffset = this.offset.x !== 0 || this.offset.y !== 0;
     this.clearOffset();
-    this.pushBackToProject(undefined, { register: false });
-    this.emitChange('back');
+    const rev = project.selection.set(undefined, { register: false, actionKind: 'selection' });
+    if (rev === undefined && hadOffset) {
+      this.emitChange('back');
+    }
   }
 
-  clearAll() {
+  clearAll(): void {
+    const hadTransient = this.front !== undefined || this.offset.x !== 0 || this.offset.y !== 0;
     this.front = undefined;
-    this.back = undefined;
     this.clearOffset();
-    this.pushBackToProject(undefined, { register: false });
-    this.emitChange('both');
+    const rev = project.selection.set(undefined, { register: false, actionKind: 'selection' });
+    if (rev === undefined && hadTransient) {
+      this.emitChange('both');
+    }
   }
 
   subscribe(listener: SelectionListener) {
@@ -179,7 +198,7 @@ class SelectionManager {
     };
   }
 
-  private emitChange(type: SelectionUpdateType) {
+  private emitChange(type: SelectionUpdateType): void {
     for (const listener of this.listeners) {
       listener({ type });
     }

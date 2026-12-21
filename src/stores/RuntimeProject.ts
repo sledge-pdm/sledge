@@ -1,6 +1,7 @@
 import {
   decodeLegacyProjectObject,
   decodeProjectBytes,
+  isLoadedSledgeProject,
   type LegacyProjectBase,
   type LoadedSledgeProject,
   type SaveAssemblyPhase,
@@ -28,7 +29,7 @@ export function applyLoadedProjectToRuntime(loaded: LoadedSledgeProject): void {
     setInteractStore('imagePreserveAspectRatio', loaded.legacyHints.preserveAspectRatio);
   }
   setIOStore('loadProjectVersion', {
-    sledge: loaded.document.metadata.sledgeVersion || '',
+    sledge: loaded.sledgeVersion || '',
     project: loaded.sourceVersion,
   });
 }
@@ -43,9 +44,9 @@ export async function initRuntimeProject(input: LegacyProjectBase | Uint8Array |
   if (input instanceof Uint8Array) {
     return initRuntimeProjectFromBytes(input);
   }
-  if ('sourceVersion' in input && 'document' in input && 'chunks' in input) {
-    applyLoadedProjectToRuntime(input as LoadedSledgeProject);
-    return input as LoadedSledgeProject;
+  if (isLoadedSledgeProject(input)) {
+    applyLoadedProjectToRuntime(input);
+    return input;
   }
   const loaded = await decodeLegacyProjectObject(input as LegacyProjectBase);
   applyLoadedProjectToRuntime(loaded);

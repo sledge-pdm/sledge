@@ -1,6 +1,6 @@
 import { css } from '@acab/ecsstatic';
 import { Dropdown, Slider } from '@sledge-pdm/ui';
-import { Component, onCleanup, onMount } from 'solid-js';
+import { Component, createEffect, onCleanup, onMount } from 'solid-js';
 import { activeLayer, blendModeOptions, setLayerProp } from '~/features/layer';
 import { flexRow } from '~/styles/styles';
 
@@ -20,6 +20,11 @@ const LayerListPropsRow: Component = () => {
     opacityTargetLayerId = null;
     activeOpacityRevisionId = undefined;
   };
+
+  createEffect(() => {
+    activeLayer()?.id;
+    endOpacityDrag();
+  });
 
   onMount(() => {
     window.addEventListener('pointerup', endOpacityDrag);
@@ -59,21 +64,24 @@ const LayerListPropsRow: Component = () => {
           allowFloat={true}
           floatSignificantDigits={2}
           labelMode={'none'}
-          onPointerDownOnValidArea={(_e) => {
+          onPointerDownOnValidArea={(e) => {
             const layer = activeLayer();
             if (!layer) return false;
-            opacityTargetLayerId = layer.id;
-            activeOpacityRevisionId = undefined;
+            if (e.type === 'pointerdown') {
+              opacityTargetLayerId = layer.id;
+              activeOpacityRevisionId = undefined;
+            }
             return true;
           }}
           onChange={(newValue) => {
+            const isPointerDrag = opacityTargetLayerId !== null;
             const targetId = opacityTargetLayerId ?? activeLayer()?.id;
             if (!targetId) return;
             const revId = setLayerProp(targetId, 'opacity', newValue, {
               register: true,
-              replaceRevisionId: activeOpacityRevisionId,
+              replaceRevisionId: isPointerDrag ? activeOpacityRevisionId : undefined,
             });
-            if (revId) {
+            if (isPointerDrag && revId) {
               activeOpacityRevisionId = revId;
             }
           }}

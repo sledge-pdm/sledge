@@ -1,4 +1,4 @@
-import { decodeProjectBytes, type LegacyProjectBase, type LoadedSledgeProject, type RawPixelData } from '@sledge-pdm/engine';
+import { decodeProjectBytes, isLoadedSledgeProject, type LegacyProjectBase, type LoadedSledgeProject, type RawPixelData } from '@sledge-pdm/engine';
 import { clearAllRenderOverlays, project } from '~/engine';
 import { runExclusive, type BusyMode } from '~/features/busy';
 import { setSavedLocation } from '~/features/config';
@@ -288,8 +288,8 @@ async function loadFromProjectObj(options: ProjectObjLoadOption): Promise<Intern
     const loaded =
       options.project instanceof Uint8Array
         ? await decodeProjectBytes(options.project)
-        : 'sourceVersion' in options.project && 'document' in options.project && 'chunks' in options.project
-          ? (options.project as LoadedSledgeProject)
+        : isLoadedSledgeProject(options.project)
+          ? options.project
           : undefined;
 
     resetUiBeforeSwap();

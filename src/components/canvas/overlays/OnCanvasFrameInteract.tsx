@@ -119,9 +119,6 @@ export interface OnCanvasFrameInteractOptions {
   // Even if allowInvert is true, minSize restrictions should always work. ( (width or height) < |minSize| case should always be ignored and stop changes to that direction)
   allowInvert: boolean;
 
-  /** @description what this frame's edit session is called in refusals and logs. */
-  sessionLabel?: string;
-
   onStart?: (start: FrameRect) => void;
   onChange?: (changed: FrameRect, start: FrameRect) => void;
   onCommit?: (start: FrameRect, end: FrameRect, e: PointerEvent) => void;

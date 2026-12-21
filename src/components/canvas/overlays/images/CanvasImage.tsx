@@ -18,7 +18,7 @@ const imageRoot = css`
   padding: 0;
   pointer-events: none;
   touch-action: none;
-  z-index: var(--zindex-image-pool-image);
+  z-index: var(--zindex-canvas-image);
   transform-origin: 0 0;
   outline: none;
   box-sizing: border-box;
@@ -30,7 +30,7 @@ const imageContainer = css`
   height: 100%;
   margin: 0;
   padding: 0;
-  z-index: var(--zindex-image-pool-image);
+  z-index: var(--zindex-canvas-image);
   image-rendering: pixelated;
   overflow: hidden;
   transform-origin: center center;
@@ -85,7 +85,6 @@ const CanvasImage: Component<{ item: ImageItem; index: number }> = ({ item, inde
         keepAspect: interactStore.imagePreserveAspectRatio ? 'always' : 'shift',
         snapToPixel: false,
         allowInvert: true,
-        sessionLabel: 'image transform',
         onStart: (_startRect: FrameRect) => {
           itemOnDragStart = cloneImageItem(item);
           activeRevisionId = undefined;
@@ -132,9 +131,8 @@ const CanvasImage: Component<{ item: ImageItem; index: number }> = ({ item, inde
           activeRevisionId = undefined;
         },
         onCancel: (_start, _e) => {
-          if (activeRevisionId && project.history.currentId === activeRevisionId && project.history.canUndo) {
-            project.history.undo();
-          } else if (itemOnDragStart) {
+          const discarded = activeRevisionId ? project.history.discardCurrentRevision(activeRevisionId) : false;
+          if (!discarded && itemOnDragStart) {
             updateImage(item.id, { transform: itemOnDragStart.transform }, { register: false });
           }
           itemOnDragStart = undefined;
@@ -229,7 +227,7 @@ const CanvasImage: Component<{ item: ImageItem; index: number }> = ({ item, inde
         ref={(el) => (svgRef = el)}
         class={svgRoot}
         style={{
-          'z-index': 'var(--zindex-image-pool-control)',
+          'z-index': 'var(--zindex-canvas-image-control)',
           'transform-origin': '50% 50%',
           transform: `rotate(${item.transform.rotation}deg)`,
         }}
@@ -263,7 +261,7 @@ const CanvasImage: Component<{ item: ImageItem; index: number }> = ({ item, inde
         class={overlay}
         style={{
           transform: `rotate(${item.transform.rotation}deg)`,
-          'z-index': 'var(--zindex-image-pool-control)',
+          'z-index': 'var(--zindex-canvas-image-control)',
         }}
       >
         <div

@@ -9,8 +9,8 @@ vi.mock('~/webgl/service', () => ({
   requestCanvasRender: mocks.requestCanvasRender,
 }));
 
-import { project } from '~/engine';
-import { applyEffect } from '~/features/effect/Effects';
+import { getActivePreviewPatches, project } from '~/engine';
+import { applyEffect, previewEffect } from '~/features/effect/Effects';
 
 describe('features/effect/Effects', () => {
   beforeEach(() => {
@@ -42,5 +42,19 @@ describe('features/effect/Effects', () => {
     project.history.undo();
     const undone = project.layers.readRgba('layer-1');
     expect([undone[0], undone[1], undone[2], undone[3]]).toEqual([10, 20, 30, 255]);
+  });
+
+  it('clears active preview patches automatically when project state changes', () => {
+    expect(previewEffect('layer-1', { kind: 'invert' })).toBe(true);
+    expect(getActivePreviewPatches()).toHaveLength(1);
+
+    project.layers.clear('layer-1');
+    expect(getActivePreviewPatches()).toHaveLength(0);
+
+    expect(previewEffect('layer-1', { kind: 'invert' })).toBe(true);
+    expect(getActivePreviewPatches()).toHaveLength(1);
+
+    project.history.undo();
+    expect(getActivePreviewPatches()).toHaveLength(0);
   });
 });

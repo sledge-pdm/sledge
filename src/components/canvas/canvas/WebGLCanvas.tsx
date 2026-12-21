@@ -19,61 +19,6 @@ const webglCanvasStyle = css`
   z-index: var(--zindex-webgl-canvas);
 `;
 
-interface TileBounds {
-  tx0: number;
-  ty0: number;
-  tx1: number;
-  ty1: number;
-}
-
-function computeVisibleCanvasRect(canvasW: number, canvasH: number, padPx: number): Rect2D | undefined {
-  if (canvasW <= TILE_SIZE * 2 && canvasH <= TILE_SIZE * 2) return undefined;
-  const areaEl = document.getElementById('canvas-area');
-  if (!areaEl) return undefined;
-  const rect = areaEl.getBoundingClientRect();
-  if (rect.width <= 0 || rect.height <= 0) return undefined;
-
-  const corners = [
-    coordinateTransform.windowToCanvasVec2({ x: rect.left, y: rect.top }),
-    coordinateTransform.windowToCanvasVec2({ x: rect.right, y: rect.top }),
-    coordinateTransform.windowToCanvasVec2({ x: rect.left, y: rect.bottom }),
-    coordinateTransform.windowToCanvasVec2({ x: rect.right, y: rect.bottom }),
-  ];
-
-  let minX = Infinity;
-  let minY = Infinity;
-  let maxX = -Infinity;
-  let maxY = -Infinity;
-  for (const c of corners) {
-    if (!Number.isFinite(c.x) || !Number.isFinite(c.y)) return undefined;
-    if (c.x < minX) minX = c.x;
-    if (c.y < minY) minY = c.y;
-    if (c.x > maxX) maxX = c.x;
-    if (c.y > maxY) maxY = c.y;
-  }
-
-  const x0 = Math.max(0, Math.floor(minX) - padPx);
-  const y0 = Math.max(0, Math.floor(minY) - padPx);
-  const x1 = Math.min(canvasW, Math.ceil(maxX) + padPx);
-  const y1 = Math.min(canvasH, Math.ceil(maxY) + padPx);
-
-  if (x1 <= x0 || y1 <= y0) return undefined;
-  if (x0 === 0 && y0 === 0 && x1 >= canvasW && y1 >= canvasH) return undefined;
-
-  return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
-}
-
-function rectToTileBounds(rect: Rect2D, canvasW: number, canvasH: number): TileBounds {
-  const maxTx = Math.max(0, Math.ceil(canvasW / TILE_SIZE) - 1);
-  const maxTy = Math.max(0, Math.ceil(canvasH / TILE_SIZE) - 1);
-  return {
-    tx0: Math.max(0, Math.floor(rect.x / TILE_SIZE)),
-    ty0: Math.max(0, Math.floor(rect.y / TILE_SIZE)),
-    tx1: Math.min(maxTx, Math.floor((rect.x + rect.width - 1) / TILE_SIZE)),
-    ty1: Math.min(maxTy, Math.floor((rect.y + rect.height - 1) / TILE_SIZE)),
-  };
-}
-
 const WebGLCanvas: Component = () => {
   const LOG_LABEL = 'WebGLCanvas';
   let canvasEl!: HTMLCanvasElement;
@@ -203,3 +148,58 @@ const WebGLCanvas: Component = () => {
 };
 
 export default WebGLCanvas;
+
+interface TileBounds {
+  tx0: number;
+  ty0: number;
+  tx1: number;
+  ty1: number;
+}
+
+function computeVisibleCanvasRect(canvasW: number, canvasH: number, padPx: number): Rect2D | undefined {
+  if (canvasW <= TILE_SIZE * 2 && canvasH <= TILE_SIZE * 2) return undefined;
+  const areaEl = document.getElementById('canvas-area');
+  if (!areaEl) return undefined;
+  const rect = areaEl.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return undefined;
+
+  const corners = [
+    coordinateTransform.windowToCanvasVec2({ x: rect.left, y: rect.top }),
+    coordinateTransform.windowToCanvasVec2({ x: rect.right, y: rect.top }),
+    coordinateTransform.windowToCanvasVec2({ x: rect.left, y: rect.bottom }),
+    coordinateTransform.windowToCanvasVec2({ x: rect.right, y: rect.bottom }),
+  ];
+
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const c of corners) {
+    if (!Number.isFinite(c.x) || !Number.isFinite(c.y)) return undefined;
+    if (c.x < minX) minX = c.x;
+    if (c.y < minY) minY = c.y;
+    if (c.x > maxX) maxX = c.x;
+    if (c.y > maxY) maxY = c.y;
+  }
+
+  const x0 = Math.max(0, Math.floor(minX) - padPx);
+  const y0 = Math.max(0, Math.floor(minY) - padPx);
+  const x1 = Math.min(canvasW, Math.ceil(maxX) + padPx);
+  const y1 = Math.min(canvasH, Math.ceil(maxY) + padPx);
+
+  if (x1 <= x0 || y1 <= y0) return undefined;
+  if (x0 === 0 && y0 === 0 && x1 >= canvasW && y1 >= canvasH) return undefined;
+
+  return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+}
+
+function rectToTileBounds(rect: Rect2D, canvasW: number, canvasH: number): TileBounds {
+  const maxTx = Math.max(0, Math.ceil(canvasW / TILE_SIZE) - 1);
+  const maxTy = Math.max(0, Math.ceil(canvasH / TILE_SIZE) - 1);
+  return {
+    tx0: Math.max(0, Math.floor(rect.x / TILE_SIZE)),
+    ty0: Math.max(0, Math.floor(rect.y / TILE_SIZE)),
+    tx1: Math.min(maxTx, Math.floor((rect.x + rect.width - 1) / TILE_SIZE)),
+    ty1: Math.min(maxTy, Math.floor((rect.y + rect.height - 1) / TILE_SIZE)),
+  };
+}

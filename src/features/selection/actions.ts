@@ -1,4 +1,3 @@
-import { invertBinaryMask } from '@sledge-pdm/engine';
 import { project } from '~/engine';
 import { runExclusive } from '~/features/busy';
 import { createImagePayloadFromRawBuffer, insertImage } from '~/features/images';
@@ -7,7 +6,6 @@ import { logUserInfo, logUserWarn } from '~/features/log';
 import { projectStore } from '~/stores/RuntimeProjectStore';
 import { requestCanvasRender } from '~/webgl/service';
 import { selectionManager } from './SelectionManager';
-import SelectionMask from './SelectionMask';
 import { getCurrentSelectionBuffer } from './service';
 
 export function deleteSelectedArea(props?: { layerId?: string; noAction?: boolean }): Uint8ClampedArray | undefined {
@@ -37,16 +35,12 @@ export function deleteSelectedArea(props?: { layerId?: string; noAction?: boolea
 
 export function invertSelectionArea() {
   selectionManager.commitOffset();
-  const selection = selectionManager.getBack();
-  const mask = selection?.getMask();
-  if (!selection || !mask || mask.length === 0) {
+  if (!project.selection.hasSelection) {
     logUserWarn('No selection to invert.');
     return;
   }
 
-  const inverted = invertBinaryMask(mask);
-  const next = new SelectionMask(selection.getWidth(), selection.getHeight(), inverted);
-  selectionManager.commitBack(next, { label: 'invert selection' });
+  project.selection.invert({ label: 'invert selection', actionKind: 'selection' });
   logUserInfo('Selection inverted.');
 }
 

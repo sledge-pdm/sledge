@@ -1,4 +1,4 @@
-export { hasMaskPixels, mergeSelectionMasks, readColorFromBuffer, selectColorRangeMask } from './mask';
+export { hasMaskPixels, mergeSelectionMasks, selectColorRangeMask } from './mask';
 export {
   applyColorSelection,
   cancelColorSelectionPipette,
@@ -17,5 +17,4 @@ export {
   startColorSelectionPipette,
   syncColorSelectionColorToCurrentColor,
 } from './service';
-export { buildColorSelectionSource } from './source';
 export { colorSelectionStore } from './store';

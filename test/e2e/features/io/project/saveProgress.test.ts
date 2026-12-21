@@ -1,4 +1,4 @@
-import { unpackProjectV3 } from '@sledge-pdm/engine';
+import { ProjectSession } from '@sledge-pdm/engine';
 import { createEffect, createRoot } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { project } from '~/engine';
@@ -137,12 +137,14 @@ describe('io/project/save progress and cancellation (e2e)', () => {
     await saveProject('demo.sledge', 'C:/work');
     progress.stop();
 
-    const firstUnpacked = unpackProjectV3(firstBytes!);
-    const secondUnpacked = unpackProjectV3(secondBytes!);
-    const firstLayerBTile = Array.from(firstUnpacked.document.timeline[0].state.layers[1].surface.tiles.values())[0];
-    const secondLayerBTile = Array.from(secondUnpacked.document.timeline[0].state.layers[1].surface.tiles.values())[0];
-    const firstLayerATile = Array.from(firstUnpacked.document.timeline[0].state.layers[0].surface.tiles.values())[0];
-    const secondLayerATile = Array.from(secondUnpacked.document.timeline[0].state.layers[0].surface.tiles.values())[0];
+    const firstSession = new ProjectSession();
+    await firstSession.io.loadBytes(firstBytes!);
+    const secondSession = new ProjectSession();
+    await secondSession.io.loadBytes(secondBytes!);
+    const firstLayerBTile = Array.from(firstSession.layers.list[1].surface.tiles.values())[0];
+    const secondLayerBTile = Array.from(secondSession.layers.list[1].surface.tiles.values())[0];
+    const firstLayerATile = Array.from(firstSession.layers.list[0].surface.tiles.values())[0];
+    const secondLayerATile = Array.from(secondSession.layers.list[0].surface.tiles.values())[0];
 
     expect(secondLayerBTile).toBe(firstLayerBTile);
     expect(secondLayerATile).not.toBe(firstLayerATile);

@@ -1,36 +1,18 @@
 import { createSignal } from 'solid-js';
-import { finalizeActiveFrameInteractions } from '~/components/canvas/overlays/OnCanvasFrameInteract';
-import { finalizeActiveStroke, project } from '~/engine';
+import { project } from '~/engine';
 import { formatProgress, isBusy, runExclusive, setBusyProgress, type BusyHandle, type BusyMode } from '~/features/busy';
+import { settleInFlightInteractions } from '~/features/canvas/interactionGuard';
 import { setSavedLocation } from '~/features/config';
 import { addRecentFile } from '~/features/config/RecentFileController';
 import { logSystemError, logSystemInfo, logSystemWarn, logUserError, logUserInfo, logUserSuccess, logUserWarn } from '~/features/log/service';
 import { markProjectSaved } from '~/features/project';
 import { CURRENT_PROJECT_VERSION } from '~/features/project/Consts';
-import { floatingMoveManager } from '~/features/selection/FloatingMoveManager';
 import { ioStore, setIOStore } from '~/stores/EditorStores';
 import { exportRuntimeProjectV3Bytes } from '~/stores/RuntimeProject';
 import { eventBus, SaveProgressPhase } from '~/utils/EventBus';
 import { getFileNameWithoutExtension, normalizeJoin, pathToFileLocation, projectSaveDir } from '~/utils/FileUtils';
 import { getCurrentVersion } from '~/utils/VersionUtils';
 import { core, dialog, fs } from '~/utils/platform';
-
-function settleInFlightInteractions(): void {
-  const active = typeof document !== 'undefined' ? document.activeElement : null;
-  if (active instanceof HTMLElement && isEditableElement(active)) {
-    active.blur();
-  }
-  finalizeActiveStroke();
-  if (floatingMoveManager.isMoving()) {
-    floatingMoveManager.commit();
-  }
-  finalizeActiveFrameInteractions();
-}
-
-function isEditableElement(element: HTMLElement): boolean {
-  const tagName = element.tagName.toLowerCase();
-  return tagName === 'input' || tagName === 'textarea' || tagName === 'select' || element.isContentEditable;
-}
 
 async function folderSelection(nameWOExtension: string) {
   const defaultPath = normalizeJoin(await projectSaveDir(), `${nameWOExtension}.sledge`);

@@ -292,6 +292,8 @@ describe('on-canvas frame interactions (browser)', () => {
     pointer(svg, 'pointercancel', end);
     expectPoint(center(body), start);
     expect(historyManager.getUndoStack()).toHaveLength(0);
+    expect(historyManager.getRedoStack()).toHaveLength(0);
+    expect(project.history.canRedo).toBe(false);
   });
 
   it('finishes at the last held position when a move arrives with no button down', () => {

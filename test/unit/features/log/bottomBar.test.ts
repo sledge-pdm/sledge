@@ -37,7 +37,7 @@ describe('features/log/bottomBar', () => {
     expect(getPersistentBottomBarText()).toBe('add: shift+drag / subtract: alt+drag / move: ctrl+drag');
 
     setToolStore('activeToolCategory', 'pipette');
-    expect(getPersistentBottomBarText()).toBe('continuous pick: shift+click');
+    expect(getPersistentBottomBarText()).toBe('continuous pipette: shift+click');
 
     setToolStore('activeToolCategory', 'move');
     expect(getPersistentBottomBarText()).toBe('rotate: shift+wheel / drag: ctrl+drag');
@@ -91,7 +91,7 @@ describe('features/log/bottomBar', () => {
     setToolStore('activeToolCategory', 'pipette');
     resetBottomBarText();
 
-    expect(logStore.bottomBarText).toBe('continuous pick: shift+click');
+    expect(logStore.bottomBarText).toBe('continuous pipette: shift+click');
     expect(logStore.bottomBarKind).toBe('persistent');
   });
 });

@@ -1,6 +1,6 @@
 import type { Rect2D } from '@sledge-pdm/engine';
 import { WebGLTileCompositor } from '@sledge-pdm/engine/webgl';
-import { collectRenderOverlays, project, setActiveStroke } from '~/engine';
+import { collectRenderOverlays, finalizeActiveStroke, project } from '~/engine';
 import { logSystemError, logSystemWarn } from '~/features/log/service';
 import { requestCanvasRender } from '~/webgl/service';
 
@@ -49,7 +49,7 @@ export class CanvasRenderer {
       slotsPerPage: 64,
       onContextLost: () => {
         logSystemWarn('WebGL2 context lost.', { label: 'CanvasRenderer' });
-        setActiveStroke(null);
+        finalizeActiveStroke();
       },
       onContextRestored: () => {
         try {

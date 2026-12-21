@@ -1,4 +1,4 @@
-import { unpackProjectV3 } from '@sledge-pdm/engine';
+import { ProjectSession } from '@sledge-pdm/engine';
 import { render } from 'solid-js/web';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { StrokeCanvas } from '~/components/canvas/canvas/StrokeCanvas';
@@ -306,10 +306,10 @@ describe('io/project/save started mid-gesture (e2e)', () => {
       expect(await saveProject('demo.sledge', 'C:/work')).toBe('saved');
 
       expect(historyManager.getUndoStack()).toHaveLength(1);
-      const unpacked = unpackProjectV3(written!);
-      const headState = unpacked.document.timeline[unpacked.document.cursor].state;
-      expect(headState.layers[0].opacity).toBeCloseTo(changedOpacity, 5);
-      expect(unpacked.document.cursor).toBe(1);
+      const verify = new ProjectSession();
+      await verify.io.loadBytes(written!);
+      expect(verify.layers.list[0].opacity).toBeCloseTo(changedOpacity, 5);
+      expect(verify.history.cursor).toBe(1);
     });
 
     it('does not register a duplicate revision after pointerup', async () => {

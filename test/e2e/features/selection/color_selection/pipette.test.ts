@@ -3,10 +3,12 @@ import { currentColor } from '~/features/color';
 import { PaletteType } from '~/features/color/palette';
 import {
   colorSelectionStore,
+  getColorSelectionPreviewColor,
   getColorSelectionTargetColor,
   isColorSelectionPipetteActive,
   openColorSelectionDialog,
   resetColorSelectionState,
+  setColorSelectionTarget,
   startColorSelectionPipette,
 } from '~/features/selection/color_selection';
 import { PipetteTool } from '~/features/tools/behaviors/pipette/PipetteTool';
@@ -61,5 +63,22 @@ describe('color selection pipette flow (e2e)', () => {
     expect(getColorSelectionTargetColor()).toEqual([32, 64, 96, 255]);
     expect(currentColor()).toEqual([1, 2, 3, 255]);
     expect(colorStore.history).toEqual([]);
+  });
+
+  it('reads pipette preview colors directly from project layers and canvas without background', () => {
+    const active = buildLayer('layer-active');
+    const visible = buildLayer('layer-visible');
+    resetStore([active, visible], { width: 1, height: 1 });
+    registerLayers([active], 1, 1, new Uint8ClampedArray([0, 0, 0, 0]));
+    registerLayers([visible], 1, 1, new Uint8ClampedArray([10, 220, 40, 255]));
+
+    openColorSelectionDialog();
+    setColorSelectionTarget('layer');
+    expect(startColorSelectionPipette()).toBe(true);
+    expect(getColorSelectionPreviewColor(0, 0)).toEqual([0, 0, 0, 0]);
+
+    setColorSelectionTarget('canvas');
+    expect(getColorSelectionPreviewColor(0, 0)).toEqual([10, 220, 40, 255]);
+    expect(getColorSelectionPreviewColor(1, 0)).toBeUndefined();
   });
 });

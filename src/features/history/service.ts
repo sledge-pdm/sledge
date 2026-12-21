@@ -5,24 +5,6 @@ import { floatingMoveManager } from '~/features/selection/FloatingMoveManager';
 import { requestCanvasRender } from '~/webgl/service';
 import { historyManager } from './HistoryManager';
 
-function settleBeforeSteppingHistory(): boolean {
-  if (isBusy()) {
-    logUserWarn('cannot undo or redo while an operation is running.');
-    return false;
-  }
-  if (hasActiveStroke()) {
-    finalizeActiveStroke();
-    logUserInfo('stroke interrupted. press again to step history.');
-    return false;
-  }
-  if (floatingMoveManager.isMoving()) {
-    floatingMoveManager.cancel();
-    logUserInfo('move interrupted. press again to step history.');
-    return false;
-  }
-  return true;
-}
-
 export function tryUndo() {
   if (!settleBeforeSteppingHistory()) return;
   if (historyManager.canUndo()) {
@@ -48,4 +30,22 @@ export function tryJumpToRevision(targetIndex: number) {
   if (historyManager.jumpToRevision(targetIndex)) {
     requestCanvasRender(`jumpRevision:${targetIndex}`);
   }
+}
+
+function settleBeforeSteppingHistory(): boolean {
+  if (isBusy()) {
+    logUserWarn('cannot undo or redo while an operation is running.');
+    return false;
+  }
+  if (hasActiveStroke()) {
+    finalizeActiveStroke();
+    logUserInfo('stroke interrupted. press again to step history.');
+    return false;
+  }
+  if (floatingMoveManager.isMoving()) {
+    floatingMoveManager.cancel();
+    logUserInfo('move interrupted. press again to step history.');
+    return false;
+  }
+  return true;
 }

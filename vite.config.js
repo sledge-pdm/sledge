@@ -1,13 +1,12 @@
 import { ecsstatic } from '@acab/ecsstatic/vite';
 import path from 'path';
 import { defineConfig } from 'vite';
-import glsl from 'vite-plugin-glsl';
 import solidPlugin from 'vite-plugin-solid';
 
 const host = process.env.TAURI_DEV_HOST;
 
 export default defineConfig({
-  plugins: [ecsstatic(), solidPlugin(), glsl()],
+  plugins: [ecsstatic(), solidPlugin()],
   build: {
     outDir: 'dist',
     target: 'esnext',

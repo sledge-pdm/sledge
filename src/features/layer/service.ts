@@ -1,7 +1,8 @@
 import { BlendMode, type Layer, type LayerPatch, type RGBA } from '@sledge-pdm/engine';
 import { applyEffectWebGL } from '@sledge-pdm/engine/webgl';
-import { hasActiveStroke, project } from '~/engine';
+import { project } from '~/engine';
 import { fitCanvasInVisibleArea } from '~/features/canvas';
+import { refuseIfGestureOpen } from '~/features/canvas/interactionGuard';
 import { logUserError, logUserInfo, logUserWarn } from '~/features/log/service';
 import { floatingMoveManager } from '~/features/selection/FloatingMoveManager';
 import { cancelMove, cancelSelection } from '~/features/selection/service';
@@ -22,15 +23,6 @@ export const NEW_LAYER_PROPS: Pick<Layer, 'name' | 'kind' | 'visible' | 'opacity
   blendMode: BlendMode.normal,
 };
 
-function refuseIfGestureOpen(action: string): boolean {
-  const open: string[] = [];
-  if (hasActiveStroke()) open.push('stroke');
-  if (floatingMoveManager.isMoving()) open.push('move');
-  if (open.length === 0) return false;
-  logUserError(`commit or cancel ${open.join(', ')} before ${action}.`, { label: LOG_LABEL });
-  return true;
-}
-
 export function duplicateLayer(layerId: string) {
   const layer = project.layers.get(layerId);
   if (!layer) return;
@@ -49,14 +41,14 @@ export function duplicateLayer(layerId: string) {
 }
 
 export function duplicateLayers(layerIds?: string[]) {
-  if (refuseIfGestureOpen('duplicating a layer')) return;
+  if (refuseIfGestureOpen('duplicating a layer', LOG_LABEL)) return;
   const targets = getOperationTargetLayerIds(layerIds);
   targets.forEach((id) => duplicateLayer(id));
   if (targets.length > 0) resetSelectionState();
 }
 
 export async function mergeToBelowLayer(layerId: string) {
-  if (refuseIfGestureOpen('merging a layer')) return;
+  if (refuseIfGestureOpen('merging a layer', LOG_LABEL)) return;
   const originLayerIndex = getLayerIndex(layerId);
   const targetLayerIndex = originLayerIndex + 1;
   if (originLayerIndex < 0 || targetLayerIndex >= projectStore.layers.layers.length) return;
@@ -143,7 +135,7 @@ export function resetSelectionState() {
 }
 
 export const resetAllLayers = () => {
-  if (refuseIfGestureOpen('resetting the layers')) return;
+  if (refuseIfGestureOpen('resetting the layers', LOG_LABEL)) return;
   project.layers.clearAll({ register: false });
   requestCanvasRender('Reset all layers');
   fitCanvasInVisibleArea();
@@ -154,7 +146,7 @@ export const removeLayerFromUser = async (layerId: string, options?: RemoveLayer
 };
 
 export const removeLayersFromUser = async (layerIds?: string[], options?: RemoveLayerOptions) => {
-  if (refuseIfGestureOpen('removing a layer')) return;
+  if (refuseIfGestureOpen('removing a layer', LOG_LABEL)) return;
   const targets = getOperationTargetLayerIds(layerIds, { order: 'desc' });
   if (targets.length === 0) {
     logUserWarn('No layer selected for removal.', { label: LOG_LABEL });
@@ -183,7 +175,7 @@ export const removeLayersFromUser = async (layerIds?: string[], options?: Remove
 };
 
 export const clearLayersFromUser = async (layerIds?: string[]) => {
-  if (refuseIfGestureOpen('clearing a layer')) return;
+  if (refuseIfGestureOpen('clearing a layer', LOG_LABEL)) return;
   const targets = getOperationTargetLayerIds(layerIds);
   if (targets.length === 0) {
     logUserWarn('No layer selected for clear.', { label: LOG_LABEL });
@@ -211,7 +203,7 @@ export const clearLayerFromUser = async (layerId: string) => {
 };
 
 export function clearLayer(layerId: string) {
-  if (refuseIfGestureOpen('clearing a layer')) return;
+  if (refuseIfGestureOpen('clearing a layer', LOG_LABEL)) return;
   const name = findLayerById(layerId)?.name ?? layerId;
   if (project.layers.clear(layerId)) {
     requestCanvasRender(`Layer(${layerId}) cleared`);
@@ -254,7 +246,7 @@ export const flipLayers = (
     flipY?: boolean;
   }
 ) => {
-  if (refuseIfGestureOpen('flipping a layer')) return;
+  if (refuseIfGestureOpen('flipping a layer', LOG_LABEL)) return;
   if (!options?.flipX && !options?.flipY) return;
   const targets = getOperationTargetLayerIds(layerIds);
   if (targets.length === 0) {
@@ -287,14 +279,14 @@ export const flipLayers = (
 };
 
 export const flipAllLayer = (options?: { flipX?: boolean; flipY?: boolean }) => {
-  if (refuseIfGestureOpen('flipping the canvas')) return;
+  if (refuseIfGestureOpen('flipping the canvas', LOG_LABEL)) return;
   if (!options?.flipX && !options?.flipY) return;
   const ids = allLayers().map((l) => l.id);
   flipLayers(ids, options);
 };
 
 export const rotateAllLayer = (direction: 'cw' | 'ccw') => {
-  if (refuseIfGestureOpen('rotating the canvas')) return;
+  if (refuseIfGestureOpen('rotating the canvas', LOG_LABEL)) return;
   const gl = getWebGLContext();
   const layerPatches: LayerPatch[] = [];
   if (gl) {

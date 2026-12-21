@@ -1,12 +1,12 @@
 import { toUint8Array } from '@sledge-pdm/engine';
 import { createSignal } from 'solid-js';
-import { hasActiveStroke, project } from '~/engine';
+import { project } from '~/engine';
 import { runExclusive } from '~/features/busy';
+import { refuseIfGestureOpen } from '~/features/canvas/interactionGuard';
 import { createImagePayloadFromRawBuffer, insertImage, selectImage } from '~/features/images';
 import { activeIndex, addLayerTo, findLayerById } from '~/features/layer';
 import { getOperationTargetLayerIds } from '~/features/layer/service';
 import { logSystemError, logUserError, logUserSuccess } from '~/features/log';
-import { floatingMoveManager } from '~/features/selection/FloatingMoveManager';
 import { selectionManager } from '~/features/selection/SelectionManager';
 import { cancelSelection, deleteSelectedArea, getCurrentSelectionBuffer } from '~/features/selection/service';
 import { interactStore, setInteractStore } from '~/stores/EditorStores';
@@ -43,15 +43,6 @@ project.subscribe((ev) => {
   }
 });
 
-function refuseIfGestureOpen(action: string): boolean {
-  const open: string[] = [];
-  if (hasActiveStroke()) open.push('stroke');
-  if (floatingMoveManager.isMoving()) open.push('move');
-  if (open.length === 0) return false;
-  logUserError(`commit or cancel ${open.join(', ')} before ${action}.`, { label: LOG_LABEL });
-  return true;
-}
-
 export async function clipboardCopy(e?: ClipboardEvent): Promise<'layer' | 'selection' | undefined> {
   return await runExclusive('clipboardCopy', () => copyInternal(e));
 }
@@ -59,7 +50,7 @@ export async function clipboardCopy(e?: ClipboardEvent): Promise<'layer' | 'sele
 async function copyInternal(e?: ClipboardEvent): Promise<'layer' | 'selection' | undefined> {
   const inputFocused = isInputFocused();
   if (inputFocused) return;
-  if (refuseIfGestureOpen('copying')) return;
+  if (refuseIfGestureOpen('copying', LOG_LABEL)) return;
   e?.preventDefault();
 
   try {
@@ -98,7 +89,7 @@ async function cutInternal(e?: ClipboardEvent, layerIds?: string[]) {
 
   const targets = getOperationTargetLayerIds(layerIds);
   if (layerIds !== undefined || targets.length > 1 || !selectionManager.hasSelection()) {
-    if (refuseIfGestureOpen('cutting')) return;
+    if (refuseIfGestureOpen('cutting', LOG_LABEL)) return;
     if (targets.length === 0) return;
     try {
       const text = targets.length === 1 ? targets[0] : JSON.stringify({ type: 'sledge/layers', layerIds: targets });
@@ -173,7 +164,7 @@ export async function clipboardPaste(e?: ClipboardEvent) {
 async function pasteInternal(e?: ClipboardEvent) {
   const inputFocused = isInputFocused();
   if (inputFocused) return;
-  if (refuseIfGestureOpen('pasting')) return;
+  if (refuseIfGestureOpen('pasting', LOG_LABEL)) return;
   e?.preventDefault();
 
   try {

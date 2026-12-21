@@ -11,10 +11,6 @@ import { findLayerById, getOperationTargetLayerIds, NEW_LAYER_PROPS, resetSelect
 
 const LOG_LABEL = 'LayerActions';
 
-function getMaxLayerCount() {
-  return normalizeMaxLayerCount(Number(globalConfig.editor.maxLayerCount));
-}
-
 export interface AddLayerOptions {
   initImage?: RawPixelData;
   initSurface?: SparseTileSurface;
@@ -151,4 +147,8 @@ export function toggleLayerVisibility(layerIds?: string[]) {
   targets.forEach((id) => setLayerProp(id, 'visible', shouldShow));
   logUserInfo(`Layer visibility ${shouldShow ? 'enabled' : 'disabled'} for ${targets.length} layer(s).`, { label: LOG_LABEL });
   if (targets.length > 0) resetSelectionState();
+}
+
+function getMaxLayerCount() {
+  return normalizeMaxLayerCount(Number(globalConfig.editor.maxLayerCount));
 }

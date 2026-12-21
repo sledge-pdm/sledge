@@ -1,6 +1,6 @@
-import { RGBAToHex } from '@sledge-pdm/engine';
+import { rgbaEqual, RGBAToHex } from '@sledge-pdm/engine';
 import { color, ColorBox, Dropdown, spacing, text } from '@sledge-pdm/ui';
-import { Component, createEffect, createMemo, createSignal } from 'solid-js';
+import { batch, Component, createEffect, createMemo, createSignal, untrack } from 'solid-js';
 import { backgroundModeToRgba, rgbaToBackgroundMode, setCanvasBackground, type BackgroundMode } from '~/features/layer';
 import { projectStore } from '~/stores/RuntimeProjectStore';
 import { flexRow } from '~/styles/styles';
@@ -15,25 +15,41 @@ const backgroundModeOptions = [
 const CanvasBackgroundItem: Component = () => {
   let colorInput: HTMLInputElement | undefined;
   const background = () => projectStore.canvas.background;
-  const mode = createMemo<BackgroundMode>(() => rgbaToBackgroundMode(background()));
+  const [customSelected, setCustomSelected] = createSignal(false);
   const [customColor, setCustomColor] = createSignal('#FFFFFF');
+
+  const mode = createMemo<BackgroundMode>(() => {
+    const inferred = rgbaToBackgroundMode(background());
+    if (inferred === 'custom') return 'custom';
+    return customSelected() ? 'custom' : inferred;
+  });
 
   createEffect(() => {
     const bg = background();
-    if (rgbaToBackgroundMode(bg) === 'custom') {
+    const inferred = rgbaToBackgroundMode(bg);
+    if (inferred === 'custom') {
       setCustomColor(`#${RGBAToHex(bg, { excludeAlpha: true })}`);
+      setCustomSelected(false);
+    } else if (untrack(customSelected) && !rgbaEqual(bg, backgroundModeToRgba('custom', untrack(customColor)))) {
+      setCustomSelected(false);
     }
   });
 
   const handleModeChange = (newMode: BackgroundMode) => {
-    setCanvasBackground(backgroundModeToRgba(newMode, customColor()));
+    batch(() => {
+      setCanvasBackground(backgroundModeToRgba(newMode, customColor()));
+      setCustomSelected(newMode === 'custom');
+    });
   };
 
   const handleCustomColorInputChange = (e: Event) => {
     const target = e.target as HTMLInputElement;
     const hex = target.value;
-    setCustomColor(hex);
-    setCanvasBackground(backgroundModeToRgba('custom', hex));
+    batch(() => {
+      setCustomColor(hex);
+      setCanvasBackground(backgroundModeToRgba('custom', hex));
+      setCustomSelected(true);
+    });
   };
 
   return (

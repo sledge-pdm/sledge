@@ -1,20 +1,19 @@
 import type { EffectSpec } from '@sledge-pdm/engine';
 import { applyEffectWebGL } from '@sledge-pdm/engine/webgl';
-import { getActivePreviewPatches, hasActiveStroke, project, setActivePreviewPatches } from '~/engine';
-import { logUserError } from '~/features/log/service';
-import { floatingMoveManager } from '~/features/selection/FloatingMoveManager';
+import { getActivePreviewPatches, project, setActivePreviewPatches } from '~/engine';
+import { refuseIfGestureOpen } from '~/features/canvas/interactionGuard';
 import { getWebGLContext } from '~/webgl/CanvasRenderer';
 import { requestCanvasRender } from '~/webgl/service';
 
+project.subscribe((ev) => {
+  if (ev.kind !== 'ui' && getActivePreviewPatches().length > 0) {
+    setActivePreviewPatches([]);
+  }
+});
+
 export function applyEffect(layerId: string | undefined, fxName: string, spec: EffectSpec): boolean {
   if (!layerId) return false;
-  const open: string[] = [];
-  if (hasActiveStroke()) open.push('stroke');
-  if (floatingMoveManager.isMoving()) open.push('move');
-  if (open.length > 0) {
-    logUserError(`commit or cancel ${open.join(', ')} before applying ${fxName}.`, { label: 'Effects' });
-    return false;
-  }
+  if (refuseIfGestureOpen(`applying ${fxName}`, 'Effects')) return false;
 
   const layer = project.layers.get(layerId);
   if (!layer) return false;

@@ -20,7 +20,6 @@ export type InteractStore = {
   zoomMinFromInitial: number;
   zoomMaxFromInitial: number;
 
-  touchZoomSensitivity: number;
   wheelZoomStep: number;
   offsetOrigin: Vec2;
   offset: Vec2;
@@ -49,7 +48,6 @@ export const defaultInteractStore: InteractStore = {
   zoom: 1,
   zoomMinFromInitial: 0.5,
   zoomMaxFromInitial: 50,
-  touchZoomSensitivity: 0.5,
   wheelZoomStep: 0.05,
   // オフセットの初期値
   offsetOrigin: { x: 0, y: 0 },

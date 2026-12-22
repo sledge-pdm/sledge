@@ -1,3 +1,4 @@
+import { MAX_GAUSSIAN_BLUR_RADIUS } from '@sledge-pdm/engine';
 import { Dropdown, DropdownOption, Slider } from '@sledge-pdm/ui';
 import { Component } from 'solid-js';
 import { createStore } from 'solid-js/store';
@@ -18,7 +19,7 @@ const GaussianBlur: Component<EffectSectionProps> = (props) => {
     radius: number;
     alphaMode: AlphaMode;
   }>({
-    radius: 250,
+    radius: 4,
     alphaMode: 'skip',
   });
 
@@ -39,12 +40,11 @@ const GaussianBlur: Component<EffectSectionProps> = (props) => {
           labelWidth={56}
           value={options.radius}
           min={0}
-          max={1000}
+          max={MAX_GAUSSIAN_BLUR_RADIUS}
           wheelSpin={true}
-          wheelStep={10}
-          allowFloat={true}
-          floatSignificantDigits={1}
-          dblClickResetValue={250}
+          wheelStep={1}
+          allowFloat={false}
+          dblClickResetValue={4}
           onChange={(value) => {
             setOptions('radius', value);
             previewEffect(props.selectedLayerId(), {

@@ -1,39 +1,13 @@
-import {
-  BlendMode,
-  blendModeToIndex,
-  createEmptySurface,
-  generateUuid,
-  hexWithSharpToRGBA,
-  rgbaEqual,
-  type Layer,
-  type RGBA,
-} from '@sledge-pdm/engine';
+import { BlendMode, hexWithSharpToRGBA, rgbaEqual, type RGBA } from '@sledge-pdm/engine';
 import { DropdownOption } from '@sledge-pdm/ui';
-import { projectStore } from '~/stores/RuntimeProjectStore';
+import { project } from '~/engine';
 
 export type BackgroundMode = 'transparent' | 'white' | 'black' | 'custom';
-
-export const blendModeIds = {
-  [BlendMode.normal]: 0,
-  [BlendMode.multiply]: 1,
-  [BlendMode.screen]: 2,
-  [BlendMode.overlay]: 3,
-  [BlendMode.softLight]: 4,
-  [BlendMode.hardLight]: 5,
-  [BlendMode.linearLight]: 6,
-  [BlendMode.vividLight]: 7,
-};
-
-export const getBlendModeId = (mode: BlendMode): number => blendModeToIndex(mode);
 
 export const blendModeOptions: DropdownOption<BlendMode>[] = Object.entries(BlendMode).map(([label, value]) => ({
   value,
   label,
 }));
-
-export function getBlendModeName(mode: BlendMode): string {
-  return blendModeOptions.find((option) => option.value === mode)?.label || 'Unknown';
-}
 
 export function rgbaToBackgroundMode(bg: RGBA): BackgroundMode {
   if (bg[3] === 0) return 'transparent';
@@ -55,35 +29,8 @@ export function backgroundModeToRgba(mode: BackgroundMode, customHex?: string): 
   }
 }
 
-export type CreateLayerProps = {
-  name: string;
-  visible?: boolean;
-  opacity?: number;
-  blendMode?: BlendMode;
-};
-
-export const fallbackLayerProps: Required<CreateLayerProps> = {
-  name: 'fb layer',
-  visible: true,
-  opacity: 1,
-  blendMode: BlendMode.normal,
-};
-
-export const createLayer = (props: CreateLayerProps, checkUnique?: boolean): Layer => {
-  const name = checkUnique ? getNumberUniqueLayerName(props.name) : props.name;
-  return {
-    id: generateUuid(),
-    name,
-    kind: 'raster',
-    visible: props.visible ?? true,
-    opacity: props.opacity ?? 1,
-    blendMode: props.blendMode ?? BlendMode.normal,
-    surface: createEmptySurface('rgba8'),
-  };
-};
-
 export function getNumberUniqueLayerName(baseName: string): string {
-  const existingNames = projectStore.layers.layers.map((l) => l.name);
+  const existingNames = project.layers.list.map((l) => l.name);
   const match = baseName.match(/^(.+?)\s+(\d+)$/);
   const baseNamePart = match ? match[1] : baseName;
 

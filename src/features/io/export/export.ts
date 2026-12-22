@@ -7,6 +7,7 @@ import { SVGExporter } from '~/features/io/export/exporter/SVGExporter';
 import { EXPORT_TYPES, ExportableTypes } from '~/features/io/export/types';
 import { allLayers } from '~/features/layer';
 import { logSystemError, logUserError, logUserSuccess, logUserWarn } from '~/features/log/service';
+import { perfCollector } from '~/features/perf';
 import { FileLocation } from '~/types/FileLocation';
 import { normalizeJoin } from '~/utils/FileUtils';
 import { core, dialog, fs } from '~/utils/platform';
@@ -29,6 +30,17 @@ const exporters = new Map<ExportableTypes, Exporter>([
 ]);
 
 export async function exportImage(folderPath: string | undefined, fileName: string, options: CanvasExportOptions): Promise<FileLocation | undefined> {
+  const perfOp = perfCollector.beginOp({
+    kind: 'io.export',
+    category: 'io',
+    mode: 'oneshot',
+    params: {
+      format: options.format,
+      perLayer: options.perLayer,
+      scale: options.scale,
+      quality: options.quality ?? null,
+    },
+  });
   try {
     const exporter = exporters.get(options.format);
     if (!exporter) throw new Error('Export Error: Exporter not defined');
@@ -36,35 +48,51 @@ export async function exportImage(folderPath: string | undefined, fileName: stri
     const isTauri = core.isTauri();
     if (!options.perLayer) {
       // whole canvas export
+      const tEnc0 = perfOp ? performance.now() : 0;
       const canvasBlob: Blob = await exporter.canvasToBlob(options.quality, options.scale);
+      if (perfOp) {
+        perfOp.addPhase('encode', performance.now() - tEnc0);
+        perfOp.setParam('bytes', canvasBlob.size);
+      }
+      const tDisk0 = perfOp ? performance.now() : 0;
       const location = isTauri
         ? await saveBlobViaTauri(canvasBlob, folderPath, `${fileName}.${ext}`)
         : await saveBlobViaBrowser(canvasBlob, `${fileName}.${ext}`);
+      if (perfOp) perfOp.addPhase('diskIo', performance.now() - tDisk0);
       if (location) {
+        perfOp?.end('completed');
         logUserSuccess(`exported ${location.name}`, { label: LOG_LABEL, duration: 4000 });
         return location;
       }
+      perfOp?.end('cancelled');
       return undefined;
     } else {
+      const layers = allLayers();
+      if (perfOp) perfOp.setParam('layerCount', layers.length);
+      let totalBytes = 0;
+      const tExport0 = perfOp ? performance.now() : 0;
       const layerLocations = await Promise.all(
-        allLayers().map(async (layer) => {
+        layers.map(async (layer) => {
           const layerBlob = await exporter.layerToBlob(layer, options.quality, options.scale);
-          if (isTauri) {
-            return await saveBlobViaTauri(
-              layerBlob,
-              folderPath ? normalizeJoin(folderPath, fileName) : undefined,
-              `${fileName}_${layer.name}.${ext}`
-            );
-          }
-          return await saveBlobViaBrowser(layerBlob, `${fileName}_${layer.name}.${ext}`);
+          totalBytes += layerBlob.size;
+          return isTauri
+            ? await saveBlobViaTauri(layerBlob, folderPath ? normalizeJoin(folderPath, fileName) : undefined, `${fileName}_${layer.name}.${ext}`)
+            : await saveBlobViaBrowser(layerBlob, `${fileName}_${layer.name}.${ext}`);
         })
       );
+      if (perfOp) {
+        perfOp.addPhase('encodeAndDiskIo', performance.now() - tExport0);
+        perfOp.setParam('bytes', totalBytes);
+      }
       const exportedCount = layerLocations.filter(Boolean).length;
       if (exportedCount) {
+        perfOp?.end('completed');
         logUserSuccess(isTauri ? `exported ${exportedCount} layer(s) to ${folderPath}` : `exported ${exportedCount} layer(s).`, {
           label: LOG_LABEL,
           duration: 4000,
         });
+      } else {
+        perfOp?.end('cancelled');
       }
       return {
         path: isTauri ? folderPath : undefined,
@@ -72,6 +100,7 @@ export async function exportImage(folderPath: string | undefined, fileName: stri
       };
     }
   } catch (error) {
+    perfOp?.end('failed');
     logSystemError('export failed.', { label: LOG_LABEL, details: [error] });
     logUserError('export failed.', { label: LOG_LABEL });
     throw error;

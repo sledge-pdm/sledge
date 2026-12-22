@@ -2,6 +2,7 @@ import type { ImageItem, Layer, NamedSnapshot, ProjectChangeEvent, RGBA, Size2D 
 import { Accessor, batch, createSignal, Setter } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import { project } from '~/engine';
+import { perfCollector } from '~/features/perf';
 
 export type RuntimeProject = {
   canvas: {
@@ -40,6 +41,8 @@ export const getLayerSurfaceRevision = (layerId: string): number => {
 };
 
 export const syncProjectStore = (_event?: ProjectChangeEvent) => {
+  const collecting = perfCollector.isCollecting();
+  const t0 = collecting ? performance.now() : 0;
   const next = buildRuntimeProject();
   batch(() => {
     setProjectStore('canvas', 'size', next.canvas.size);
@@ -53,6 +56,9 @@ export const syncProjectStore = (_event?: ProjectChangeEvent) => {
     syncLayerSurfaceRevisionSignals();
     setProjectVersion(project.getVersion());
   });
+  if (collecting) {
+    perfCollector.recordPhaseOnActiveOp('syncStore', performance.now() - t0);
+  }
 };
 
 project.subscribe((event) => {

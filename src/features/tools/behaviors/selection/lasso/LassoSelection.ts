@@ -12,6 +12,7 @@ import { eventBus } from '~/utils/EventBus';
 
 export type LassoDisplayMode = 'fill' | 'outline';
 export class LassoSelection extends SelectionBase {
+  protected override perfSelectionKind = 'selection.lasso';
   readonly categoryId = TOOL_CATEGORIES.LASSO_SELECTION;
   previewFragment:
     | {

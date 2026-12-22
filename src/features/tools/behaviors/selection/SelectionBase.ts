@@ -1,5 +1,6 @@
 import { Vec2 } from '@sledge-pdm/engine';
 import { logUserInfo } from '~/features/log/service';
+import { perfCollector, type PerfOpHandle } from '~/features/perf';
 import { selectionManager } from '~/features/selection/SelectionManager';
 import { ToolArgs, ToolBehavior, ToolResult } from '~/features/tools/behaviors/ToolBehavior';
 import { SelectionEditMode } from '~/stores/editor/InteractStore';
@@ -10,6 +11,9 @@ import { interactStore, setInteractStore } from '~/stores/EditorStores';
 export abstract class SelectionBase implements ToolBehavior {
   protected startPosition: Vec2 = { x: 0, y: 0 };
   protected startOffset: Vec2 = { x: 0, y: 0 }; // 移動開始時のオフセット
+  protected perfSelectionKind = 'selection.generic';
+  private perfOp: PerfOpHandle | null = null;
+  private perfMoveCount = 0;
 
   protected getMode(e?: PointerEvent): SelectionEditMode {
     const isShiftPressed = e?.shiftKey;
@@ -29,6 +33,19 @@ export abstract class SelectionBase implements ToolBehavior {
   onStart(args: ToolArgs): ToolResult {
     const mode = this.getMode(args.event);
 
+    this.perfOp?.end('cancelled');
+    this.perfMoveCount = 0;
+    this.perfOp = perfCollector.beginOp({
+      kind: mode === 'move' ? 'selection.moveMask' : this.perfSelectionKind,
+      category: 'selection',
+      mode: 'continuous',
+      params: {
+        mode,
+        pointerType: args.event?.pointerType ?? 'unknown',
+      },
+    });
+
+    const t0 = this.perfOp ? performance.now() : 0;
     if (mode === 'move') {
       // 移動モード開始
       this.startPosition = args.position;
@@ -39,6 +56,7 @@ export abstract class SelectionBase implements ToolBehavior {
       // ツール固有の選択開始処理
       this.onStartSelection(args, mode);
     }
+    if (this.perfOp) this.perfOp.addPhase('start', performance.now() - t0);
 
     return {
       shouldUpdate: false,
@@ -47,6 +65,7 @@ export abstract class SelectionBase implements ToolBehavior {
 
   onMove(args: ToolArgs): ToolResult {
     const mode = this.getMode(args.event);
+    const t0 = this.perfOp ? performance.now() : 0;
 
     if (mode === 'move') {
       // 移動中のオフセットを反映
@@ -58,6 +77,11 @@ export abstract class SelectionBase implements ToolBehavior {
       this.onMoveSelection(args, mode);
     }
 
+    if (this.perfOp) {
+      this.perfMoveCount++;
+      this.perfOp.addPhase('update', performance.now() - t0);
+    }
+
     return {
       shouldUpdate: false,
     };
@@ -66,6 +90,7 @@ export abstract class SelectionBase implements ToolBehavior {
   onEnd(args: ToolArgs): ToolResult {
     const mode = this.getMode(args.event);
     let message: string | undefined;
+    const t0 = this.perfOp ? performance.now() : 0;
 
     if (mode === 'move') {
       if (this.movePrevMode) setInteractStore('selectionEditMode', this.movePrevMode);
@@ -93,6 +118,13 @@ export abstract class SelectionBase implements ToolBehavior {
       }
     }
 
+    if (this.perfOp) {
+      this.perfOp.addPhase('commit', performance.now() - t0);
+      this.perfOp.setParam('moveEvents', this.perfMoveCount);
+      this.perfOp.end('completed');
+      this.perfOp = null;
+    }
+
     if (message) {
       logUserInfo(message);
     }
@@ -112,6 +144,12 @@ export abstract class SelectionBase implements ToolBehavior {
     } else {
       // ツール固有のキャンセル処理
       this.onCancelSelection(args, mode);
+    }
+
+    if (this.perfOp) {
+      this.perfOp.setParam('moveEvents', this.perfMoveCount);
+      this.perfOp.end('cancelled');
+      this.perfOp = null;
     }
 
     return {

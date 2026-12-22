@@ -2,6 +2,7 @@ import { maskToSvgPath, RGBAToHex } from '@sledge-pdm/engine';
 import { color } from '@sledge-pdm/ui';
 import createRAF, { targetFPS } from '@solid-primitives/raf';
 import { Component, createEffect, createSignal, For, JSX, onCleanup, onMount, Show } from 'solid-js';
+import { perfCollector } from '~/features/perf';
 import { floatingMoveManager } from '~/features/selection/FloatingMoveManager';
 import { selectionManager, SelectionUpdateType } from '~/features/selection/SelectionManager';
 import {
@@ -166,11 +167,16 @@ const CanvasOverlaySVG: Component = () => {
     const mouse = interactStore.lastPointerOnCanvas;
     const preview = cachedPreview();
     if ((tool === TOOL_CATEGORIES.PEN || tool === TOOL_CATEGORIES.ERASER) && mouse && preview && isToolAllowedInCurrentLayer()) {
+      const collecting = perfCollector.isCollecting();
+      const t0 = collecting ? performance.now() : 0;
       const { x: cx, y: cy } = preview.bitmaskShape.prePositionTransform(mouse);
       const tx = (cx + preview.bitmaskShape.offsetX) * interactStore.zoom;
       const ty = (cy + preview.bitmaskShape.offsetY) * interactStore.zoom;
       setPenOutlineTransform(`translate(${tx} ${ty})`);
       setPenOutlineVisible(true);
+      if (collecting) {
+        perfCollector.recordPhaseOnActiveOp('svgOutline', performance.now() - t0, true);
+      }
     } else {
       setPenOutlineVisible(false);
     }

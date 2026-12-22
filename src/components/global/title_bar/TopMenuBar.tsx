@@ -216,7 +216,7 @@ Unsaved changes will be discarded!`);
           type: 'label',
           label: 'tab',
         },
-        ...SECTION_TAB_CONTROLS.map((control) => {
+        ...SECTION_TAB_CONTROLS.filter((control) => control.id !== 'performance' || globalConfig.debug.showPerformanceMonitor).map((control) => {
           const shown = isTabControlVisible(control.id);
           return {
             label: control.id,

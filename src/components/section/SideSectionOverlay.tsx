@@ -1,4 +1,4 @@
-import { Component, onMount, Show } from 'solid-js';
+import { Component, createEffect, onMount, Show } from 'solid-js';
 
 import { css } from '@acab/ecsstatic';
 import { color } from '@sledge-pdm/ui';
@@ -8,6 +8,7 @@ import { getTabContent } from '~/features/config/TabContentController';
 import { saveEditorStateImmediate } from '~/features/io/editor/save';
 import { SIDE_SECTION_WIDTH_LIMITS } from '~/stores/editor/AppearanceStore';
 import { appearanceStore, setAppearanceStore } from '~/stores/EditorStores';
+import { globalConfig } from '~/stores/GlobalStores';
 import { eventBus } from '~/utils/EventBus';
 
 export const notifySideSectionSideChanged = () => {
@@ -72,6 +73,12 @@ interface Props {
 }
 
 const SideSectionsOverlay: Component<Props> = (props) => {
+  createEffect(() => {
+    if (!globalConfig.debug.showPerformanceMonitor && appearanceStore[props.side].content === 'performance') {
+      setAppearanceStore(props.side, 'content', undefined);
+    }
+  });
+
   onMount(() => {
     interact('#side-sections-leftSide').resizable({
       edges: { right: true, left: false },

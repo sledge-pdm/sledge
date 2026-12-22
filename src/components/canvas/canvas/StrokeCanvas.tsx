@@ -10,6 +10,7 @@ import { getCanvasMousePosition, getWindowMousePosition } from '~/features/canva
 import { clipboardCopy, clipboardCut } from '~/features/io/clipboard/ClipboardActions';
 import { activeLayer } from '~/features/layer';
 import { logSystemInfo, logSystemWarn, logUserError } from '~/features/log/service';
+import { perfCollector } from '~/features/perf';
 import { floatingMoveManager } from '~/features/selection/FloatingMoveManager';
 import { convertSelectionToImage, deleteSelectedArea, invertSelectionArea, isPositionWithinSelection } from '~/features/selection/service';
 import { getActiveToolCategory } from '~/features/tools/ToolController';
@@ -128,6 +129,9 @@ export const StrokeCanvas: Component = () => {
 
     const { canvasPosition } = updatePointerState(e);
     lastStrokeCanvasPosition = canvasPosition;
+    if (perfCollector.isCollecting()) {
+      perfCollector.recordPointerInput(e.timeStamp);
+    }
     const started = operator.handleDraw(DrawState.start, e, getActiveToolCategory(), canvasPosition);
     if (started) openGesture();
     else closeGesture();
@@ -162,7 +166,12 @@ export const StrokeCanvas: Component = () => {
         return;
       }
 
-      operator.handleDraw(DrawState.rawmove, e, getActiveToolCategory(), canvasPosition);
+      const toolCategory = getActiveToolCategory();
+      if (perfCollector.isCollecting() && typeof toolCategory.behavior.onRawMove === 'function') {
+        perfCollector.recordPointerInput(e.timeStamp);
+      }
+
+      operator.handleDraw(DrawState.rawmove, e, toolCategory, canvasPosition);
 
       if (VERBOSE_LOG_ENABLED) {
         const end = new Date().getTime();
@@ -200,7 +209,14 @@ export const StrokeCanvas: Component = () => {
     }
 
     lastStrokeCanvasPosition = canvasPosition;
-    operator.handleDraw(DrawState.move, e, getActiveToolCategory(), canvasPosition);
+
+    const toolCategory = getActiveToolCategory();
+    const usesRawMove = globalConfig.editor.useRawMove && typeof toolCategory.behavior.onRawMove === 'function';
+    if (perfCollector.isCollecting() && !usesRawMove) {
+      perfCollector.recordPointerInput(e.timeStamp);
+    }
+
+    operator.handleDraw(DrawState.move, e, toolCategory, canvasPosition);
 
     if (VERBOSE_LOG_ENABLED) {
       const end = new Date().getTime();

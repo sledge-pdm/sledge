@@ -8,6 +8,7 @@ import { getPresetOf } from '~/features/tools/ToolController';
 import { SelectionEditMode } from '~/stores/editor/InteractStore';
 
 export class AutoSelection extends SelectionBase {
+  protected override perfSelectionKind = 'selection.auto';
   protected onStartSelection(args: ToolArgs, mode: SelectionEditMode) {
     this.startPosition = args.position;
 

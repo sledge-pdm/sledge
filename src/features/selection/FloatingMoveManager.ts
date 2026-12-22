@@ -2,6 +2,7 @@
 import { VERBOSE_LOG_ENABLED } from '~/Consts';
 import { project, setActiveFloatingMove } from '~/engine';
 import { logSystemError, logSystemInfo } from '~/features/log/service';
+import { perfCollector, type PerfOpHandle } from '~/features/perf';
 import { selectionManager } from '~/features/selection/SelectionManager';
 import SelectionMask from '~/features/selection/SelectionMask';
 import { projectStore } from '~/stores/RuntimeProjectStore';
@@ -27,6 +28,8 @@ class FloatingMoveManager {
   private floatingMove: FloatingMove | undefined = undefined;
   private state: MoveMode | undefined = undefined;
   private listeners = new Set<FloatingMoveListener>();
+  private perfOp: PerfOpHandle | null = null;
+  private perfMoveCount = 0;
 
   public getTargetLayerId(): string | undefined {
     return this.targetLayerId;
@@ -95,6 +98,18 @@ class FloatingMoveManager {
 
     this.floatingMove = move;
     setActiveFloatingMove(move);
+    this.perfOp?.end('cancelled');
+    this.perfMoveCount = 0;
+    this.perfOp = perfCollector.beginOp({
+      kind: 'selection.floatingMove',
+      category: 'selection',
+      mode: 'continuous',
+      params: {
+        state,
+        floatingW: this.floatingBuffer.width,
+        floatingH: this.floatingBuffer.height,
+      },
+    });
     this.debugLog('startMove', { floatingBuffer, state });
     this.requestFrame();
   }
@@ -108,6 +123,7 @@ class FloatingMoveManager {
 
     const nextOffset = this.floatingMove.moveDelta(delta);
     this.floatingBuffer.offset = nextOffset;
+    if (this.perfOp) this.perfMoveCount++;
     this.requestFrame();
     return this.floatingBuffer;
   }
@@ -121,6 +137,7 @@ class FloatingMoveManager {
 
     this.floatingBuffer.offset = { x: newOffset.x, y: newOffset.y };
     this.floatingMove.setOffset(this.floatingBuffer.offset);
+    if (this.perfOp) this.perfMoveCount++;
     this.requestFrame();
     return this.floatingBuffer;
   }
@@ -152,8 +169,14 @@ class FloatingMoveManager {
         }
       }
 
+      const tPatch0 = this.perfOp ? performance.now() : 0;
       const patch = this.floatingMove.createPatch(project.tiles, targetLayer.surface);
+      if (this.perfOp) {
+        this.perfOp.addPhase('commitPatch', performance.now() - tPatch0);
+        this.perfOp.setParam('touchedTiles', patch.tiles.size);
+      }
       setActiveFloatingMove(null);
+      const tApply0 = this.perfOp ? performance.now() : 0;
       const committed = project.layers.applyPatch(patch, {
         selectionMask: nextSelectionMask,
         label: 'move',
@@ -162,6 +185,12 @@ class FloatingMoveManager {
       if (!committed && nextSelectionMask) {
         project.selection.set(nextSelectionMask, { register: false });
       }
+      if (this.perfOp) {
+        this.perfOp.addPhase('commitApply', performance.now() - tApply0);
+        this.perfOp.setParam('moveEvents', this.perfMoveCount);
+        this.perfOp.end('completed');
+        this.perfOp = null;
+      }
     } finally {
       this.reset();
     }
@@ -169,6 +198,11 @@ class FloatingMoveManager {
 
   public cancel() {
     try {
+      if (this.perfOp) {
+        this.perfOp.setParam('moveEvents', this.perfMoveCount);
+        this.perfOp.end('cancelled');
+        this.perfOp = null;
+      }
       setActiveFloatingMove(null);
       this.restoreSelectionOnDrop();
     } finally {
@@ -187,6 +221,11 @@ class FloatingMoveManager {
   }
 
   private reset() {
+    if (this.perfOp) {
+      this.perfOp.end('cancelled');
+      this.perfOp = null;
+    }
+    this.perfMoveCount = 0;
     setActiveFloatingMove(null);
     this.floatingMove = undefined;
     this.state = undefined;

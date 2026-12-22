@@ -53,7 +53,7 @@ describe('features/config/TabControlController', () => {
     moveTabControl('editor', 'rightSide', 1);
 
     expect(appearanceStore.leftSide.controls).toEqual(['effects', 'spacer', 'explorer']);
-    expect(appearanceStore.rightSide.controls).toEqual(['project', 'editor', 'export', 'history', 'spacer']);
+    expect(appearanceStore.rightSide.controls).toEqual(['project', 'editor', 'export', 'history', 'spacer', 'performance']);
     expect(appearanceStore.leftSide.content).toBeUndefined();
     expect(appearanceStore.rightSide.content).toBe('editor');
     expect(appearanceStore.leftSide.controlsVisibility.editor).toBeUndefined();

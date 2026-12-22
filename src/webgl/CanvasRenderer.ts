@@ -1,7 +1,8 @@
-import type { Rect2D } from '@sledge-pdm/engine';
+import type { ComposeStats, Rect2D } from '@sledge-pdm/engine';
 import { WebGLTileCompositor } from '@sledge-pdm/engine/webgl';
 import { collectRenderOverlays, finalizeActiveStroke, project } from '~/engine';
 import { logSystemError, logSystemWarn } from '~/features/log/service';
+import { perfCollector } from '~/features/perf';
 import { requestCanvasRender } from '~/webgl/service';
 
 export let canvasRenderer: CanvasRenderer | undefined;
@@ -15,11 +16,13 @@ export function initCanvasRenderer(canvas: HTMLCanvasElement, options: { width?:
   const width = options.width ?? project.canvas.width;
   const height = options.height ?? project.canvas.height;
   canvasRenderer = new CanvasRenderer(canvas, width, height);
+  perfCollector.attachWebGL(canvasRenderer.getGLContext());
   return canvasRenderer;
 }
 
 export function disposeCanvasRenderer(): void {
   if (!canvasRenderer) return;
+  perfCollector.attachWebGL(null);
   canvasRenderer.dispose();
   canvasRenderer = undefined;
 }
@@ -49,10 +52,12 @@ export class CanvasRenderer {
       slotsPerPage: 64,
       onContextLost: () => {
         logSystemWarn('WebGL2 context lost.', { label: 'CanvasRenderer' });
+        perfCollector.attachWebGL(null);
         finalizeActiveStroke();
       },
       onContextRestored: () => {
         try {
+          perfCollector.attachWebGL(this.compositor.getGL());
           this.render();
           requestCanvasRender('webglcontextrestored');
         } catch (error) {
@@ -96,15 +101,15 @@ export class CanvasRenderer {
     this.canvas.style.height = `${height}px`;
   }
 
-  public render(options?: { visibleRect?: Rect2D; useCompositeCache?: boolean }): void {
+  public render(options?: { visibleRect?: Rect2D; useCompositeCache?: boolean }): ComposeStats | undefined {
     this.checkDisposed();
     const { width, height } = project.canvas.size;
-    if (width <= 0 || height <= 0) return;
+    if (width <= 0 || height <= 0) return undefined;
     if (width !== this.width || height !== this.height) {
       this.resize(width, height);
     }
     const scene = project.buildRenderScene({ includeBackground: this.includeBackground });
-    this.compositor.compose(scene, {
+    return this.compositor.compose(scene, {
       useCompositeCache: options?.useCompositeCache ?? true,
       visibleRect: options?.visibleRect,
       overlays: collectRenderOverlays(),

@@ -6,6 +6,7 @@ import { projectStore } from '~/stores/RuntimeProjectStore';
 import { SelectionEditMode } from '~/stores/editor/InteractStore';
 
 export class RectSelection extends SelectionBase {
+  protected override perfSelectionKind = 'selection.rect';
   private baseMaskSnapshot: Uint8Array | undefined;
   private width = 0;
   private height = 0;

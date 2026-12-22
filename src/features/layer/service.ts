@@ -4,6 +4,7 @@ import { project } from '~/engine';
 import { fitCanvasInVisibleArea } from '~/features/canvas';
 import { refuseIfGestureOpen } from '~/features/canvas/interactionGuard';
 import { logUserError, logUserInfo, logUserWarn } from '~/features/log/service';
+import { perfCollector } from '~/features/perf';
 import { floatingMoveManager } from '~/features/selection/FloatingMoveManager';
 import { cancelMove, cancelSelection } from '~/features/selection/service';
 import { globalConfig } from '~/stores/GlobalStores';
@@ -26,18 +27,25 @@ export const NEW_LAYER_PROPS: Pick<Layer, 'name' | 'kind' | 'visible' | 'opacity
 export function duplicateLayer(layerId: string) {
   const layer = project.layers.get(layerId);
   if (!layer) return;
-  const added = addLayer(
-    {
-      name: layer.name,
-      visible: layer.visible,
-      opacity: layer.opacity,
-      blendMode: layer.blendMode,
-    },
-    { initSurface: layer.surface }
+  perfCollector.measureOpSync(
+    { kind: 'layer.duplicate', category: 'layer', mode: 'oneshot', params: { layerCount: project.layers.list.length } },
+    (op) => {
+      const t0 = op ? performance.now() : 0;
+      const added = addLayer(
+        {
+          name: layer.name,
+          visible: layer.visible,
+          opacity: layer.opacity,
+          blendMode: layer.blendMode,
+        },
+        { initSurface: layer.surface }
+      );
+      if (op) op.addPhase('execute', performance.now() - t0);
+      if (!added) return;
+      requestCanvasRender(`Layer(${layerId}) duplicated`);
+      logUserInfo(`Layer "${layer.name}" duplicated.`, { label: LOG_LABEL });
+    }
   );
-  if (!added) return;
-  requestCanvasRender(`Layer(${layerId}) duplicated`);
-  logUserInfo(`Layer "${layer.name}" duplicated.`, { label: LOG_LABEL });
 }
 
 export function duplicateLayers(layerIds?: string[]) {
@@ -55,10 +63,18 @@ export async function mergeToBelowLayer(layerId: string) {
 
   const originLayer = projectStore.layers.layers[originLayerIndex];
   const targetLayer = projectStore.layers.layers[targetLayerIndex];
-  if (project.layers.mergeDown(originLayer.id, targetLayer.id)) {
-    requestCanvasRender(`Layer(${originLayer.id}) merged into (${targetLayer.id})`);
-    logUserInfo(`Layer "${originLayer.name}" merged into "${targetLayer.name}".`, { label: LOG_LABEL });
-  }
+  perfCollector.measureOpSync(
+    { kind: 'layer.mergeDown', category: 'layer', mode: 'oneshot', params: { layerCount: project.layers.list.length } },
+    (op) => {
+      const t0 = op ? performance.now() : 0;
+      const merged = project.layers.mergeDown(originLayer.id, targetLayer.id);
+      if (op) op.addPhase('execute', performance.now() - t0);
+      if (merged) {
+        requestCanvasRender(`Layer(${originLayer.id}) merged into (${targetLayer.id})`);
+        logUserInfo(`Layer "${originLayer.name}" merged into "${targetLayer.name}".`, { label: LOG_LABEL });
+      }
+    }
+  );
 }
 
 export function setActiveLayerId(id: string): void {
@@ -205,10 +221,18 @@ export const clearLayerFromUser = async (layerId: string) => {
 export function clearLayer(layerId: string) {
   if (refuseIfGestureOpen('clearing a layer', LOG_LABEL)) return;
   const name = findLayerById(layerId)?.name ?? layerId;
-  if (project.layers.clear(layerId)) {
-    requestCanvasRender(`Layer(${layerId}) cleared`);
-    logUserInfo(`Layer "${name}" cleared.`, { label: LOG_LABEL });
-  }
+  perfCollector.measureOpSync(
+    { kind: 'layer.clear', category: 'layer', mode: 'oneshot', params: { layerCount: project.layers.list.length } },
+    (op) => {
+      const t0 = op ? performance.now() : 0;
+      const cleared = project.layers.clear(layerId);
+      if (op) op.addPhase('execute', performance.now() - t0);
+      if (cleared) {
+        requestCanvasRender(`Layer(${layerId}) cleared`);
+        logUserInfo(`Layer "${name}" cleared.`, { label: LOG_LABEL });
+      }
+    }
+  );
 }
 
 export const allLayers = () => projectStore.layers.layers;
@@ -255,27 +279,47 @@ export const flipLayers = (
   }
 
   const gl = getWebGLContext();
-  const layerPatches: LayerPatch[] = [];
-  if (gl) {
-    const canvasSize = project.canvas.size;
-    for (const id of targets) {
-      const layer = project.layers.get(id);
-      if (!layer || layer.surface.tiles.size === 0) continue;
-      layerPatches.push(
-        applyEffectWebGL(gl, {
-          layerId: id,
-          surface: layer.surface,
-          canvasSize,
-          tiles: project.tiles,
-          spec: { kind: 'flip', flipX: options.flipX, flipY: options.flipY },
-        })
-      );
-    }
-  }
+  perfCollector.measureOpSync(
+    {
+      kind: 'layer.flip',
+      category: 'layer',
+      mode: 'oneshot',
+      params: {
+        layerCount: targets.length,
+        flipX: Boolean(options.flipX),
+        flipY: Boolean(options.flipY),
+        backend: gl ? 'webgl' : 'cpu',
+      },
+    },
+    (op) => {
+      const layerPatches: LayerPatch[] = [];
+      if (gl) {
+        const tCompute0 = op ? performance.now() : 0;
+        const canvasSize = project.canvas.size;
+        for (const id of targets) {
+          const layer = project.layers.get(id);
+          if (!layer || layer.surface.tiles.size === 0) continue;
+          layerPatches.push(
+            applyEffectWebGL(gl, {
+              layerId: id,
+              surface: layer.surface,
+              canvasSize,
+              tiles: project.tiles,
+              spec: { kind: 'flip', flipX: options.flipX, flipY: options.flipY },
+            })
+          );
+        }
+        if (op) op.addPhase('compute', performance.now() - tCompute0);
+      }
 
-  if (project.layers.flip(targets, { flipX: options.flipX, flipY: options.flipY, layerPatches })) {
-    requestCanvasRender('flip layers');
-  }
+      const tApply0 = op ? performance.now() : 0;
+      const flipped = project.layers.flip(targets, { flipX: options.flipX, flipY: options.flipY, layerPatches });
+      if (op) op.addPhase('apply', performance.now() - tApply0);
+      if (flipped) {
+        requestCanvasRender('flip layers');
+      }
+    }
+  );
 };
 
 export const flipAllLayer = (options?: { flipX?: boolean; flipY?: boolean }) => {
@@ -288,25 +332,44 @@ export const flipAllLayer = (options?: { flipX?: boolean; flipY?: boolean }) => 
 export const rotateAllLayer = (direction: 'cw' | 'ccw') => {
   if (refuseIfGestureOpen('rotating the canvas', LOG_LABEL)) return;
   const gl = getWebGLContext();
-  const layerPatches: LayerPatch[] = [];
-  if (gl) {
-    const canvasSize = project.canvas.size;
-    for (const layer of project.layers.list) {
-      if (layer.surface.tiles.size === 0) continue;
-      layerPatches.push(
-        applyEffectWebGL(gl, {
-          layerId: layer.id,
-          surface: layer.surface,
-          canvasSize,
-          tiles: project.tiles,
-          spec: { kind: 'rotate90', direction },
-        })
-      );
-    }
-  }
+  perfCollector.measureOpSync(
+    {
+      kind: 'canvas.rotate',
+      category: 'canvas',
+      mode: 'oneshot',
+      params: {
+        direction,
+        layerCount: project.layers.list.length,
+        backend: gl ? 'webgl' : 'cpu',
+      },
+    },
+    (op) => {
+      const layerPatches: LayerPatch[] = [];
+      if (gl) {
+        const tCompute0 = op ? performance.now() : 0;
+        const canvasSize = project.canvas.size;
+        for (const layer of project.layers.list) {
+          if (layer.surface.tiles.size === 0) continue;
+          layerPatches.push(
+            applyEffectWebGL(gl, {
+              layerId: layer.id,
+              surface: layer.surface,
+              canvasSize,
+              tiles: project.tiles,
+              spec: { kind: 'rotate90', direction },
+            })
+          );
+        }
+        if (op) op.addPhase('compute', performance.now() - tCompute0);
+      }
 
-  if (project.canvas.rotate90(direction, { layerPatches })) {
-    fitCanvasInVisibleArea();
-    requestCanvasRender('rotate canvas');
-  }
+      const tApply0 = op ? performance.now() : 0;
+      const rotated = project.canvas.rotate90(direction, { layerPatches });
+      if (op) op.addPhase('apply', performance.now() - tApply0);
+      if (rotated) {
+        fitCanvasInVisibleArea();
+        requestCanvasRender('rotate canvas');
+      }
+    }
+  );
 };

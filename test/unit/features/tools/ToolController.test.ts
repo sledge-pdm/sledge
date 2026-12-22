@@ -1,5 +1,6 @@
-import { BlendMode, createEmptySurface } from '@sledge-pdm/engine';
+import { BlendMode } from '@sledge-pdm/engine';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { project } from '~/engine';
 
 const mocks = vi.hoisted(() => ({
   saveEditorStateDebounced: vi.fn(),
@@ -16,42 +17,38 @@ vi.mock('~/features/log/service', () => ({
 
 import {
   getActiveToolCategoryId,
-  getCurrentCanvasMargin,
   getCurrentPresetConfig,
-  getCurrentToolPreset,
   getPresetOf,
   getPrevActiveToolCategoryId,
-  getSelectedPreset,
   getSelectedPresetName,
   getToolCategory,
   isToolAllowedInCurrentLayer,
   setActiveToolCategory,
-  setActiveToolPreset,
   updateToolPresetConfig,
 } from '~/features/tools/ToolController';
 import { setToolStore, toolStore } from '~/stores/EditorStores';
-import { setProjectStore } from '~/stores/RuntimeProjectStore';
 
 describe('features/tools/ToolController', () => {
   beforeEach(() => {
     setToolStore('activeToolCategory', 'pen');
     setToolStore('prevActiveCategory', undefined);
-    setToolStore('tools', 'pen', 'presets', 'selected', 'default');
-    setToolStore('tools', 'pen', 'presets', 'options', 'default', 'size', 1);
-    setToolStore('tools', 'eraser', 'presets', 'selected', 'default');
-    setToolStore('tools', 'eraser', 'presets', 'options', 'default', 'size', 1);
-    setProjectStore('layers', 'layers', [
-      {
-        id: 'layer-1',
-        name: 'Layer 1',
-        kind: 'raster',
-        visible: true,
-        opacity: 1,
-        blendMode: BlendMode.normal,
-        surface: createEmptySurface('rgba8'),
-      },
-    ]);
-    setProjectStore('layers', 'state', 'activeLayerId', 'layer-1');
+    setToolStore('presets', 'pen', 'selected', 'default');
+    setToolStore('presets', 'pen', 'options', 'default', 'size', 1);
+    setToolStore('presets', 'eraser', 'selected', 'default');
+    setToolStore('presets', 'eraser', 'options', 'default', 'size', 1);
+    project.io.resetWithLayers(
+      [
+        {
+          id: 'layer-1',
+          name: 'Layer 1',
+          visible: true,
+          opacity: 1,
+          blendMode: BlendMode.normal,
+        },
+      ],
+      { width: 4, height: 4 }
+    );
+    project.layers.setActive('layer-1');
 
     mocks.saveEditorStateDebounced.mockReset();
     mocks.logSystemInfo.mockReset();
@@ -60,28 +57,25 @@ describe('features/tools/ToolController', () => {
   it('returns preset by tool id or category object', () => {
     const category = getToolCategory('pen');
 
-    expect(getPresetOf('pen', 'default')).toEqual(category.presets?.options.default);
-    expect(getPresetOf(category, 'default')).toEqual(category.presets?.options.default);
+    expect(getPresetOf('pen', 'default')).toEqual(toolStore.presets.pen?.options.default);
+    expect(getPresetOf(category, 'default')).toEqual(toolStore.presets.pen?.options.default);
     expect(getPresetOf('move', 'default')).toBeUndefined();
   });
 
-  it('returns selected preset when available', () => {
-    const penCategory = getToolCategory('pen');
-
-    expect(getSelectedPreset(penCategory)).toEqual(penCategory.presets?.options.default);
+  it('returns selected preset name when available', () => {
     expect(getSelectedPresetName('pen')).toBe('default');
-    expect(getSelectedPreset(getToolCategory('move'))).toBeUndefined();
+    expect(getSelectedPresetName('move')).toBeUndefined();
   });
 
-  it('returns active/previous tool ids and current tool preset', () => {
+  it('returns active/previous tool ids and current preset config', () => {
     expect(getActiveToolCategoryId()).toBe('pen');
     expect(getPrevActiveToolCategoryId()).toBeUndefined();
-    expect(getCurrentToolPreset()).toEqual(expect.objectContaining({ size: 1 }));
+    expect(getCurrentPresetConfig('pen')).toEqual(expect.objectContaining({ size: 1 }));
 
     setActiveToolCategory('eraser');
     expect(getActiveToolCategoryId()).toBe('eraser');
     expect(getPrevActiveToolCategoryId()).toBe('pen');
-    expect(getCurrentToolPreset()).toEqual(expect.objectContaining({ size: 1 }));
+    expect(getCurrentPresetConfig('eraser')).toEqual(expect.objectContaining({ size: 1 }));
   });
 
   it('updates active tool category and records previous category', () => {
@@ -107,37 +101,15 @@ describe('features/tools/ToolController', () => {
     expect(mocks.saveEditorStateDebounced).toHaveBeenCalledTimes(1);
   });
 
-  it('switches active preset name', () => {
-    setToolStore('tools', 'pen', 'presets', 'options', 'alt', { size: 6, shape: 'square' });
-
-    setActiveToolPreset('pen', 'alt');
-
-    expect(getSelectedPresetName('pen')).toBe('alt');
-    expect(getCurrentPresetConfig('pen')).toEqual(expect.objectContaining({ size: 6 }));
-  });
-
   it('returns undefined current preset config for tools without presets', () => {
     expect(getCurrentPresetConfig('move')).toBeUndefined();
   });
 
-  it('returns brush margin for pen and eraser presets', () => {
-    setToolStore('activeToolCategory', 'pen');
-    setToolStore('tools', 'pen', 'presets', 'options', 'default', 'size', 14);
-    expect(getCurrentCanvasMargin()).toBe(14);
-
-    setToolStore('activeToolCategory', 'eraser');
-    setToolStore('tools', 'eraser', 'presets', 'options', 'default', 'size', 5);
-    expect(getCurrentCanvasMargin()).toBe(5);
-
-    setToolStore('activeToolCategory', 'fill');
-    expect(getCurrentCanvasMargin()).toBe(0);
-  });
-
   it('checks current layer visible flag for tool availability', () => {
-    setProjectStore('layers', 'layers', (layers) => [{ ...layers[0], visible: true }]);
+    project.layers.setProps('layer-1', { visible: true }, { register: false });
     expect(isToolAllowedInCurrentLayer()).toBe(true);
 
-    setProjectStore('layers', 'layers', (layers) => [{ ...layers[0], visible: false }]);
+    project.layers.setProps('layer-1', { visible: false }, { register: false });
     expect(isToolAllowedInCurrentLayer()).toBe(false);
   });
 });

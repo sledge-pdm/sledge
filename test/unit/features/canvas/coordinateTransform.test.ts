@@ -1,10 +1,9 @@
 ﻿import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { project } from '~/engine';
 import { rotateInCenter, zoomTowardWindowPos } from '~/features/canvas';
-import { coordinateTransform } from '~/features/canvas/transform/CanvasPositionCalculator';
-import { UnifiedCoordinateTransform } from '~/features/canvas/transform/UnifiedCoordinateTransform';
+import { coordinateTransform, UnifiedCoordinateTransform } from '~/features/canvas/transform/UnifiedCoordinateTransform';
 import { defaultInteractStore, InteractStore } from '~/stores/editor/InteractStore';
 import { setInteractStore } from '~/stores/EditorStores';
-import { setProjectStore } from '~/stores/RuntimeProjectStore';
 import { WindowPos } from '~/types/CoordinateTypes';
 
 class DOMPointPolyfill {
@@ -126,7 +125,7 @@ describe('UnifiedCoordinateTransform (unit)', () => {
 
   beforeEach(() => {
     setInteractStore(buildInteract());
-    setProjectStore('canvas', 'size', { width: 800, height: 600 });
+    project.io.initNew({ width: 800, height: 600 });
     const element = { getBoundingClientRect: () => new DOMRect(0, 0, 0, 0) };
     (globalThis as any).document = { getElementById: () => element };
   });
@@ -170,27 +169,6 @@ describe('UnifiedCoordinateTransform (unit)', () => {
 
     expect(roundTrip.x).toBeCloseTo(original.x, 6);
     expect(roundTrip.y).toBeCloseTo(original.y, 6);
-  });
-
-  it('keeps no-zoom transforms stable across zoom changes', () => {
-    setInteractStore(
-      buildInteract({
-        zoom: 2,
-        offsetOrigin: { x: 5, y: 6 },
-        offset: { x: 1, y: 2 },
-      })
-    );
-
-    const transform = new UnifiedCoordinateTransform();
-    const pos = { x: 10, y: 20, __brand: 'CanvasPos' } as const;
-    const before = transform.canvasToWindowNoZoom(pos);
-
-    setInteractStore('zoom', 5);
-    transform.clearCache();
-
-    const after = transform.canvasToWindowNoZoom(pos);
-    expect(after.x).toBeCloseTo(before.x, 6);
-    expect(after.y).toBeCloseTo(before.y, 6);
   });
 
   it('matches matrix path when rotation and flips are neutral', () => {

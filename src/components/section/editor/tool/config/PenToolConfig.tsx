@@ -6,7 +6,7 @@ import ToolConfigRow from '~/components/section/editor/tool/config/common/ToolCo
 import { toolConfigForm } from '~/components/section/editor/tool/config/common/ToolConfigStyles';
 import ToolSizeInput from '~/components/section/editor/tool/config/common/ToolSizeInput';
 import { Consts } from '~/Consts';
-import { PenPresetConfig, TOOL_CATEGORIES } from '~/features/tools/Tools';
+import { PenPresetConfig, TOOL_CATEGORIES } from '~/features/tools/ToolTypes';
 import SizeHistoryRow from '../SizeHistoryRow';
 
 const penSizeContainer = css`

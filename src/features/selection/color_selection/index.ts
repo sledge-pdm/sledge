@@ -1,4 +1,3 @@
-export { hasMaskPixels, mergeSelectionMasks, selectColorRangeMask } from './mask';
 export {
   applyColorSelection,
   cancelColorSelectionPipette,
@@ -15,6 +14,5 @@ export {
   setColorSelectionThreshold,
   shouldRestoreToolAfterColorSelectionPipette,
   startColorSelectionPipette,
-  syncColorSelectionColorToCurrentColor,
 } from './service';
 export { colorSelectionStore } from './store';

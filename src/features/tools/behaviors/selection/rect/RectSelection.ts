@@ -1,31 +1,26 @@
+import { project } from '~/engine';
 import { selectionManager } from '~/features/selection/SelectionManager';
-import SelectionMask from '~/features/selection/SelectionMask';
 import { ToolArgs } from '~/features/tools/behaviors/ToolBehavior';
 import { SelectionBase } from '~/features/tools/behaviors/selection/SelectionBase';
-import { projectStore } from '~/stores/RuntimeProjectStore';
 import { SelectionEditMode } from '~/stores/editor/InteractStore';
 
 export class RectSelection extends SelectionBase {
   protected override perfSelectionKind = 'selection.rect';
   private baseMaskSnapshot: Uint8Array | undefined;
+  private scratchMask: Uint8Array | undefined;
   private width = 0;
   private height = 0;
 
   protected onStartSelection(args: ToolArgs, mode: SelectionEditMode) {
     this.startPosition = args.position;
+    const { width, height } = project.canvas.size;
+    this.width = width;
+    this.height = height;
+    if (width === 0 || height === 0) return;
+
     const back = selectionManager.getBack();
-    if (back) {
-      this.width = back.getWidth();
-      this.height = back.getHeight();
-      this.baseMaskSnapshot = new Uint8Array(back.getMask());
-    } else {
-      const width = projectStore.canvas.size.width ?? 0;
-      const height = projectStore.canvas.size.height ?? 0;
-      this.width = width;
-      this.height = height;
-      this.baseMaskSnapshot = undefined;
-    }
-    if (this.width === 0 || this.height === 0) return;
+    this.baseMaskSnapshot = back && back.length === width * height ? new Uint8Array(back) : undefined;
+    this.scratchMask = new Uint8Array(width * height);
     this.applyRectToSelection(args.position, mode);
   }
 
@@ -36,23 +31,23 @@ export class RectSelection extends SelectionBase {
   protected onEndSelection(_args: ToolArgs, _mode: SelectionEditMode) {
     selectionManager.commitFrontToBack({ label: 'selection change' });
     this.baseMaskSnapshot = undefined;
+    this.scratchMask = undefined;
   }
 
-  protected onCancelSelection(args: ToolArgs, mode: SelectionEditMode) {
+  protected onCancelSelection(_args: ToolArgs, _mode: SelectionEditMode) {
     selectionManager.clearFront();
     this.baseMaskSnapshot = undefined;
+    this.scratchMask = undefined;
   }
 
   private applyRectToSelection(position: { x: number; y: number }, mode: SelectionEditMode) {
-    if (this.width === 0 || this.height === 0) return;
+    if (this.width === 0 || this.height === 0 || !this.scratchMask) return;
 
-    let base: Uint8Array;
-    if (mode === 'replace') {
-      base = new Uint8Array(this.width * this.height);
-    } else if (this.baseMaskSnapshot) {
-      base = new Uint8Array(this.baseMaskSnapshot);
+    const mask = this.scratchMask;
+    if (mode !== 'replace' && this.baseMaskSnapshot) {
+      mask.set(this.baseMaskSnapshot);
     } else {
-      base = new Uint8Array(this.width * this.height);
+      mask.fill(0);
     }
 
     const sx = Math.max(0, Math.min(this.width - 1, Math.floor(this.startPosition.x)));
@@ -69,11 +64,9 @@ export class RectSelection extends SelectionBase {
     const fillEndOffset = x1 + 1;
     for (let y = y0; y <= y1; y++) {
       const row = y * this.width;
-      base.fill(writeValue, row + x0, row + fillEndOffset);
+      mask.fill(writeValue, row + x0, row + fillEndOffset);
     }
 
-    const front = new SelectionMask(this.width, this.height);
-    front.setMask(base);
-    selectionManager.setFront(front);
+    selectionManager.setFront(mask);
   }
 }

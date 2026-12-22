@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { project } from '~/engine';
 import { applyEffect } from '~/features/effect/Effects';
-import { historyManager, tryUndo } from '~/features/history';
+import { tryUndo } from '~/features/history';
 import { clearLayer, mergeToBelowLayer } from '~/features/layer/service';
 import { floatingMoveManager } from '~/features/selection/FloatingMoveManager';
 import { selectionManager } from '~/features/selection/SelectionManager';
-import SelectionMask from '~/features/selection/SelectionMask';
-import { setInteractStore, toolStore } from '~/stores/EditorStores';
+import { MoveTool } from '~/features/tools/behaviors/move/MoveTool';
+import { setInteractStore } from '~/stores/EditorStores';
 import { defaultInteractStore } from '~/stores/editor/InteractStore';
 import { disposeWebGLCanvas } from '../../../support/e2e';
 import { buildLayer, registerLayers, resetStore, setupWebGL } from '../history/helpers';
@@ -15,15 +15,10 @@ const args = (x: number, y: number) => ({
   layerId: 'layer-1',
   rawPosition: { x, y },
   position: { x, y },
-  color: [0, 0, 0, 255],
+  color: [0, 0, 0, 255] as [number, number, number, number],
 });
 
-type MoveTool = {
-  onStart: (args: any) => { shouldUpdate: boolean };
-  onMove: (args: any) => { shouldUpdate: boolean };
-};
-
-const newMoveTool = () => new (toolStore.tools.move.behavior.constructor as new () => MoveTool)();
+const newMoveTool = () => new MoveTool();
 
 /** a 3x2 layer whose top-left pixel is the one every assertion below follows around. */
 const RED_TOP_LEFT = () => new Uint8ClampedArray([255, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
@@ -35,7 +30,7 @@ describe('a move floating while something else edits (e2e)', () => {
     document.body.innerHTML = '';
     canvas = setupWebGL();
     resetStore([buildLayer('layer-1')], { width: 3, height: 2 });
-    historyManager.clearHistory();
+    project.history.clear();
     selectionManager.clearAll();
     floatingMoveManager.cancel();
     setInteractStore({ ...defaultInteractStore });
@@ -44,7 +39,7 @@ describe('a move floating while something else edits (e2e)', () => {
   afterEach(() => {
     floatingMoveManager.cancel();
     selectionManager.clearAll();
-    historyManager.clearHistory();
+    project.history.clear();
     disposeWebGLCanvas();
     canvas.remove();
   });
@@ -54,8 +49,8 @@ describe('a move floating while something else edits (e2e)', () => {
 
     // something in history to undo, so we can tell "the move was cancelled" apart from "nothing happened"
     project.layers.clear('layer-1', { register: true });
-    expect(historyManager.canUndo()).toBe(true);
-    expect(historyManager.getUndoStack().length).toBe(1);
+    expect(project.history.canUndo).toBe(true);
+    expect(project.history.getUndoRevisions().length).toBe(1);
 
     const tool = newMoveTool();
     tool.onStart(args(0, 0));
@@ -67,20 +62,20 @@ describe('a move floating while something else edits (e2e)', () => {
     // the move is gone and history has not moved: undoing the clear as well would have done two things to
     // the project for one keypress
     expect(floatingMoveManager.isMoving()).toBe(false);
-    expect(historyManager.getUndoStack().length).toBe(1);
+    expect(project.history.getUndoRevisions().length).toBe(1);
     expect(project.layers.readPixel('layer-1', 0, 0)).toEqual([0, 0, 0, 0]);
 
     tryUndo();
 
-    expect(historyManager.getUndoStack().length).toBe(0);
+    expect(project.history.getUndoRevisions().length).toBe(0);
     expect(project.layers.readPixel('layer-1', 0, 0)).toEqual([255, 0, 0, 255]);
   });
 
   it('keeps an edit that landed on the layer while the move was floating', () => {
     registerLayers([buildLayer('layer-1')], 3, 2, RED_TOP_LEFT());
 
-    const selection = new SelectionMask(3, 2);
-    selection.setFlag({ x: 0, y: 0 }, 1);
+    const selection = new Uint8Array(3 * 2);
+    selection[0] = 1;
     selectionManager.setBack(selection);
 
     const tool = newMoveTool();
@@ -142,11 +137,11 @@ describe('a move floating while something else edits (e2e)', () => {
     const tool = newMoveTool();
     tool.onStart(args(0, 0));
     tool.onMove(args(1, 1));
-    const entriesBefore = historyManager.getUndoStack().length;
+    const entriesBefore = project.history.getUndoRevisions().length;
 
     mergeToBelowLayer('layer-1');
 
-    expect(historyManager.getUndoStack().length).toBe(entriesBefore);
+    expect(project.history.getUndoRevisions().length).toBe(entriesBefore);
     expect(floatingMoveManager.isMoving()).toBe(true);
   });
 
@@ -168,6 +163,6 @@ describe('a move floating while something else edits (e2e)', () => {
 
     expect(floatingMoveManager.isMoving()).toBe(false);
     expect(floatingMoveManager.getTargetLayerId()).toBeUndefined();
-    expect(floatingMoveManager.getFloatingBuffer()).toBeUndefined();
+    expect(floatingMoveManager.getMove()).toBeUndefined();
   });
 });

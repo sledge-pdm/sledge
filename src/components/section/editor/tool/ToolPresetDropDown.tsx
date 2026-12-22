@@ -1,6 +1,6 @@
 import { Dropdown } from '@sledge-pdm/ui';
 import { Component } from 'solid-js';
-import { ToolCategoryId } from '~/features/tools/Tools';
+import { ToolCategoryId } from '~/features/tools/ToolTypes';
 import { setToolStore, toolStore } from '~/stores/EditorStores';
 
 interface Props {
@@ -8,7 +8,7 @@ interface Props {
 }
 
 const ToolPresetDropDown: Component<Props> = (props) => {
-  const presets = () => toolStore.tools[props.toolId].presets;
+  const presets = () => toolStore.presets[props.toolId];
   const selectedPreset = () => presets()?.selected;
 
   const presetOptions = () => {
@@ -22,7 +22,7 @@ const ToolPresetDropDown: Component<Props> = (props) => {
       options={presetOptions()}
       value={selectedPreset() ?? 'default'}
       onChange={(v) => {
-        setToolStore('tools', props.toolId, 'presets', 'selected', v);
+        setToolStore('presets', props.toolId, 'selected', v);
       }}
     />
   );

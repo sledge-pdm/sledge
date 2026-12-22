@@ -1,20 +1,15 @@
 import { css } from '@acab/ecsstatic';
 import { type Rect2D, TILE_SIZE } from '@sledge-pdm/engine';
-import createRAF, { targetFPS } from '@solid-primitives/raf';
-import { Component, createEffect, createSignal, onCleanup, onMount } from 'solid-js';
+import { Component, createEffect, on, onCleanup, onMount } from 'solid-js';
+import { canvasRenderRev, canvasSize, project } from '~/engine';
 import { coordinateTransform } from '~/features/canvas/transform/UnifiedCoordinateTransform';
 import { logSystemError, logSystemInfo } from '~/features/log/service';
 import { perfCollector } from '~/features/perf';
 import { initPerfRuntimeBridge } from '~/features/perf/runtimeBridge';
 import { interactStore } from '~/stores/EditorStores';
 import { globalConfig } from '~/stores/GlobalStores';
-import { getProjectVersion, projectStore } from '~/stores/RuntimeProjectStore';
-import { eventBus, Events } from '~/utils/EventBus';
 import { canvasRenderer, disposeCanvasRenderer, initCanvasRenderer } from '~/webgl/CanvasRenderer';
-
-export const notifyCanvasLayoutReady = (size: { width: number; height: number }) => {
-  eventBus.emit('canvas:layoutReady', { newSize: size });
-};
+import { getCanvasResumeRev, setCanvasRenderPaused } from '~/webgl/service';
 
 const webglCanvasStyle = css`
   position: absolute;
@@ -26,100 +21,117 @@ const WebGLCanvas: Component = () => {
   let canvasEl!: HTMLCanvasElement;
   let lastRenderedTiles: TileBounds | null = null;
 
-  const [updateRender, setUpdateRender] = createSignal(false);
+  let dirty = false;
+  let rafId = 0;
+  let lastRenderTime = 0;
+  let disposed = false;
 
-  const [isRunning, startRenderLoop, stopRenderLoop] = createRAF(
-    targetFPS(
-      () => {
-        const collecting = perfCollector.isCollecting();
+  const renderTick = (now: number) => {
+    rafId = 0;
+    if (disposed) return;
+
+    const collecting = perfCollector.isCollecting();
+    if (collecting) {
+      perfCollector.pollGpuTimer();
+    }
+
+    const fps = Number(globalConfig.performance.targetFPS) || 60;
+    const minIntervalMs = fps > 0 ? 1000 / fps : 0;
+    const elapsed = now - lastRenderTime;
+
+    if (dirty && (minIntervalMs <= 0 || elapsed >= minIntervalMs - 0.5)) {
+      dirty = false;
+      lastRenderTime = now;
+      const gpuBegan = collecting ? perfCollector.beginRenderFrameGpuQuery() : false;
+      const t0 = collecting ? performance.now() : 0;
+      try {
+        const { width, height } = project.canvas.size;
+        const visibleRect = computeVisibleCanvasRect(width, height, TILE_SIZE);
+        lastRenderedTiles = visibleRect ? rectToTileBounds(visibleRect, width, height) : null;
+        const stats = canvasRenderer?.render({ visibleRect });
+        if (gpuBegan) perfCollector.endRenderFrameGpuQuery();
         if (collecting) {
-          perfCollector.pollGpuTimer();
+          perfCollector.onRenderFrame({
+            rendered: true,
+            composeMs: performance.now() - t0,
+            stats,
+          });
         }
-        if (updateRender()) {
-          setUpdateRender(false);
-          const gpuBegan = collecting ? perfCollector.beginRenderFrameGpuQuery() : false;
-          const t0 = collecting ? performance.now() : 0;
-          try {
-            const { width, height } = projectStore.canvas.size;
-            const visibleRect = computeVisibleCanvasRect(width, height, TILE_SIZE);
-            lastRenderedTiles = visibleRect ? rectToTileBounds(visibleRect, width, height) : null;
-            const stats = canvasRenderer?.render({ visibleRect });
-            if (gpuBegan) perfCollector.endRenderFrameGpuQuery();
-            if (collecting) {
-              perfCollector.onRenderFrame({
-                rendered: true,
-                composeMs: performance.now() - t0,
-                stats,
-              });
-            }
-          } catch (error) {
-            if (gpuBegan) perfCollector.abortRenderFrameGpuQuery();
-            logSystemError('Failed to render WebGL frame.', { label: LOG_LABEL, details: [error] });
-          }
-        } else if (collecting) {
-          perfCollector.onRenderFrame({ rendered: false });
-        }
-      },
-      () => Number(globalConfig.performance.targetFPS) || 60
-    )
-  );
-
-  const handleCanvasLayoutReady = (e: Events['canvas:layoutReady']) => {
-    const { width, height } = e.newSize;
-    try {
-      canvasRenderer?.resize(width, height);
-    } catch (error) {
-      logSystemError('Failed to resize canvasRenderer after layout update', { label: LOG_LABEL, details: [error] });
+      } catch (error) {
+        if (gpuBegan) perfCollector.abortRenderFrameGpuQuery();
+        logSystemError('Failed to render WebGL frame.', { label: LOG_LABEL, details: [error] });
+      }
+    } else if (collecting) {
+      perfCollector.onRenderFrame({ rendered: false });
     }
-    setUpdateRender(true);
+
+    // Keep ticking only while dirty (waiting on targetFPS pacing) or perf monitoring is active.
+    if (dirty || perfCollector.isCollecting()) {
+      rafId = requestAnimationFrame(renderTick);
+    }
   };
 
-  const handleUpdateReqEvent = (_e: Events['webgl:requestUpdate']) => {
-    setUpdateRender(true);
+  const scheduleFrame = () => {
+    if (disposed || rafId !== 0) return;
+    rafId = requestAnimationFrame(renderTick);
   };
 
-  const handleResumeRequest = (_e: Events['webgl:requestResume']) => {
-    if (!isRunning()) {
-      init();
-    }
+  const markDirty = () => {
+    dirty = true;
+    scheduleFrame();
   };
 
   const init = () => {
-    const { width, height } = projectStore.canvas.size;
+    const { width, height } = project.canvas.size;
     try {
       initCanvasRenderer(canvasEl, { width, height });
-      setUpdateRender(true);
-      startRenderLoop();
-      logSystemInfo('Starting render loop', { label: LOG_LABEL, debugOnly: true });
+      setCanvasRenderPaused(false);
+      markDirty();
+      logSystemInfo('Initialized WebGLCanvas renderer', { label: LOG_LABEL, debugOnly: true });
     } catch (error) {
       logSystemError('Failed to initialize CanvasRenderer', { label: LOG_LABEL, details: [error] });
       disposeCanvasRenderer();
+      setCanvasRenderPaused(true);
     }
   };
 
   onMount(() => {
     initPerfRuntimeBridge();
     init();
-    eventBus.on('canvas:layoutReady', handleCanvasLayoutReady);
-    eventBus.on('webgl:requestUpdate', handleUpdateReqEvent);
-    eventBus.on('webgl:requestResume', handleResumeRequest);
   });
 
   createEffect(() => {
-    perfCollector.setEnabled(globalConfig.debug.showPerformanceMonitor);
+    const enabled = globalConfig.debug.showPerformanceMonitor;
+    perfCollector.setEnabled(enabled);
+    if (enabled) scheduleFrame();
   });
+
+  createEffect(
+    on(
+      getCanvasResumeRev,
+      () => {
+        if (!canvasRenderer || canvasRenderer.isDisposed()) {
+          init();
+        } else {
+          markDirty();
+        }
+      },
+      { defer: true }
+    )
+  );
 
   onCleanup(() => {
+    disposed = true;
+    if (rafId !== 0) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
     disposeCanvasRenderer();
-    stopRenderLoop();
-    eventBus.off('canvas:layoutReady', handleCanvasLayoutReady);
-    eventBus.off('webgl:requestUpdate', handleUpdateReqEvent);
-    eventBus.off('webgl:requestResume', handleResumeRequest);
   });
 
   createEffect(() => {
-    getProjectVersion();
-    setUpdateRender(true);
+    canvasRenderRev();
+    markDirty();
   });
 
   createEffect(() => {
@@ -133,10 +145,10 @@ const WebGLCanvas: Component = () => {
     interactStore.verticalFlipped;
 
     if (!lastRenderedTiles) return;
-    const { width, height } = projectStore.canvas.size;
+    const { width, height } = canvasSize();
     const tightVis = computeVisibleCanvasRect(width, height, 0);
     if (!tightVis) {
-      setUpdateRender(true);
+      markDirty();
       return;
     }
     const need = rectToTileBounds(tightVis, width, height);
@@ -146,13 +158,7 @@ const WebGLCanvas: Component = () => {
       need.tx1 > lastRenderedTiles.tx1 ||
       need.ty1 > lastRenderedTiles.ty1
     ) {
-      setUpdateRender(true);
-    }
-  });
-
-  createEffect(() => {
-    if (!isRunning()) {
-      eventBus.emit('webgl:renderPaused', {});
+      markDirty();
     }
   });
 
@@ -185,10 +191,8 @@ interface TileBounds {
 
 function computeVisibleCanvasRect(canvasW: number, canvasH: number, padPx: number): Rect2D | undefined {
   if (canvasW <= TILE_SIZE * 2 && canvasH <= TILE_SIZE * 2) return undefined;
-  const areaEl = document.getElementById('canvas-area');
-  if (!areaEl) return undefined;
-  const rect = areaEl.getBoundingClientRect();
-  if (rect.width <= 0 || rect.height <= 0) return undefined;
+  const rect = coordinateTransform.getCanvasAreaRect();
+  if (!rect || rect.width <= 0 || rect.height <= 0) return undefined;
 
   const corners = [
     coordinateTransform.windowToCanvasVec2({ x: rect.left, y: rect.top }),

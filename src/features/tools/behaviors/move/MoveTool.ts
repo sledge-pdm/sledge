@@ -1,12 +1,10 @@
-import { Vec2 } from '@sledge-pdm/engine';
+import { computeMaskBounds, Vec2 } from '@sledge-pdm/engine';
 import { project } from '~/engine';
 import { logUserInfo } from '~/features/log/service';
-import { FloatingBuffer, floatingMoveManager } from '~/features/selection/FloatingMoveManager';
+import { floatingMoveManager } from '~/features/selection/FloatingMoveManager';
 import { selectionManager } from '~/features/selection/SelectionManager';
-import SelectionMask from '~/features/selection/SelectionMask';
-import { extractSelectionBufferFromMask } from '~/features/selection/selectionBuffer';
+import { extractMaskedRgbaFromSurface } from '~/features/selection/selectionBuffer';
 import { ToolArgs, ToolBehavior, ToolResult } from '~/features/tools/behaviors/ToolBehavior';
-import { projectStore } from '~/stores/RuntimeProjectStore';
 
 export class MoveTool implements ToolBehavior {
   private startOffset: Vec2 = { x: 0, y: 0 };
@@ -17,7 +15,7 @@ export class MoveTool implements ToolBehavior {
       this.startMove();
     }
 
-    this.startOffset = floatingMoveManager.getFloatingBuffer()?.offset ?? { x: 0, y: 0 };
+    this.startOffset = floatingMoveManager.getOffset() ?? { x: 0, y: 0 };
     this.startPosition = args.position;
 
     return { shouldUpdate: false };
@@ -52,50 +50,41 @@ export class MoveTool implements ToolBehavior {
   }
 
   private startMove() {
-    const layerId = projectStore.layers.state.activeLayerId;
-    const width = projectStore.canvas.size.width;
-    const height = projectStore.canvas.size.height;
-    if (!layerId || !width || !height || !project.layers.get(layerId)) return;
+    const layerId = project.layers.activeId;
+    const canvasSize = project.canvas.size;
+    const layer = layerId ? project.layers.get(layerId) : undefined;
+    if (!layerId || !layer || !canvasSize.width || !canvasSize.height) return;
 
     const back = selectionManager.getBack();
-    const isSelectionMove = back && !back.isCleared();
-    let selection: SelectionMask;
-    if (isSelectionMove) {
-      selection = cloneMask(back);
-    } else {
-      selection = new SelectionMask(width, height);
-      selection.selectAll();
-    }
-    selectionManager.clearAll();
-    const floating = this.buildFloatingBufferFromSelection(layerId, selection);
-    if (!floating) {
-      selectionManager.setBack(selection);
+    if (back) {
+      const bbox = project.selection.getBounds() ?? computeMaskBounds(back, canvasSize.width, canvasSize.height);
+      if (!bbox) return;
+      const liftedMask = new Uint8Array(back);
+      const buffer = extractMaskedRgbaFromSurface(project.tiles, layer.surface, canvasSize, liftedMask, bbox);
+      selectionManager.clearAll();
+      floatingMoveManager.startMove({
+        targetLayerId: layerId,
+        buffer,
+        width: bbox.width,
+        height: bbox.height,
+        origin: { x: bbox.x, y: bbox.y },
+        offset: { x: 0, y: 0 },
+        liftedMask,
+      });
       return;
     }
-    floatingMoveManager.startMove(floating, 'selection', layerId, selection);
-  }
 
-  private buildFloatingBufferFromSelection(layerId: string, selection: SelectionMask): FloatingBuffer | undefined {
-    const { width, height } = projectStore.canvas.size;
-    const mask = selection.getMask();
-    const layerBuffer = project.layers.readRgba(layerId);
-    const extracted = extractSelectionBufferFromMask(layerBuffer, mask, width, height);
-    if (!extracted) return;
-
-    const { buffer, bbox } = extracted;
-
-    return {
+    const fullRect = { x: 0, y: 0, width: canvasSize.width, height: canvasSize.height };
+    const buffer = extractMaskedRgbaFromSurface(project.tiles, layer.surface, canvasSize, null, fullRect);
+    const liftedMask = new Uint8Array(canvasSize.width * canvasSize.height).fill(1);
+    floatingMoveManager.startMove({
+      targetLayerId: layerId,
       buffer,
+      width: canvasSize.width,
+      height: canvasSize.height,
+      origin: { x: 0, y: 0 },
       offset: { x: 0, y: 0 },
-      width: bbox.width,
-      height: bbox.height,
-      origin: { x: bbox.x, y: bbox.y },
-    };
+      liftedMask,
+    });
   }
 }
-
-const cloneMask = (mask: SelectionMask): SelectionMask => {
-  const cloned = new SelectionMask(mask.getWidth(), mask.getHeight());
-  cloned.setMask(new Uint8Array(mask.getMask()));
-  return cloned;
-};

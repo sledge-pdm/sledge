@@ -2,7 +2,6 @@ import { BlendMode } from '@sledge-pdm/engine';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getActiveFloatingMove, project } from '~/engine';
 import { selectionManager } from '~/features/selection/SelectionManager';
-import SelectionMask from '~/features/selection/SelectionMask';
 
 const mocks = vi.hoisted(() => ({
   requestCanvasRender: vi.fn(),
@@ -37,6 +36,12 @@ const makeBuffer = (width: number, height: number, color: [number, number, numbe
   return out;
 };
 
+const makeMask = (width: number, height: number, points: Array<{ x: number; y: number }>): Uint8Array => {
+  const mask = new Uint8Array(width * height);
+  for (const p of points) mask[p.y * width + p.x] = 1;
+  return mask;
+};
+
 describe('features/selection/FloatingMoveManager', () => {
   beforeEach(() => {
     project.io.resetWithLayers(
@@ -59,99 +64,80 @@ describe('features/selection/FloatingMoveManager', () => {
     mocks.logSystemError.mockReset();
   });
 
-  it('startMove(selection) opens a FloatingMove overlay without mutating committed layer', async () => {
-    const mask = new SelectionMask(3, 3);
-    mask.setFlag({ x: 1, y: 1 }, 1);
+  it('startMove opens a FloatingMove overlay without mutating committed layer', () => {
+    const mask = makeMask(3, 3, [{ x: 1, y: 1 }]);
 
-    await floatingMoveManager.startMove(
-      {
-        buffer: makeBuffer(1, 1, [255, 0, 0, 255]),
-        width: 1,
-        height: 1,
-        offset: { x: 0, y: 0 },
-        origin: { x: 1, y: 1 },
-      },
-      'selection',
-      'layer-1',
-      mask
-    );
+    floatingMoveManager.startMove({
+      targetLayerId: 'layer-1',
+      buffer: makeBuffer(1, 1, [255, 0, 0, 255]),
+      width: 1,
+      height: 1,
+      origin: { x: 1, y: 1 },
+      offset: { x: 0, y: 0 },
+      liftedMask: mask,
+    });
 
     expect(floatingMoveManager.isMoving()).toBe(true);
-    expect(floatingMoveManager.getState()).toBe('selection');
     expect(getActiveFloatingMove()?.kind).toBe('floatingMove');
     expect(pixelAt(project.layers.readRgba('layer-1'), 3, 1, 1)).toEqual([10, 20, 30, 255]);
     expect(mocks.requestCanvasRender).toHaveBeenCalledWith('floating-move');
   });
 
-  it('moveDelta and moveTo update floating offset', async () => {
-    await floatingMoveManager.startMove(
-      {
-        buffer: makeBuffer(1, 1, [255, 0, 0, 255]),
-        width: 1,
-        height: 1,
-        offset: { x: 1, y: 1 },
-      },
-      'pasted',
-      'layer-1'
-    );
+  it('moveTo updates floating offset', () => {
+    floatingMoveManager.startMove({
+      targetLayerId: 'layer-1',
+      buffer: makeBuffer(1, 1, [255, 0, 0, 255]),
+      width: 1,
+      height: 1,
+      offset: { x: 1, y: 1 },
+    });
 
-    await floatingMoveManager.moveDelta({ x: 2, y: -1 });
-    expect(floatingMoveManager.getOffset()).toEqual({ x: 3, y: 0 });
-
-    await floatingMoveManager.moveTo({ x: -2, y: 4 });
+    floatingMoveManager.moveTo({ x: -2, y: 4 });
     expect(floatingMoveManager.getOffset()).toEqual({ x: -2, y: 4 });
   });
 
-  it('commit(selection) atomically updates layer pixels + shifted selection mask and is undoable in one step', async () => {
-    const selection = new SelectionMask(3, 3);
-    selection.setFlag({ x: 0, y: 0 }, 1);
+  it('commit with liftedMask atomically updates layer pixels + shifted selection mask and is undoable in one step', () => {
+    const selection = makeMask(3, 3, [{ x: 0, y: 0 }]);
     selectionManager.setBack(selection);
 
-    await floatingMoveManager.startMove(
-      {
-        buffer: makeBuffer(1, 1, [255, 0, 0, 255]),
-        width: 1,
-        height: 1,
-        offset: { x: 1, y: 1 },
-        origin: { x: 0, y: 0 },
-      },
-      'selection',
-      'layer-1',
-      selection
-    );
+    floatingMoveManager.startMove({
+      targetLayerId: 'layer-1',
+      buffer: makeBuffer(1, 1, [255, 0, 0, 255]),
+      width: 1,
+      height: 1,
+      origin: { x: 0, y: 0 },
+      offset: { x: 1, y: 1 },
+      liftedMask: selection,
+    });
 
     floatingMoveManager.commit();
 
     const committed = project.layers.readRgba('layer-1');
     expect(pixelAt(committed, 3, 0, 0)).toEqual([0, 0, 0, 0]);
     expect(pixelAt(committed, 3, 1, 1)).toEqual([255, 0, 0, 255]);
-    expect(selectionManager.getBack()?.get({ x: 1, y: 1 })).toBe(1);
-    expect(selectionManager.getBack()?.get({ x: 0, y: 0 })).toBe(0);
+    expect(selectionManager.getBack()?.[1 * 3 + 1]).toBe(1);
+    expect(selectionManager.getBack()?.[0]).toBe(0);
     expect(floatingMoveManager.isMoving()).toBe(false);
 
     project.history.undo();
     const undone = project.layers.readRgba('layer-1');
     expect(pixelAt(undone, 3, 0, 0)).toEqual([10, 20, 30, 255]);
     expect(pixelAt(undone, 3, 1, 1)).toEqual([10, 20, 30, 255]);
-    expect(selectionManager.getBack()?.get({ x: 0, y: 0 })).toBe(1);
+    expect(selectionManager.getBack()?.[0]).toBe(1);
   });
 
-  it('commit(pasted) clears selection and composites pasted buffer', async () => {
-    const selection = new SelectionMask(3, 3);
-    selection.setFlag({ x: 2, y: 2 }, 1);
+  it('commit without liftedMask clears selection and composites buffer', () => {
+    const selection = makeMask(3, 3, [{ x: 2, y: 2 }]);
     selectionManager.setBack(selection);
 
-    await floatingMoveManager.startMove(
-      {
-        buffer: makeBuffer(1, 1, [255, 0, 0, 255]),
-        width: 1,
-        height: 1,
-        origin: { x: 0, y: 0 },
-        offset: { x: 1, y: 2 },
-      },
-      'pasted',
-      'layer-1'
-    );
+    floatingMoveManager.startMove({
+      targetLayerId: 'layer-1',
+      buffer: makeBuffer(1, 1, [255, 0, 0, 255]),
+      width: 1,
+      height: 1,
+      origin: { x: 0, y: 0 },
+      offset: { x: 1, y: 2 },
+    });
 
     floatingMoveManager.commit();
 
@@ -162,34 +148,29 @@ describe('features/selection/FloatingMoveManager', () => {
     expect(floatingMoveManager.isMoving()).toBe(false);
   });
 
-  it('cancel(selection) restores original floating area and clears overlay', async () => {
-    const initial = new SelectionMask(3, 3);
-    initial.setFlag({ x: 1, y: 0 }, 1);
+  it('cancel restores original lifted mask and clears overlay', () => {
+    const initial = makeMask(3, 3, [{ x: 1, y: 0 }]);
 
-    await floatingMoveManager.startMove(
-      {
-        buffer: makeBuffer(1, 1, [255, 255, 255, 255]),
-        width: 1,
-        height: 1,
-        offset: { x: 1, y: 1 },
-      },
-      'selection',
-      'layer-1',
-      initial
-    );
+    floatingMoveManager.startMove({
+      targetLayerId: 'layer-1',
+      buffer: makeBuffer(1, 1, [255, 255, 255, 255]),
+      width: 1,
+      height: 1,
+      offset: { x: 1, y: 1 },
+      liftedMask: initial,
+    });
 
     selectionManager.clearAll();
     floatingMoveManager.cancel();
 
     expect(getActiveFloatingMove()).toBeNull();
-    expect(selectionManager.getBack()?.get({ x: 1, y: 0 })).toBe(1);
-    expect(selectionManager.getBack()?.get({ x: 2, y: 1 })).toBe(0);
+    expect(selectionManager.getBack()?.[1]).toBe(1);
+    expect(selectionManager.getBack()?.[1 * 3 + 2]).toBe(0);
     expect(floatingMoveManager.isMoving()).toBe(false);
   });
 
-  it('logs error when move/commit is called without active move', async () => {
-    await floatingMoveManager.moveDelta({ x: 1, y: 1 });
-    await floatingMoveManager.moveTo({ x: 3, y: 3 });
+  it('logs error when moveTo/commit is called without active move', () => {
+    floatingMoveManager.moveTo({ x: 3, y: 3 });
     floatingMoveManager.commit();
 
     expect(mocks.logSystemError).toHaveBeenCalled();

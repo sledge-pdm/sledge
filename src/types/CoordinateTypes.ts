@@ -55,18 +55,6 @@ export interface CoordinateTransform {
   /** キャンバス座標 → ウィンドウ座標（オーバーレイ用・ページ絶対座標） */
   canvasToWindowForOverlay(pos: CanvasPos): WindowPos;
 
-  /** ウィンドウ座標 → キャンバス座標（オーバーレイ用・ページ絶対座標） */
-  windowToCanvasForOverlay(pos: WindowPos): CanvasPos;
-
-  /** キャンバス座標 → ウィンドウ座標（ズーム除外） */
-  canvasToWindowNoZoom(pos: CanvasPos): WindowPos;
-
-  /** ウィンドウ座標 → キャンバス座標（ズーム除外） */
-  windowToCanvasNoZoom(pos: WindowPos): CanvasPos;
-
   /** 現在の変換行列を取得 */
   getTransformMatrix(): DOMMatrix;
-
-  /** 変換行列の逆行列を取得 */
-  getInverseMatrix(): DOMMatrix;
 }

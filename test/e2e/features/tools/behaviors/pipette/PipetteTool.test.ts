@@ -1,8 +1,8 @@
 import { RGBA, RGBAToHex } from '@sledge-pdm/engine';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { project } from '~/engine';
 import { currentColor } from '~/features/color';
 import { PaletteType } from '~/features/color/palette';
-import { historyManager } from '~/features/history';
 import { PipetteTool } from '~/features/tools/behaviors/pipette/PipetteTool';
 import { colorStore, interactStore, setColorStore, setInteractStore } from '~/stores/EditorStores';
 import { disposeWebGLCanvas } from '../../../../../support/e2e';
@@ -25,7 +25,7 @@ describe('PipetteTool (e2e)', () => {
     canvas = setupWebGL();
 
     resetStore([buildLayer('layer-1')], { width: 2, height: 1 });
-    historyManager.clearHistory();
+    project.history.clear();
     setInteractStore('isPointerOnCanvas', false);
     setColorStore('currentPalette', PaletteType.primary);
     setColorStore('palettes', PaletteType.primary, [1, 2, 3, 255]);
@@ -33,7 +33,7 @@ describe('PipetteTool (e2e)', () => {
   });
 
   afterEach(() => {
-    historyManager.clearHistory();
+    project.history.clear();
     disposeWebGLCanvas();
     canvas.remove();
   });
@@ -47,7 +47,7 @@ describe('PipetteTool (e2e)', () => {
 
     expect(currentColor()).toEqual([1, 2, 3, 255]);
     expect(colorStore.history).toEqual([]);
-    expect(historyManager.canUndo()).toBe(false);
+    expect(project.history.canUndo).toBe(false);
     expect(result).toEqual({
       shouldUpdate: false,
       shouldReturnToPrevTool: true,
@@ -65,8 +65,8 @@ describe('PipetteTool (e2e)', () => {
 
     expect(currentColor()).toEqual(picked);
     expect(colorStore.history[0]).toEqual(picked);
-    expect(historyManager.canUndo()).toBe(true);
-    const label = historyManager.getUndoStack().at(-1)?.label;
+    expect(project.history.canUndo).toBe(true);
+    const label = project.history.getUndoRevisions().at(-1)?.label;
     expect(label).toContain(`#${RGBAToHex([1, 2, 3, 255])}`);
     expect(label).toContain(`#${RGBAToHex(picked)}`);
     expect(result).toEqual({

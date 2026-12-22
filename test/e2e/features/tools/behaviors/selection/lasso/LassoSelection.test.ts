@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { historyManager } from '~/features/history';
+import { project } from '~/engine';
 import { selectionManager } from '~/features/selection/SelectionManager';
+import { LassoSelection } from '~/features/tools/behaviors/selection/lasso/LassoSelection';
 import { defaultInteractStore } from '~/stores/editor/InteractStore';
-import { setInteractStore, setToolStore, toolStore } from '~/stores/EditorStores';
+import { setInteractStore, setToolStore } from '~/stores/EditorStores';
 import { disposeWebGLCanvas } from '../../../../../../support/e2e';
 import { buildLayer, registerLayers, resetStore, setupWebGL } from '../../../../history/helpers';
 
@@ -10,7 +11,7 @@ const args = (x: number, y: number, event?: PointerEvent) => ({
   layerId: 'layer-1',
   rawPosition: { x, y },
   position: { x, y },
-  color: [0, 0, 0, 255],
+  color: [0, 0, 0, 255] as [number, number, number, number],
   event,
   presetName: 'default',
 });
@@ -23,31 +24,25 @@ describe('LassoSelection (e2e)', () => {
     document.body.innerHTML = '';
     canvas = setupWebGL();
     resetStore([buildLayer('layer-1')], { width: 6, height: 6 });
-    historyManager.clearHistory();
+    project.history.clear();
     selectionManager.clearAll();
     now = 0;
     setInteractStore({ ...defaultInteractStore, selectionEditMode: 'replace' });
-    setToolStore('tools', 'lassoSelection', 'presets', 'options', 'default', { fillMode: 'nonzero' });
+    setToolStore('presets', 'lassoSelection', 'options', 'default', { fillMode: 'nonzero' });
     vi.spyOn(performance, 'now').mockImplementation(() => now);
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
     selectionManager.clearAll();
-    historyManager.clearHistory();
+    project.history.clear();
     disposeWebGLCanvas();
     canvas.remove();
   });
 
   it('builds polygon preview from drag points and commits selection on end', () => {
     registerLayers([buildLayer('layer-1')], 6, 6, new Uint8ClampedArray(6 * 6 * 4));
-    const ToolCtor = toolStore.tools.lassoSelection.behavior.constructor as new () => {
-      onStart: (args: any) => { shouldUpdate: boolean };
-      onMove: (args: any) => { shouldUpdate: boolean };
-      onEnd: (args: any) => { shouldUpdate: boolean };
-      getPath: () => string;
-    };
-    const tool = new ToolCtor();
+    const tool = new LassoSelection();
 
     tool.onStart(args(1, 1));
     now = 20;
@@ -58,34 +53,29 @@ describe('LassoSelection (e2e)', () => {
     tool.onMove(args(1, 4));
 
     expect(tool.getPath()).toContain('M 1 1');
-    const frontBox = selectionManager.getFront()?.getBoundBox();
+    const frontBox = selectionManager.getBounds();
     expect(frontBox).toBeDefined();
-    expect(frontBox?.left).toBe(1);
-    expect(frontBox?.top).toBe(1);
-    expect(frontBox?.right).toBeGreaterThanOrEqual(3);
-    expect(frontBox?.bottom).toBeGreaterThanOrEqual(3);
+    expect(frontBox?.x).toBe(1);
+    expect(frontBox?.y).toBe(1);
+    expect(frontBox!.x + frontBox!.width - 1).toBeGreaterThanOrEqual(3);
+    expect(frontBox!.y + frontBox!.height - 1).toBeGreaterThanOrEqual(3);
 
     tool.onEnd(args(1, 4));
 
     expect(selectionManager.getFront()).toBeUndefined();
-    const backBox = selectionManager.getBack()?.getBoundBox();
+    const backBox = selectionManager.getBounds();
     expect(backBox).toBeDefined();
-    expect(backBox?.left).toBe(1);
-    expect(backBox?.top).toBe(1);
-    expect(backBox?.right).toBeGreaterThanOrEqual(3);
-    expect(backBox?.bottom).toBeGreaterThanOrEqual(3);
-    expect(selectionManager.getBack()?.getMask()[2 * 6 + 2]).toBe(1);
-    expect(historyManager.canUndo()).toBe(true);
+    expect(backBox?.x).toBe(1);
+    expect(backBox?.y).toBe(1);
+    expect(backBox!.x + backBox!.width - 1).toBeGreaterThanOrEqual(3);
+    expect(backBox!.y + backBox!.height - 1).toBeGreaterThanOrEqual(3);
+    expect(selectionManager.getBack()?.[2 * 6 + 2]).toBe(1);
+    expect(project.history.canUndo).toBe(true);
   });
 
   it('throttles move updates under update interval', () => {
     registerLayers([buildLayer('layer-1')], 6, 6, new Uint8ClampedArray(6 * 6 * 4));
-    const ToolCtor = toolStore.tools.lassoSelection.behavior.constructor as new () => {
-      onStart: (args: any) => { shouldUpdate: boolean };
-      onMove: (args: any) => { shouldUpdate: boolean };
-      getPoints: () => number[];
-    };
-    const tool = new ToolCtor();
+    const tool = new LassoSelection();
 
     tool.onStart(args(1, 1));
     now = 5;
@@ -101,13 +91,7 @@ describe('LassoSelection (e2e)', () => {
 
   it('cancel clears preview and leaves selection uncommitted', () => {
     registerLayers([buildLayer('layer-1')], 6, 6, new Uint8ClampedArray(6 * 6 * 4));
-    const ToolCtor = toolStore.tools.lassoSelection.behavior.constructor as new () => {
-      onStart: (args: any) => { shouldUpdate: boolean };
-      onMove: (args: any) => { shouldUpdate: boolean };
-      onCancel: (args: any) => { shouldUpdate: boolean };
-      getPath: () => string;
-    };
-    const tool = new ToolCtor();
+    const tool = new LassoSelection();
 
     tool.onStart(args(1, 1));
     now = 20;
@@ -118,6 +102,6 @@ describe('LassoSelection (e2e)', () => {
     expect(tool.getPath()).toBe('');
     expect(selectionManager.getFront()).toBeUndefined();
     expect(selectionManager.getBack()).toBeUndefined();
-    expect(historyManager.canUndo()).toBe(false);
+    expect(project.history.canUndo).toBe(false);
   });
 });

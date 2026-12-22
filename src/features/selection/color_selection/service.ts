@@ -1,13 +1,11 @@
-import type { RGBA } from '@sledge-pdm/engine';
+import { combineSelectionMasks, hasMaskPixels, selectColorRangeMask, type RGBA } from '@sledge-pdm/engine';
 import { project } from '~/engine';
 import { currentColor } from '~/features/color';
 import { logUserInfo, logUserWarn } from '~/features/log/service';
 import { perfCollector } from '~/features/perf';
 import { selectionManager } from '~/features/selection/SelectionManager';
-import SelectionMask from '~/features/selection/SelectionMask';
 import { getActiveToolCategoryId, setActiveToolCategory } from '~/features/tools/ToolController';
-import { TOOL_CATEGORIES } from '~/features/tools/Tools';
-import { hasMaskPixels, mergeSelectionMasks, selectColorRangeMask } from './mask';
+import { TOOL_CATEGORIES } from '~/features/tools/ToolTypes';
 import { colorSelectionStore, createDefaultColorSelectionState, setColorSelectionStore } from './store';
 import type { ColorSelectionMode, ColorSelectionTarget } from './types';
 
@@ -125,12 +123,12 @@ export function applyColorSelection() {
       const mask = selectColorRangeMask(buffer, width, height, colorSelectionStore.targetColor, colorSelectionStore.threshold);
       const currentMask = project.selection.getBinaryMask();
       const baseMask = currentMask && currentMask.length === width * height ? currentMask : undefined;
-      const mergedMask = mergeSelectionMasks(baseMask, mask, colorSelectionStore.mode);
+      const mergedMask = combineSelectionMasks(baseMask, mask, colorSelectionStore.mode);
       const hasPixels = hasMaskPixels(mergedMask);
       if (op) op.addPhase('computeMask', performance.now() - tMask0);
 
       const tCommit0 = op ? performance.now() : 0;
-      selectionManager.commitBack(hasPixels ? new SelectionMask(width, height, mergedMask) : undefined, {
+      selectionManager.commitBack(hasPixels ? mergedMask : undefined, {
         label: 'color selection',
       });
       if (op) op.addPhase('commit', performance.now() - tCommit0);
@@ -155,10 +153,6 @@ export function resetColorSelectionState() {
   setColorSelectionStore('threshold', defaults.threshold);
   setColorSelectionStore('targetColor', cloneColor(currentColor()));
   setColorSelectionStore('restoreToolId', defaults.restoreToolId);
-}
-
-export function syncColorSelectionColorToCurrentColor() {
-  setColorSelectionTargetColor(currentColor());
 }
 
 function cloneColor(color: RGBA): RGBA {

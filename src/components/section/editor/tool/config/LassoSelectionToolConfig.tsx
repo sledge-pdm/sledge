@@ -4,7 +4,7 @@ import { SelectionModeSelector } from '~/components/section/editor/tool/config/c
 import { ToolConfigProps } from '~/components/section/editor/tool/config/common/ToolConfigProps';
 import ToolConfigRow from '~/components/section/editor/tool/config/common/ToolConfigRow';
 import { toolConfigForm } from '~/components/section/editor/tool/config/common/ToolConfigStyles';
-import { LassoSelectionPresetConfig } from '~/features/tools/Tools';
+import { LassoSelectionPresetConfig } from '~/features/tools/ToolTypes';
 
 const LassoSelectionToolConfig: Component<ToolConfigProps<LassoSelectionPresetConfig>> = (props) => {
   return (

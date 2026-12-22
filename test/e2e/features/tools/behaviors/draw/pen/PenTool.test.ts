@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { project } from '~/engine';
-import { historyManager } from '~/features/history';
+import { PenTool } from '~/features/tools/behaviors/draw/pen/PenTool';
 import { setToolStore, toolStore } from '~/stores/EditorStores';
 import { setGlobalConfig } from '~/stores/GlobalStores';
 import { disposeWebGLCanvas } from '../../../../../../support/e2e';
@@ -31,25 +31,20 @@ describe('PenTool (e2e)', () => {
     document.body.innerHTML = '';
     canvas = setupWebGL();
     resetStore([buildLayer('layer-1')], { width: 5, height: 5 });
-    historyManager.clearHistory();
+    project.history.clear();
     setGlobalConfig('editor', 'useRawMove', false);
-    setToolStore('tools', 'pen', 'presets', 'options', 'default', { size: 1, shape: 'circle' });
+    setToolStore('presets', 'pen', 'options', 'default', { size: 1, shape: 'circle' });
   });
 
   afterEach(() => {
-    historyManager.clearHistory();
+    project.history.clear();
     disposeWebGLCanvas();
     canvas.remove();
   });
 
   it('draws a stroke to active layer and registers history on end', () => {
     registerLayers([buildLayer('layer-1')], 5, 5, new Uint8ClampedArray(5 * 5 * 4));
-    const ToolCtor = toolStore.tools.pen.behavior.constructor as new () => {
-      onStart: (args: any) => { shouldUpdate: boolean };
-      onMove: (args: any) => { shouldUpdate: boolean };
-      onEnd: (args: any) => { shouldUpdate: boolean };
-    };
-    const tool = new ToolCtor();
+    const tool = new PenTool();
 
     const start = tool.onStart(args(1, 1, [255, 0, 0, 255]));
     const move = tool.onMove(args(3, 3, [255, 0, 0, 255]));
@@ -59,34 +54,24 @@ describe('PenTool (e2e)', () => {
     expect(move).toEqual({ shouldUpdate: true });
     expect(end).toEqual({ shouldUpdate: true });
     expect(countOpaquePixels('layer-1', 5, 5)).toBeGreaterThan(0);
-    expect(historyManager.canUndo()).toBe(true);
+    expect(project.history.canUndo).toBe(true);
   });
 
   it('adds used brush size to size history when stroke starts', () => {
     registerLayers([buildLayer('layer-1')], 5, 5, new Uint8ClampedArray(5 * 5 * 4));
-    setToolStore('tools', 'pen', 'presets', 'options', 'default', { size: 4, shape: 'circle', sizeHistory: [1, 2] });
-    const ToolCtor = toolStore.tools.pen.behavior.constructor as new () => {
-      onStart: (args: any) => { shouldUpdate: boolean };
-      onEnd: (args: any) => { shouldUpdate: boolean };
-    };
-    const tool = new ToolCtor();
+    setToolStore('presets', 'pen', 'options', 'default', { size: 4, shape: 'circle', sizeHistory: [1, 2] });
+    const tool = new PenTool();
 
     tool.onStart(args(2, 2, [0, 255, 0, 255]));
     tool.onEnd(args(2, 2, [0, 255, 0, 255]));
 
-    expect(toolStore.tools.pen.presets?.options.default.sizeHistory).toEqual([4, 1, 2]);
+    expect(toolStore.presets.pen?.options.default.sizeHistory).toEqual([4, 1, 2]);
   });
 
   it('uses onRawMove for drawing when useRawMove is enabled', () => {
     registerLayers([buildLayer('layer-1')], 5, 5, new Uint8ClampedArray(5 * 5 * 4));
     setGlobalConfig('editor', 'useRawMove', true);
-    const ToolCtor = toolStore.tools.pen.behavior.constructor as new () => {
-      onStart: (args: any) => { shouldUpdate: boolean };
-      onMove: (args: any) => { shouldUpdate: boolean };
-      onRawMove: (args: any) => { shouldUpdate: boolean };
-      onEnd: (args: any) => { shouldUpdate: boolean };
-    };
-    const tool = new ToolCtor();
+    const tool = new PenTool();
 
     const start = tool.onStart(args(0, 0, [255, 0, 0, 255]));
     const move = tool.onMove(args(1, 1, [255, 0, 0, 255]));
@@ -109,11 +94,7 @@ describe('PenTool (e2e)', () => {
       filled[i * 4 + 3] = 255;
     }
     registerLayers([buildLayer('layer-1')], 5, 5, filled);
-    const ToolCtor = toolStore.tools.pen.behavior.constructor as new () => {
-      onStart: (args: any) => { shouldUpdate: boolean };
-      onEnd: (args: any) => { shouldUpdate: boolean };
-    };
-    const tool = new ToolCtor();
+    const tool = new PenTool();
     const before = countOpaquePixels('layer-1', 5, 5);
 
     const start = tool.onStart(args(2, 2, [255, 0, 0, 255], { buttons: 2 } as PointerEvent));
@@ -126,10 +107,7 @@ describe('PenTool (e2e)', () => {
   });
 
   it('returns no-op when target layer does not exist', () => {
-    const ToolCtor = toolStore.tools.pen.behavior.constructor as new () => {
-      onStart: (args: any) => { shouldUpdate: boolean };
-    };
-    const tool = new ToolCtor();
+    const tool = new PenTool();
 
     const start = tool.onStart(args(1, 1, [255, 0, 0, 255], undefined, 'missing-layer'));
 

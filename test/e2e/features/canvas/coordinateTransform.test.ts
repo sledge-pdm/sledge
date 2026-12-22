@@ -1,9 +1,9 @@
 ﻿import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { project } from '~/engine';
 import { zoomTowardAreaCenter, zoomTowardWindowPos } from '~/features/canvas/service';
 import { coordinateTransform, UnifiedCoordinateTransform } from '~/features/canvas/transform/UnifiedCoordinateTransform';
 import { defaultInteractStore, InteractStore } from '~/stores/editor/InteractStore';
 import { interactStore, setInteractStore } from '~/stores/EditorStores';
-import { setProjectStore } from '~/stores/RuntimeProjectStore';
 import { CanvasPos } from '~/types/CoordinateTypes';
 
 // createStore owns the default object; preserve a pristine snapshot for each case.
@@ -41,7 +41,7 @@ describe('UnifiedCoordinateTransform (e2e)', () => {
     document.body.innerHTML = '';
     document.body.style.margin = '0';
     canvasArea = createCanvasArea(rect);
-    setProjectStore('canvas', 'size', { width: 500, height: 400 });
+    project.io.initNew({ width: 500, height: 400 });
     setInteractStore(buildInteract());
     coordinateTransform.clearCache();
   });
@@ -94,24 +94,20 @@ describe('UnifiedCoordinateTransform (e2e)', () => {
     { name: 'vertical flip', change: () => setInteractStore('verticalFlipped', true) },
     { name: 'pan', change: () => setInteractStore('offset', { x: 32, y: -19 }) },
     { name: 'origin', change: () => setInteractStore('offsetOrigin', { x: 64, y: 21 }) },
-    { name: 'canvas size', change: () => setProjectStore('canvas', 'size', { width: 710, height: 315 }) },
+    { name: 'canvas size', change: () => project.io.initNew({ width: 710, height: 315 }) },
   ];
 
-  for (const noZoom of [false, true]) {
-    it.each(stateChanges)(`refreshes the ${noZoom ? 'no-zoom ' : ''}inverse after $name without a forward call or clearCache`, ({ change }) => {
-      setInteractStore('rotation', 30);
-      const transform = new UnifiedCoordinateTransform();
-      const point = CanvasPos.create(123.5, 87.25);
-      const forward = (t: UnifiedCoordinateTransform) => (noZoom ? t.canvasToWindowNoZoom(point) : t.canvasToWindow(point));
-      const inverse = (p: ReturnType<typeof forward>) => (noZoom ? transform.windowToCanvasNoZoom(p) : transform.windowToCanvas(p));
-      inverse(forward(transform));
+  it.each(stateChanges)('refreshes the inverse after $name without a forward call or clearCache', ({ change }) => {
+    setInteractStore('rotation', 30);
+    const transform = new UnifiedCoordinateTransform();
+    const point = CanvasPos.create(123.5, 87.25);
+    transform.windowToCanvas(transform.canvasToWindow(point));
 
-      change();
-      const result = inverse(forward(new UnifiedCoordinateTransform()));
-      expect(result.x).toBeCloseTo(point.x, 3);
-      expect(result.y).toBeCloseTo(point.y, 3);
-    });
-  }
+    change();
+    const result = transform.windowToCanvas(new UnifiedCoordinateTransform().canvasToWindow(point));
+    expect(result.x).toBeCloseTo(point.x, 3);
+    expect(result.y).toBeCloseTo(point.y, 3);
+  });
 
   const orientations = [
     { rotation: 0, horizontalFlipped: false, verticalFlipped: false },

@@ -3,9 +3,8 @@ import { Vec2 } from '@sledge-pdm/engine';
 import { clsx, color } from '@sledge-pdm/ui';
 import { Component, createEffect, createMemo, createSignal, For, onMount, Show } from 'solid-js';
 import { previewMaskManager } from '~/features/tools/behaviors/draw/PreviewMaskManager';
-import { getCurrentPresetConfig, updateToolPresetConfig } from '~/features/tools/ToolController';
-import { DEFAULT_PRESET, EraserPresetConfig, PenPresetConfig } from '~/features/tools/Tools';
-import { toolStore } from '~/stores/EditorStores';
+import { getCurrentPresetConfig, getSelectedPresetName, updateToolPresetConfig } from '~/features/tools/ToolController';
+import { DEFAULT_PRESET, EraserPresetConfig, PenPresetConfig } from '~/features/tools/ToolTypes';
 import { showContextMenu } from '~/utils/contextMenu';
 import { ContextMenuItems } from '~/utils/ContextMenuItems';
 
@@ -82,7 +81,7 @@ const SizeHistoryRow: Component<Props> = (props) => {
                   e.preventDefault();
                   e.stopImmediatePropagation();
 
-                  updateToolPresetConfig(props.categoryId, toolStore.tools[props.categoryId].presets?.selected ?? DEFAULT_PRESET, 'size', size);
+                  updateToolPresetConfig(props.categoryId, getSelectedPresetName(props.categoryId) ?? DEFAULT_PRESET, 'size', size);
                 }}
                 onContextMenu={(e) => {
                   e.preventDefault();
@@ -97,7 +96,7 @@ const SizeHistoryRow: Component<Props> = (props) => {
                           const removedHistory = preset().sizeHistory?.filter((s) => s !== size);
                           updateToolPresetConfig(
                             props.categoryId,
-                            toolStore.tools[props.categoryId].presets?.selected ?? DEFAULT_PRESET,
+                            getSelectedPresetName(props.categoryId) ?? DEFAULT_PRESET,
                             'sizeHistory',
                             removedHistory
                           );
@@ -106,12 +105,7 @@ const SizeHistoryRow: Component<Props> = (props) => {
                       {
                         ...ContextMenuItems.BaseClear,
                         onSelect: () => {
-                          updateToolPresetConfig(
-                            props.categoryId,
-                            toolStore.tools[props.categoryId].presets?.selected ?? DEFAULT_PRESET,
-                            'sizeHistory',
-                            []
-                          );
+                          updateToolPresetConfig(props.categoryId, getSelectedPresetName(props.categoryId) ?? DEFAULT_PRESET, 'sizeHistory', []);
                         },
                       },
                     ],

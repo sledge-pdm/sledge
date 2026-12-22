@@ -3,10 +3,10 @@ import { Vec2 } from '@sledge-pdm/engine';
 import { batch, Component, createSignal, onCleanup, onMount } from 'solid-js';
 import CanvasAreaInteract from '~/components/canvas/CanvasAreaInteract';
 import { VERBOSE_LOG_ENABLED } from '~/Consts';
-import { setActiveStrokeFinalizer } from '~/engine';
+import { canvasSize, project, setActiveStrokeFinalizer } from '~/engine';
 import { isBusy } from '~/features/busy';
 import CanvasToolOperator, { DrawState } from '~/features/canvas/CanvasToolOperator';
-import { getCanvasMousePosition, getWindowMousePosition } from '~/features/canvas/transform/CanvasPositionCalculator';
+import { coordinateTransform } from '~/features/canvas/transform/UnifiedCoordinateTransform';
 import { clipboardCopy, clipboardCut } from '~/features/io/clipboard/ClipboardActions';
 import { activeLayer } from '~/features/layer';
 import { logSystemInfo, logSystemWarn, logUserError } from '~/features/log/service';
@@ -14,10 +14,9 @@ import { perfCollector } from '~/features/perf';
 import { floatingMoveManager } from '~/features/selection/FloatingMoveManager';
 import { convertSelectionToImage, deleteSelectedArea, invertSelectionArea, isPositionWithinSelection } from '~/features/selection/service';
 import { getActiveToolCategory } from '~/features/tools/ToolController';
-import { TOOLS_ALLOWED_IN_MOVE_MODE } from '~/features/tools/Tools';
+import { TOOL_CATEGORIES } from '~/features/tools/ToolTypes';
 import { interactStore, setInteractStore, toolStore } from '~/stores/EditorStores';
 import { globalConfig } from '~/stores/GlobalStores';
-import { projectStore } from '~/stores/RuntimeProjectStore';
 import { showContextMenu } from '~/utils/contextMenu';
 import { ContextMenuItems } from '~/utils/ContextMenuItems';
 import { window as platformWindow, UnlistenFn } from '~/utils/platform';
@@ -28,6 +27,20 @@ const strokeArea = css`
   pointer-events: all;
   z-index: var(--zindex-interact-area);
 `;
+
+function getWindowMousePosition(e: MouseEvent | PointerEvent | TouchEvent): Vec2 {
+  if ('clientX' in e && 'clientY' in e) {
+    return { x: e.clientX, y: e.clientY };
+  }
+  if ('touches' in e && e.touches.length > 0) {
+    return { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  }
+  return { x: 0, y: 0 };
+}
+
+function getCanvasMousePosition(e: MouseEvent | PointerEvent | TouchEvent): Vec2 {
+  return coordinateTransform.windowToCanvasVec2(getWindowMousePosition(e));
+}
 
 // レイヤーごとのキャンバスの上でタッチイベントを受ける領域
 export const StrokeCanvas: Component = () => {
@@ -75,7 +88,7 @@ export const StrokeCanvas: Component = () => {
     if (interactStore.isCanvasSizeFrameMode) {
       return false;
     }
-    if (!TOOLS_ALLOWED_IN_MOVE_MODE.includes(toolStore.activeToolCategory) && floatingMoveManager.isMoving()) {
+    if (toolStore.activeToolCategory !== TOOL_CATEGORIES.MOVE && floatingMoveManager.isMoving()) {
       return false;
     }
     if (e.pointerType === 'touch') return false;
@@ -97,7 +110,7 @@ export const StrokeCanvas: Component = () => {
 
   function updatePointerState(e: PointerEvent) {
     const windowPosition = getWindowMousePosition(e);
-    const canvasPosition = getCanvasMousePosition(e);
+    const canvasPosition = coordinateTransform.windowToCanvasVec2(windowPosition);
     const onCanvas = isOnCanvas(canvasPosition);
     const onStrokeDetectArea = isPointerOnStrokeDetectArea(e.target);
 
@@ -114,13 +127,13 @@ export const StrokeCanvas: Component = () => {
   function handlePointerDown(e: PointerEvent) {
     if (handledPointerDown.has(e)) return;
     handledPointerDown.add(e);
-    const start = new Date().getTime();
+    const start = VERBOSE_LOG_ENABLED ? performance.now() : 0;
     logDebug(`handlePointerDown start`);
     if (!isDrawableClick(e)) {
       if (interactStore.isCanvasSizeFrameMode) {
         logUserError('quit frame resize mode before draw!', { label: LOG_LABEL });
       }
-      if (!TOOLS_ALLOWED_IN_MOVE_MODE.includes(toolStore.activeToolCategory) && floatingMoveManager.isMoving()) {
+      if (toolStore.activeToolCategory !== TOOL_CATEGORIES.MOVE && floatingMoveManager.isMoving()) {
         logUserError('commit or cancel move mode before draw!', { label: LOG_LABEL });
       }
       logDebugWarn(`handlePointerDown cancelled because not drawable click`);
@@ -135,8 +148,9 @@ export const StrokeCanvas: Component = () => {
     const started = operator.handleDraw(DrawState.start, e, getActiveToolCategory(), canvasPosition);
     if (started) openGesture();
     else closeGesture();
-    const end = new Date().getTime();
-    logDebug(`handlePointerDown executed in ${end - start} ms`);
+    if (VERBOSE_LOG_ENABLED) {
+      logDebug(`handlePointerDown executed in ${performance.now() - start} ms`);
+    }
   }
 
   function handlePointerMove(e: PointerEvent) {
@@ -153,7 +167,7 @@ export const StrokeCanvas: Component = () => {
         return;
       }
 
-      const start = VERBOSE_LOG_ENABLED ? new Date().getTime() : 0;
+      const start = VERBOSE_LOG_ENABLED ? performance.now() : 0;
       logDebug('handlePointerRawUpdate start');
 
       const canvasPosition = getCanvasMousePosition(e);
@@ -174,13 +188,12 @@ export const StrokeCanvas: Component = () => {
       operator.handleDraw(DrawState.rawmove, e, toolCategory, canvasPosition);
 
       if (VERBOSE_LOG_ENABLED) {
-        const end = new Date().getTime();
-        logDebug(`handlePointerRawUpdate executed in ${end - start} ms`);
+        logDebug(`handlePointerRawUpdate executed in ${performance.now() - start} ms`);
       }
       return;
     }
 
-    const start = VERBOSE_LOG_ENABLED ? new Date().getTime() : 0;
+    const start = VERBOSE_LOG_ENABLED ? performance.now() : 0;
     logDebug('handlePointerMove start');
 
     const { canvasPosition, onCanvas } = updatePointerState(e);
@@ -219,8 +232,7 @@ export const StrokeCanvas: Component = () => {
     operator.handleDraw(DrawState.move, e, toolCategory, canvasPosition);
 
     if (VERBOSE_LOG_ENABLED) {
-      const end = new Date().getTime();
-      logDebug(`handlePointerMove executed in ${end - start} ms`);
+      logDebug(`handlePointerMove executed in ${performance.now() - start} ms`);
     }
   }
 
@@ -258,12 +270,8 @@ export const StrokeCanvas: Component = () => {
   }
 
   function isOnCanvas(canvasPosition: Vec2): boolean {
-    return (
-      canvasPosition.x >= 0 &&
-      canvasPosition.y >= 0 &&
-      canvasPosition.x <= projectStore.canvas.size.width &&
-      canvasPosition.y <= projectStore.canvas.size.height
-    );
+    const { width, height } = project.canvas.size;
+    return canvasPosition.x >= 0 && canvasPosition.y >= 0 && canvasPosition.x <= width && canvasPosition.y <= height;
   }
 
   let innerArea: HTMLDivElement;
@@ -332,8 +340,8 @@ export const StrokeCanvas: Component = () => {
       class={strokeArea}
       ref={(el) => (innerArea = el)}
       style={{
-        width: `${projectStore.canvas.size.width}px`,
-        height: `${projectStore.canvas.size.height}px`,
+        width: `${canvasSize().width}px`,
+        height: `${canvasSize().height}px`,
         cursor: interactStore.strokeAreaCursor,
       }}
       onContextMenu={(e) => {
@@ -384,9 +392,6 @@ export const StrokeCanvas: Component = () => {
             ],
             e
           );
-          e.stopImmediatePropagation();
-        } else {
-          e.stopImmediatePropagation();
         }
       }}
     />

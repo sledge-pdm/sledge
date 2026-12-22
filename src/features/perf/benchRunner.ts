@@ -3,7 +3,7 @@ import type { FPS } from '~/config/types/FPS';
 import { project } from '~/engine';
 import { changeCanvasSize } from '~/features/canvas/actions';
 import { fitCanvasInVisibleArea } from '~/features/canvas/service';
-import { coordinateTransform } from '~/features/canvas/transform/CanvasPositionCalculator';
+import { coordinateTransform } from '~/features/canvas/transform/UnifiedCoordinateTransform';
 import { tryRedo, tryUndo } from '~/features/history/service';
 import { cancelSelection } from '~/features/selection/service';
 import { getActiveToolCategoryId, getSelectedPresetName, setActiveToolCategory } from '~/features/tools/ToolController';
@@ -200,9 +200,9 @@ function buildLissajousPath(width: number, height: number, totalSteps: number, m
 
 function setPenStyleSilent(size: number, shape: BrushShape = 'circle', opacity = 100): void {
   const presetName = getSelectedPresetName(TOOL_CATEGORIES.PEN) ?? DEFAULT_PRESET;
-  setToolStore('tools', TOOL_CATEGORIES.PEN, 'presets', 'options', presetName, 'size', size);
-  setToolStore('tools', TOOL_CATEGORIES.PEN, 'presets', 'options', presetName, 'shape', shape);
-  setToolStore('tools', TOOL_CATEGORIES.PEN, 'presets', 'options', presetName, 'opacity', opacity);
+  setToolStore('presets', TOOL_CATEGORIES.PEN, 'options', presetName, 'size', size);
+  setToolStore('presets', TOOL_CATEGORIES.PEN, 'options', presetName, 'shape', shape);
+  setToolStore('presets', TOOL_CATEGORIES.PEN, 'options', presetName, 'opacity', opacity);
 }
 
 async function runStrokeScenario(opts: { size: number; shape: BrushShape; useRawMove: boolean; frames: number; rawPerFrame: number }): Promise<void> {
@@ -291,7 +291,7 @@ async function runSuite(options: PerfBenchSuiteOptions = {}): Promise<PerfBenchS
   const prevTargetFps = globalConfig.performance.targetFPS;
   const prevTool = getActiveToolCategoryId();
   const penPresetName = getSelectedPresetName(TOOL_CATEGORIES.PEN) ?? DEFAULT_PRESET;
-  const prevPenPreset = { ...(toolStore.tools[TOOL_CATEGORIES.PEN]?.presets?.options?.[penPresetName] as PenPresetConfig | undefined) };
+  const prevPenPreset = { ...(toolStore.presets[TOOL_CATEGORIES.PEN]?.options?.[penPresetName] as PenPresetConfig | undefined) };
 
   try {
     if (options.targetFPS) {

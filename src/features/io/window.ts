@@ -1,5 +1,5 @@
 import { fitCanvasInVisibleArea } from '~/features/canvas';
-import { IMPORTABLE_FILE_EXTENSIONS, OPENABLE_FILE_EXTENSIONS } from '~/features/io/Extensions';
+import { IMPORTABLE_FILE_EXTENSIONS, isImportableFile, isSledgeProjectFile, OPENABLE_FILE_EXTENSIONS } from '~/features/io/Extensions';
 import { logUserError, logUserWarn } from '~/features/log/service';
 import { globalConfig } from '~/stores/GlobalStores';
 import { FileLocation } from '~/types/FileLocation';
@@ -7,25 +7,12 @@ import { loadImageData } from '~/utils/DataUtils';
 import { normalizeJoin } from '~/utils/FileUtils';
 import { core, dialog, path } from '~/utils/platform';
 import { openEditorWindow } from '~/utils/WindowUtils';
-import { InitialLoadRequest, ProjectLoader } from './project/ProjectLoader';
+import { InitialLoadRequest, loadProject } from './project/ProjectLoader';
 
-const getLoaderFromRequest = (request: InitialLoadRequest): ProjectLoader<any> => {
-  switch (request.type) {
-    case 'new':
-      return ProjectLoader.fromNew(request.option);
-    case 'path':
-      return ProjectLoader.fromPath(request.option);
-    case 'projectObj':
-      return ProjectLoader.fromProjectObj(request.option);
-    case 'image':
-      return ProjectLoader.fromImage(request.option);
-    case 'clipboard':
-      return ProjectLoader.fromClipboard(request.option);
-  }
-};
+const LOG_LABEL = 'FileOpen';
 
 const loadInCurrentTab = async (request: InitialLoadRequest): Promise<boolean> => {
-  const result = await getLoaderFromRequest(request).load();
+  const result = await loadProject(request);
   if (result.ok) {
     fitCanvasInVisibleArea();
     return true;
@@ -41,23 +28,26 @@ export async function openNewEditorWindow(request: InitialLoadRequest) {
   }
   await openEditorWindow({ loadRequest: request });
 }
+
 export async function openNewProject() {
-  await openNewEditorWindow(ProjectLoader.getRequestFromNew({ ...globalConfig.default.canvasSize }));
+  await openNewEditorWindow({ type: 'new', option: { ...globalConfig.default.canvasSize } });
 }
+
 export async function openNewProjectWithClipboard() {
-  await openNewEditorWindow(ProjectLoader.getRequestFromClipboard({ name: 'from clipboard' }));
+  await openNewEditorWindow({ type: 'clipboard', option: { name: 'from clipboard' } });
 }
+
 export async function openExistingProject(pathOrLocation: FileLocation | string) {
   if (!core.isTauri()) {
     logUserWarn('Open by local path is not available in browser. Use Open file.', { label: LOG_LABEL });
     return;
   }
   if (typeof pathOrLocation === 'string') {
-    await openEditorWindow({ loadRequest: ProjectLoader.getRequestFromPath({ path: pathOrLocation }) });
+    await openEditorWindow({ loadRequest: { type: 'path', option: { path: pathOrLocation } } });
   } else {
     if (!pathOrLocation.path || !pathOrLocation.name) return;
     const fullpath = normalizeJoin(pathOrLocation.path, pathOrLocation.name);
-    await openEditorWindow({ loadRequest: ProjectLoader.getRequestFromPath({ path: fullpath }) });
+    await openEditorWindow({ loadRequest: { type: 'path', option: { path: fullpath } } });
   }
 }
 
@@ -110,21 +100,27 @@ const pickBrowserFile = async (): Promise<File | undefined> => {
 };
 
 const buildBrowserLoadRequest = async (file: File): Promise<InitialLoadRequest | undefined> => {
-  const lowerName = file.name.toLowerCase();
-  if (lowerName.endsWith('.sledge')) {
+  if (isSledgeProjectFile(file.name)) {
     const bytes = new Uint8Array(await file.arrayBuffer());
-    return ProjectLoader.getRequestFromProjectObj({ project: bytes });
+    return { type: 'projectObj', option: { project: bytes } };
   }
 
-  if (IMPORTABLE_FILE_EXTENSIONS.some((ext) => lowerName.endsWith(`.${ext}`))) {
+  if (isImportableFile(file.name)) {
     const bitmap = await createImageBitmap(file);
-    const imageData = await loadImageData(bitmap);
-    return ProjectLoader.getRequestFromImage({
-      name: file.name,
-      buffer: new Uint8ClampedArray(imageData.data),
-      width: imageData.width,
-      height: imageData.height,
-    });
+    try {
+      const imageData = await loadImageData(bitmap);
+      return {
+        type: 'image',
+        option: {
+          name: file.name,
+          buffer: new Uint8ClampedArray(imageData.data),
+          width: imageData.width,
+          height: imageData.height,
+        },
+      };
+    } finally {
+      bitmap.close();
+    }
   }
 
   return undefined;
@@ -146,9 +142,8 @@ export const openProjectWithExplorer = async () => {
     return;
   }
 
-  const path = await openNewFile();
-  if (path !== undefined) {
-    await openNewEditorWindow(ProjectLoader.getRequestFromPath({ path }));
+  const filePath = await openNewFile();
+  if (filePath !== undefined) {
+    await openNewEditorWindow({ type: 'path', option: { path: filePath } });
   }
 };
-const LOG_LABEL = 'FileOpen';

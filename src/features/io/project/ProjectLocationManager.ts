@@ -1,4 +1,4 @@
-import { ioStore, setIOStore } from '~/stores/EditorStores';
+import { setIOStore } from '~/stores/EditorStores';
 import { FileLocation } from '~/types/FileLocation';
 import { pathToFileLocation } from '~/utils/FileUtils';
 
@@ -8,13 +8,6 @@ const emptyLocation: FileLocation = {
   name: undefined,
   path: undefined,
 };
-
-export const getActiveProjectLocation = (): FileLocation => ({
-  name: ioStore.savedLocation.name,
-  path: ioStore.savedLocation.path,
-});
-
-export const hasActiveProjectLocation = () => Boolean(ioStore.savedLocation.path && ioStore.savedLocation.name);
 
 export function applyProjectLocation(location: FileLocation | undefined, openAs: ProjectOpenMode = 'project'): void {
   const resolved = location

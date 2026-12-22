@@ -3,8 +3,8 @@ import { makeDefaultGlobalConfig } from '~/config/GlobalConfig';
 import { project } from '~/engine';
 import { GLOBAL_CONFIG_ERROR_FAILED_PARSE_JSON } from '~/features/io/config/load';
 import { EDITOR_STATE_ERROR_FAILED_PARSE_JSON } from '~/features/io/editor/load';
-import { ErrorTypes, ProjectLoader, type InitialLoadRequest } from '~/features/io/project/ProjectLoader';
-import { InitialLoadTypes } from '~/routes/editor/load';
+import type { InitialLoadRequest } from '~/features/io/project/ProjectLoader';
+import { ErrorTypes, InitialLoadTypes } from '~/features/io/types/LoadError';
 import type { EditorStateStore } from '~/stores/EditorStores';
 import { globalConfig, setGlobalConfig } from '~/stores/GlobalStores';
 import { getBase64MsgpackrRequest } from '~/utils/WindowUtils';
@@ -26,10 +26,6 @@ vi.mock('~/features/canvas', () => ({
 
 vi.mock('~/features/layer', () => ({
   addLayer: vi.fn(),
-}));
-
-vi.mock('~/stores/RuntimeProject', () => ({
-  initRuntimeProject: vi.fn(),
 }));
 
 const setWindowContext = (options: { search?: string; openPath?: string; base64MsgpackrLoadRequest?: string }) => {
@@ -109,8 +105,8 @@ const getReportInitialLoadErrorMock = async () => {
 };
 
 const initInitialLoad = async (editorState?: EditorStateStore) => {
-  const { ProjectLoader } = await import('~/features/io/project/ProjectLoader');
-  const { getInitialLoader, InitialLoadTypes } = await import('~/routes/editor/load');
+  const { loadProject } = await import('~/features/io/project/ProjectLoader');
+  const { getInitialLoadRequest } = await import('~/routes/editor/load');
   const { reportInitialLoadError } = await import('~/routes/editor/loadError');
   const PATH_PROJECT_TYPES = new Set<InitialLoadTypes>([
     InitialLoadTypes.PATH_PROJECT,
@@ -118,19 +114,19 @@ const initInitialLoad = async (editorState?: EditorStateStore) => {
     InitialLoadTypes.PATH_IMAGE_PROJECT,
     InitialLoadTypes.PATH_IMAGE_PROJECT_LAST,
   ]);
-  const { initialLoadType, loader, fatalError, targetPath } = await getInitialLoader(editorState as EditorStateStore);
-  if (!loader) {
+  const { initialLoadType, request, fatalError, targetPath } = await getInitialLoadRequest(editorState as EditorStateStore);
+  if (!request) {
     await reportInitialLoadError(initialLoadType, fatalError, undefined, targetPath);
     return { initialLoadType, targetPath, ok: false };
   }
 
-  const result = await loader.load();
+  const result = await loadProject(request);
   if (result.ok) {
     return { initialLoadType, targetPath, ok: true };
   }
 
   if (PATH_PROJECT_TYPES.has(initialLoadType)) {
-    const fallbackResult = await ProjectLoader.fromNew({ ...globalConfig.default.canvasSize }).load();
+    const fallbackResult = await loadProject({ type: 'new', option: { ...globalConfig.default.canvasSize } });
     if (fallbackResult.ok) {
       await reportInitialLoadError(initialLoadType, result.error, undefined, targetPath);
       return { initialLoadType, targetPath, ok: false, fallbackOk: true };
@@ -211,7 +207,7 @@ describe('initial load error handling', () => {
 
     reportInitialLoadError.mockClear();
 
-    setLoadRequest(ProjectLoader.getRequestFromPath({ path: MISSING_PROJECT_PATH }));
+    setLoadRequest({ type: 'path', option: { path: MISSING_PROJECT_PATH } });
     await initInitialLoad();
 
     expect(reportInitialLoadError).toHaveBeenCalledWith(
@@ -242,7 +238,7 @@ describe('initial load error handling', () => {
 
     reportInitialLoadError.mockClear();
 
-    setLoadRequest(ProjectLoader.getRequestFromPath({ path: MISSING_PROJECT_PATH }));
+    setLoadRequest({ type: 'path', option: { path: MISSING_PROJECT_PATH } });
     await initInitialLoad();
 
     expect(reportInitialLoadError).toHaveBeenCalledWith(
@@ -273,7 +269,7 @@ describe('initial load error handling', () => {
 
     reportInitialLoadError.mockClear();
 
-    setLoadRequest(ProjectLoader.getRequestFromPath({ path: BROKEN_PROJECT_PATH }));
+    setLoadRequest({ type: 'path', option: { path: BROKEN_PROJECT_PATH } });
     await initInitialLoad();
 
     expect(reportInitialLoadError).toHaveBeenCalledWith(
@@ -304,7 +300,7 @@ describe('initial load error handling', () => {
 
     reportInitialLoadError.mockClear();
 
-    setLoadRequest(ProjectLoader.getRequestFromPath({ path: BROKEN_PROJECT_PATH }));
+    setLoadRequest({ type: 'path', option: { path: BROKEN_PROJECT_PATH } });
     await initInitialLoad();
 
     expect(reportInitialLoadError).toHaveBeenCalledWith(
@@ -339,7 +335,7 @@ describe('initial load error handling', () => {
 
     reportInitialLoadError.mockClear();
 
-    setLoadRequest(ProjectLoader.getRequestFromPath({ path: BROKEN_PROJECT_PATH }));
+    setLoadRequest({ type: 'path', option: { path: BROKEN_PROJECT_PATH } });
     await initInitialLoad();
 
     expect(reportInitialLoadError).toHaveBeenCalledWith(
@@ -374,7 +370,7 @@ describe('initial load error handling', () => {
 
     reportInitialLoadError.mockClear();
 
-    setLoadRequest(ProjectLoader.getRequestFromPath({ path: BROKEN_PROJECT_PATH }));
+    setLoadRequest({ type: 'path', option: { path: BROKEN_PROJECT_PATH } });
     await initInitialLoad();
 
     expect(reportInitialLoadError).toHaveBeenCalledWith(
@@ -405,7 +401,7 @@ describe('initial load error handling', () => {
 
     reportInitialLoadError.mockClear();
 
-    setLoadRequest(ProjectLoader.getRequestFromPath({ path: IMAGE_PROJECT_PATH }));
+    setLoadRequest({ type: 'path', option: { path: IMAGE_PROJECT_PATH } });
     await initInitialLoad();
 
     expect(reportInitialLoadError).toHaveBeenCalledWith(
@@ -435,7 +431,7 @@ describe('initial load error handling', () => {
 
     reportInitialLoadError.mockClear();
 
-    setLoadRequest(ProjectLoader.getRequestFromPath({ path: MISSING_IMAGE_PATH }));
+    setLoadRequest({ type: 'path', option: { path: MISSING_IMAGE_PATH } });
     await initInitialLoad();
 
     expect(reportInitialLoadError).toHaveBeenCalledWith(
@@ -465,7 +461,7 @@ describe('initial load error handling', () => {
 
     reportInitialLoadError.mockClear();
 
-    setLoadRequest(ProjectLoader.getRequestFromPath({ path: MISSING_IMAGE_PATH }));
+    setLoadRequest({ type: 'path', option: { path: MISSING_IMAGE_PATH } });
     await initInitialLoad();
 
     expect(reportInitialLoadError).toHaveBeenCalledWith(
@@ -496,7 +492,7 @@ describe('initial load error handling', () => {
 
     reportInitialLoadError.mockClear();
 
-    setLoadRequest(ProjectLoader.getRequestFromPath({ path: IMAGE_PROJECT_PATH }));
+    setLoadRequest({ type: 'path', option: { path: IMAGE_PROJECT_PATH } });
     await initInitialLoad();
 
     expect(reportInitialLoadError).toHaveBeenCalledWith(
@@ -513,7 +509,7 @@ describe('initial load error handling', () => {
     await mockLayerSuccess();
     await mockCanvasFailure(new Error('canvas fail'));
 
-    setLoadRequest(ProjectLoader.getRequestFromNew({ ...globalConfig.default.canvasSize }));
+    setLoadRequest({ type: 'new', option: { ...globalConfig.default.canvasSize } });
     await initInitialLoad();
 
     expect(reportInitialLoadError).toHaveBeenCalledWith(
@@ -529,7 +525,7 @@ describe('initial load error handling', () => {
     const reportInitialLoadError = await getReportInitialLoadErrorMock();
     await mockClipboardReadImageFailure(platform, new Error('clipboard fail'));
 
-    setLoadRequest(ProjectLoader.getRequestFromClipboard({}));
+    setLoadRequest({ type: 'clipboard', option: {} });
     await initInitialLoad();
 
     expect(reportInitialLoadError).toHaveBeenCalledWith(
@@ -564,7 +560,7 @@ describe('initial load error handling', () => {
     reportInitialLoadError.mockClear();
     revealSpy.mockClear();
 
-    setLoadRequest(ProjectLoader.getRequestFromPath({ path: MISSING_PROJECT_PATH }));
+    setLoadRequest({ type: 'path', option: { path: MISSING_PROJECT_PATH } });
     await initInitialLoad();
 
     expect(reportInitialLoadError).toHaveBeenCalledWith(

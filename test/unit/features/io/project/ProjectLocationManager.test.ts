@@ -3,8 +3,6 @@ import {
   applyProjectLocation,
   applyProjectLocationFromPath,
   applyProjectLocationFromPathOrEmpty,
-  getActiveProjectLocation,
-  hasActiveProjectLocation,
 } from '~/features/io/project/ProjectLocationManager';
 import { ioStore, setIOStore } from '~/stores/EditorStores';
 
@@ -14,25 +12,24 @@ describe('ProjectLocationManager', () => {
     setIOStore('openAs', 'new_project');
   });
 
-  it('applyProjectLocation sets saved location and lastSavedPath for project mode', () => {
+  it('applyProjectLocation sets saved location and openAs for project mode', () => {
     applyProjectLocation({ path: 'C:/work', name: 'sample.sledge' }, 'project');
 
-    expect(getActiveProjectLocation()).toEqual({ path: 'C:/work', name: 'sample.sledge' });
+    expect(ioStore.savedLocation).toEqual({ path: 'C:/work', name: 'sample.sledge' });
     expect(ioStore.openAs).toBe('project');
-    expect(hasActiveProjectLocation()).toBe(true);
   });
 
-  it('applyProjectLocation clears lastSavedPath for non-project modes', () => {
+  it('applyProjectLocation sets openAs for non-project modes', () => {
     applyProjectLocation({ path: 'C:/work', name: 'sample.png' }, 'image');
 
+    expect(ioStore.savedLocation).toEqual({ path: 'C:/work', name: 'sample.png' });
     expect(ioStore.openAs).toBe('image');
-    expect(hasActiveProjectLocation()).toBe(true);
   });
 
   it('applyProjectLocation with undefined clears active location', () => {
     applyProjectLocation(undefined, 'new_project');
-    expect(getActiveProjectLocation()).toEqual({ path: undefined, name: undefined });
-    expect(hasActiveProjectLocation()).toBe(false);
+    expect(ioStore.savedLocation).toEqual({ path: undefined, name: undefined });
+    expect(ioStore.openAs).toBe('new_project');
   });
 
   it('applyProjectLocationFromPath parses path and applies project mode', () => {

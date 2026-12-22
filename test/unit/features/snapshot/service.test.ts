@@ -2,7 +2,6 @@ import type { NamedSnapshot } from '@sledge-pdm/engine';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { project } from '~/engine';
 import { addSnapshot, overwriteSnapshotWithName } from '~/features/snapshot/service';
-import { projectStore } from '~/stores/RuntimeProjectStore';
 
 const makeSnapshot = (id: string, name: string): NamedSnapshot => ({
   id,
@@ -23,8 +22,8 @@ describe('snapshot service', () => {
 
   it('addSnapshot appends a zero-copy V3 snapshot entry', () => {
     addSnapshot(makeSnapshot('s1', 'snap 1'));
-    expect(projectStore.snapshots).toHaveLength(1);
-    expect(projectStore.snapshots[0].id).toBe('s1');
+    expect(project.snapshots.list).toHaveLength(1);
+    expect(project.snapshots.list[0].id).toBe('s1');
   });
 
   it('overwriteSnapshotWithName replaces existing snapshot by name', () => {
@@ -32,16 +31,16 @@ describe('snapshot service', () => {
     addSnapshot(makeSnapshot('s2', 'other'));
     overwriteSnapshotWithName('same-name', makeSnapshot('s3', 'same-name'));
 
-    expect(projectStore.snapshots).toHaveLength(2);
-    expect(projectStore.snapshots[0].id).toBe('s3');
-    expect(projectStore.snapshots[1].id).toBe('s2');
+    expect(project.snapshots.list).toHaveLength(2);
+    expect(project.snapshots.list[0].id).toBe('s3');
+    expect(project.snapshots.list[1].id).toBe('s2');
   });
 
   it('overwriteSnapshotWithName appends when name does not exist', () => {
     addSnapshot(makeSnapshot('s1', 'one'));
     overwriteSnapshotWithName('new', makeSnapshot('s2', 'new'));
 
-    expect(projectStore.snapshots).toHaveLength(2);
-    expect(projectStore.snapshots[1].id).toBe('s2');
+    expect(project.snapshots.list).toHaveLength(2);
+    expect(project.snapshots.list[1].id).toBe('s2');
   });
 });

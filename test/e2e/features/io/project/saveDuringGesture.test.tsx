@@ -5,15 +5,14 @@ import { StrokeCanvas } from '~/components/canvas/canvas/StrokeCanvas';
 import { finalizeActiveFrameInteractions, OnCanvasFrameInteract } from '~/components/canvas/overlays/OnCanvasFrameInteract';
 import LayerListPropsRow from '~/components/section/editor/layer/row/LayerListPropsRow';
 import { project } from '~/engine';
-import { historyManager } from '~/features/history';
-import { ProjectLoader } from '~/features/io/project/ProjectLoader';
+import { loadProject } from '~/features/io/project/ProjectLoader';
 import { saveProject } from '~/features/io/project/ProjectSave';
 import { CURRENT_PROJECT_VERSION } from '~/features/project/Consts';
 import { floatingMoveManager } from '~/features/selection/FloatingMoveManager';
 import { selectionManager } from '~/features/selection/SelectionManager';
+import { MoveTool } from '~/features/tools/behaviors/move/MoveTool';
 import { setActiveToolCategory } from '~/features/tools/ToolController';
-import { setIOStore, toolStore } from '~/stores/EditorStores';
-import { projectStore } from '~/stores/RuntimeProjectStore';
+import { setIOStore } from '~/stores/EditorStores';
 import { setPlatform } from '~/utils/platform';
 import { TestMockPlatform } from '~/utils/platform/TestMockPlatform';
 import { disposeWebGLCanvas } from '../../../../support/e2e';
@@ -44,7 +43,7 @@ describe('io/project/save started mid-gesture (e2e)', () => {
     const layers = [buildLayer('a')];
     resetStore(layers, { width: SIZE, height: SIZE });
     registerLayers(layers, SIZE, SIZE);
-    historyManager.clearHistory();
+    project.history.clear();
 
     setIOStore('openAs', 'project');
     setIOStore('savedLocation', { path: 'C:/work', name: 'demo.sledge' });
@@ -108,12 +107,12 @@ describe('io/project/save started mid-gesture (e2e)', () => {
       window.dispatchEvent(pointer('pointermove', 6, 6));
       await settled();
 
-      expect(historyManager.getUndoStack()).toHaveLength(0);
+      expect(project.history.getUndoRevisions()).toHaveLength(0);
 
       expect(await saveProject('demo.sledge', 'C:/work')).toBe('saved');
 
       // the stroke is closed and in history, rather than still open with its pixels already in the file
-      expect(historyManager.getUndoStack().length).toBeGreaterThan(0);
+      expect(project.history.getUndoRevisions().length).toBeGreaterThan(0);
       expect(written).toBeDefined();
     });
 
@@ -132,7 +131,7 @@ describe('io/project/save started mid-gesture (e2e)', () => {
       // the stroke actually put something down, so the comparisons below mean something
       expect(Array.from(drawn)).not.toEqual(Array.from(blank));
 
-      expect(await ProjectLoader.fromProjectObj({ project: written! }).load()).toMatchObject({ ok: true });
+      expect(await loadProject({ type: 'projectObj', option: { project: written! } })).toMatchObject({ ok: true });
 
       sameBytes(project.layers.readRgba('a'), drawn);
 
@@ -178,13 +177,13 @@ describe('io/project/save started mid-gesture (e2e)', () => {
     /** @description lift the whole layer and drag it, leaving it floating the way the UI does. */
     const startFloatingMove = () => {
       setActiveToolCategory('move');
-      const tool = new (
-        toolStore.tools.move.behavior.constructor as new () => {
-          onStart: (args: any) => unknown;
-          onMove: (args: any) => unknown;
-        }
-      )();
-      const at = (x: number, y: number) => ({ layerId: 'a', rawPosition: { x, y }, position: { x, y }, color: [0, 0, 0, 255] });
+      const tool = new MoveTool();
+      const at = (x: number, y: number) => ({
+        layerId: 'a',
+        rawPosition: { x, y },
+        position: { x, y },
+        color: [0, 0, 0, 255] as [number, number, number, number],
+      });
       tool.onStart(at(2, 2));
       tool.onMove(at(6, 5));
     };
@@ -211,7 +210,7 @@ describe('io/project/save started mid-gesture (e2e)', () => {
       const committed = project.layers.readRgba('a');
       expect(Array.from(committed)).not.toEqual(Array.from(beforeMove));
 
-      expect(await ProjectLoader.fromProjectObj({ project: written! }).load()).toMatchObject({ ok: true });
+      expect(await loadProject({ type: 'projectObj', option: { project: written! } })).toMatchObject({ ok: true });
       sameBytes(project.layers.readRgba('a'), committed);
     });
   });
@@ -299,13 +298,13 @@ describe('io/project/save started mid-gesture (e2e)', () => {
       document.dispatchEvent(pointer('pointermove', rect.left + rect.width * 0.25, rect.top + rect.height / 2));
       await settled();
 
-      const changedOpacity = projectStore.layers.layers[0].opacity;
+      const changedOpacity = project.layers.list[0].opacity;
       expect(changedOpacity).toBeLessThan(1);
-      expect(historyManager.getUndoStack()).toHaveLength(1);
+      expect(project.history.getUndoRevisions()).toHaveLength(1);
 
       expect(await saveProject('demo.sledge', 'C:/work')).toBe('saved');
 
-      expect(historyManager.getUndoStack()).toHaveLength(1);
+      expect(project.history.getUndoRevisions()).toHaveLength(1);
       const verify = new ProjectSession();
       await verify.io.loadBytes(written!);
       expect(verify.layers.list[0].opacity).toBeCloseTo(changedOpacity, 5);
@@ -322,11 +321,11 @@ describe('io/project/save started mid-gesture (e2e)', () => {
       await settled();
 
       expect(await saveProject('demo.sledge', 'C:/work')).toBe('saved');
-      expect(historyManager.getUndoStack()).toHaveLength(1);
+      expect(project.history.getUndoRevisions()).toHaveLength(1);
 
       window.dispatchEvent(pointer('pointerup', rect.left + rect.width * 0.25, rect.top + rect.height / 2));
       await settled();
-      expect(historyManager.getUndoStack()).toHaveLength(1);
+      expect(project.history.getUndoRevisions()).toHaveLength(1);
     });
   });
 });

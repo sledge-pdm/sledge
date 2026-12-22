@@ -1,15 +1,5 @@
 import { RawPixelData, toUint8ClampedArray } from '@sledge-pdm/engine';
-import { logSystemError, logSystemInfo } from '~/features/log/service';
 import { fs } from '~/utils/platform';
-
-export function blobToDataUrl(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onloadend = () => resolve(reader.result as string);
-    reader.onerror = reject;
-    reader.readAsDataURL(blob);
-  });
-}
 
 export function dataUrlToBytes(dataUrl: string): Uint8Array {
   const base64 = dataUrl.split(',')[1];
@@ -21,10 +11,7 @@ export function dataUrlToBytes(dataUrl: string): Uint8Array {
 export async function loadLocalImage(path: string): Promise<ImageBitmap> {
   const bytes = await fs.readFile(path);
   const blob = new Blob([bytes.slice()]);
-  const url = URL.createObjectURL(blob);
-  const bitmap = await createImageBitmap(blob);
-  URL.revokeObjectURL(url);
-  return bitmap;
+  return await createImageBitmap(blob);
 }
 
 export async function loadImageData(bitmap: ImageBitmap): Promise<ImageData> {
@@ -53,40 +40,13 @@ export async function bufferToBlob({ buffer, width, height }: { buffer: RawPixel
   return blob;
 }
 
-export async function downloadBufferAsPNG(
-  buffer: RawPixelData,
-  width: number,
-  height: number,
-  filename: string = 'debug-buffer.png'
-): Promise<string> {
-  const blob = await bufferToBlob({ buffer, width, height });
-
-  // ダウンロード用のリンクを作成
+export function downloadBlob(blob: Blob, fileName: string): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = filename;
-
-  // ダウンロード実行
+  link.download = fileName;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
-
-  // URLをクリーンアップ
   URL.revokeObjectURL(url);
-
-  return url;
-}
-
-/**
- * デバッグ用：バッファを即座にPNGとしてダウンロード
- */
-export function debugDownloadBuffer(buffer: RawPixelData, width: number, height: number, label: string = 'debug') {
-  const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const filename = `${label}-${timestamp}.png`;
-
-  downloadBufferAsPNG(buffer, width, height, filename).catch((error) => {
-    logSystemError('debug buffer download failed.', { label: 'DataUtils', details: [error] });
-  });
-  logSystemInfo(`Debug: Downloaded buffer as ${filename} (${width}x${height})`, { label: 'DataUtils', debugOnly: true });
 }

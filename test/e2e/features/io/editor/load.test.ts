@@ -7,7 +7,7 @@ import {
   EDITOR_STATE_ERROR_UNKNOWN,
   loadEditorState,
 } from '~/features/io/editor/load';
-import { ErrorTypes } from '~/features/io/project/ProjectLoader';
+import { ErrorTypes } from '~/features/io/types/LoadError';
 import { getEditorStateStore, setAppearanceStore, setIOStore } from '~/stores/EditorStores';
 import { setPlatform } from '~/utils/platform';
 import { TestMockPlatform } from '~/utils/platform/TestMockPlatform';

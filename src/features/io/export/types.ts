@@ -21,7 +21,3 @@ export const EXPORT_TYPES: Record<ExportableTypes, ExportType> = {
   webp_lossless: { label: 'webp (lossless)', fileExtension: 'webp', mimeType: MIME_TYPE_WEBP },
   svg: { label: 'svg', fileExtension: 'svg', mimeType: MIME_TYPE_SVG },
 } as const;
-
-export function getExportType(type: ExportableTypes): ExportType {
-  return EXPORT_TYPES[type];
-}

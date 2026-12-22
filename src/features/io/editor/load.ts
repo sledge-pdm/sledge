@@ -3,7 +3,7 @@ import { loadJsonFileWithFallback } from '~/features/io/common/JsonFileLoader';
 import { logSystemError } from '~/features/log/service';
 import { EditorStateStore, getEditorStateStore, loadEditorStateStore } from '~/stores/EditorStores';
 import { fs } from '~/utils/platform';
-import { ErrorTypes, LoadError } from '../project/ProjectLoader';
+import { ErrorTypes, LoadError } from '../types/LoadError';
 
 export const EDITOR_STATE_ERROR_FILE_NOT_FOUND = `EditorState file not found.`;
 export const EDITOR_STATE_ERROR_FAILED_FILE_READ = `Failed to read EditorState file.`;

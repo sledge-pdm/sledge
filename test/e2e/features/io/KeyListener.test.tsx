@@ -31,8 +31,8 @@ describe('KeyListener (e2e)', () => {
 
     setToolStore('activeToolCategory', 'pen');
     setToolStore('prevActiveCategory', 'eraser');
-    setToolStore('tools', 'pen', 'presets', 'selected', 'default');
-    setToolStore('tools', 'pen', 'presets', 'options', 'default', 'size', 5);
+    setToolStore('presets', 'pen', 'selected', 'default');
+    setToolStore('presets', 'pen', 'options', 'default', 'size', 5);
 
     const root = document.createElement('div');
     document.body.appendChild(root);
@@ -63,11 +63,11 @@ describe('KeyListener (e2e)', () => {
   });
 
   it('sizeIncrease key updates active preset size through real tool store', async () => {
-    expect(toolStore.tools.pen.presets?.options.default.size).toBe(5);
+    expect(toolStore.presets.pen?.options.default.size).toBe(5);
 
     await userEvent.keyboard(']');
 
-    expect(toolStore.tools.pen.presets?.options.default.size).toBe(6);
+    expect(toolStore.presets.pen?.options.default.size).toBe(6);
   });
 
   it('pipette key switches tool and next non-pipette key restores previous tool on keyup', async () => {

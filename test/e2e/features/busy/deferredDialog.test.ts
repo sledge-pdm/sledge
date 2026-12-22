@@ -1,13 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { project } from '~/engine';
 import { busyStore, isBusy } from '~/features/busy';
-import { canvasThumbnailGenerator } from '~/features/canvas/CanvasThumbnailGenerator';
 import { importImagesFromDialog } from '~/features/images';
 import { markProjectChanged, markProjectSaved } from '~/features/project';
 import { CURRENT_PROJECT_VERSION } from '~/features/project/Consts';
 import { deleteSnapshot, loadSnapshot, registerCurrentProjectSnapshot } from '~/features/snapshot';
 import { handleCloseRequest } from '~/routes/editor/close';
 import { setIOStore } from '~/stores/EditorStores';
-import { projectStore } from '~/stores/RuntimeProjectStore';
 import { setPlatform } from '~/utils/platform';
 import { TestMockPlatform } from '~/utils/platform/TestMockPlatform';
 import { disposeWebGLCanvas } from '../../../support/e2e';
@@ -73,7 +72,7 @@ describe('features/busy deferred modal (e2e)', () => {
       // the restriction was on the whole time - only the cover waited
       expect(restrictedDuringPicker).toBe(true);
       expect(visibleAtRead).toBe(true);
-      expect(projectStore.images.items).toHaveLength(1);
+      expect(project.images.items).toHaveLength(1);
       expect(busyStore.dialogVisible).toBe(false);
     });
 
@@ -89,7 +88,7 @@ describe('features/busy deferred modal (e2e)', () => {
 
       expect(visibleDuringPicker).toBe(false);
       expect(platform.fs.readFile).not.toHaveBeenCalled();
-      expect(projectStore.images.items).toHaveLength(0);
+      expect(project.images.items).toHaveLength(0);
       expect(busyStore.dialogVisible).toBe(false);
     });
   });
@@ -105,11 +104,11 @@ describe('features/busy deferred modal (e2e)', () => {
         return true;
       }) as any;
 
-      await deleteSnapshot(projectStore.snapshots[0]);
+      await deleteSnapshot(project.snapshots.list[0]);
 
       expect(visibleDuringConfirm).toBe(false);
       expect(restrictedDuringConfirm).toBe(true);
-      expect(projectStore.snapshots).toHaveLength(0);
+      expect(project.snapshots.list).toHaveLength(0);
       expect(busyStore.dialogVisible).toBe(false);
     });
 
@@ -120,9 +119,9 @@ describe('features/busy deferred modal (e2e)', () => {
         return false;
       }) as any;
 
-      await deleteSnapshot(projectStore.snapshots[0]);
+      await deleteSnapshot(project.snapshots.list[0]);
 
-      expect(projectStore.snapshots).toHaveLength(1);
+      expect(project.snapshots.list).toHaveLength(1);
       expect(busyStore.dialogVisible).toBe(false);
     });
   });
@@ -136,7 +135,7 @@ describe('features/busy deferred modal (e2e)', () => {
         return true;
       }) as any;
 
-      await loadSnapshot(projectStore.snapshots[0]);
+      await loadSnapshot(project.snapshots.list[0]);
 
       expect(visibleDuringConfirm).toBe(false);
       expect(busyStore.dialogVisible).toBe(false);
@@ -144,15 +143,15 @@ describe('features/busy deferred modal (e2e)', () => {
 
     it('never raises it when the restore is cancelled', async () => {
       await registerCurrentProjectSnapshot('restore me');
-      const before = projectStore.snapshots.length;
+      const before = project.snapshots.list.length;
       platform.dialog.confirm = vi.fn(async () => {
         expect(busyStore.dialogVisible).toBe(false);
         return false;
       }) as any;
 
-      await loadSnapshot(projectStore.snapshots[0]);
+      await loadSnapshot(project.snapshots.list[0]);
 
-      expect(projectStore.snapshots).toHaveLength(before);
+      expect(project.snapshots.list).toHaveLength(before);
       expect(busyStore.dialogVisible).toBe(false);
     });
 
@@ -160,13 +159,13 @@ describe('features/busy deferred modal (e2e)', () => {
       await registerCurrentProjectSnapshot('restore me');
       platform.dialog.confirm = vi.fn(async () => true) as any;
       let visibleWhileBackingUp: boolean | undefined;
-      const originalGenerate = canvasThumbnailGenerator.generateCanvasThumbnail.bind(canvasThumbnailGenerator);
-      vi.spyOn(canvasThumbnailGenerator, 'generateCanvasThumbnail').mockImplementation((...args) => {
+      const originalRender = project.canvas.renderThumbnailRgba.bind(project.canvas);
+      vi.spyOn(project.canvas, 'renderThumbnailRgba').mockImplementation((...args) => {
         visibleWhileBackingUp ??= busyStore.dialogVisible;
-        return originalGenerate(...args);
+        return originalRender(...args);
       });
 
-      await loadSnapshot(projectStore.snapshots[0], { backup: true });
+      await loadSnapshot(project.snapshots.list[0], { backup: true });
 
       // nothing is asked on this path, and assembling the backup is already the work
       expect(visibleWhileBackingUp).toBe(true);

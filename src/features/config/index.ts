@@ -1,9 +1,4 @@
-import { applyProjectLocationFromPath } from '~/features/io/project/ProjectLocationManager';
 import { fs } from '~/utils/platform';
-
-export function setSavedLocation(path: string) {
-  applyProjectLocationFromPath(path, 'project');
-}
 
 // make app config path (%APPDATA%/Roaming/com.innsbluck.sledge/) if not exists
 export async function ensureAppConfigPath() {

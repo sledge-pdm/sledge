@@ -1,19 +1,21 @@
+import { type SaveAssemblyPhase } from '@sledge-pdm/engine';
 import { createSignal } from 'solid-js';
 import { project } from '~/engine';
 import { formatProgress, isBusy, runExclusive, setBusyProgress, type BusyHandle, type BusyMode } from '~/features/busy';
 import { settleInFlightInteractions } from '~/features/canvas/interactionGuard';
-import { setSavedLocation } from '~/features/config';
 import { addRecentFile } from '~/features/config/RecentFileController';
+import { applyProjectLocationFromPath } from '~/features/io/project/ProjectLocationManager';
 import { logSystemError, logSystemInfo, logSystemWarn, logUserError, logUserInfo, logUserSuccess, logUserWarn } from '~/features/log/service';
 import { perfCollector } from '~/features/perf';
 import { markProjectSaved } from '~/features/project';
 import { CURRENT_PROJECT_VERSION } from '~/features/project/Consts';
 import { ioStore, setIOStore } from '~/stores/EditorStores';
-import { exportRuntimeProjectV3Bytes } from '~/stores/RuntimeProject';
-import { eventBus, SaveProgressPhase } from '~/utils/EventBus';
+import { downloadBlob } from '~/utils/DataUtils';
 import { getFileNameWithoutExtension, normalizeJoin, pathToFileLocation, projectSaveDir } from '~/utils/FileUtils';
 import { getCurrentVersion } from '~/utils/VersionUtils';
 import { core, dialog, fs } from '~/utils/platform';
+
+export type SaveProgressPhase = SaveAssemblyPhase | 'write';
 
 async function folderSelection(nameWOExtension: string) {
   const defaultPath = normalizeJoin(await projectSaveDir(), `${nameWOExtension}.sledge`);
@@ -38,12 +40,16 @@ function reportSaveProgress(phase: SaveProgressPhase, done: number, total: numbe
   if (done === 0) logSystemInfo(`save phase: ${phase} (${total})`, { label: LOG_LABEL });
 
   setBusyProgress({ phase, done, total });
-  eventBus.emit('project:saveProgress', { phase, done, total });
 }
 
-export async function getPackedCurrentProject(options?: { signal?: AbortSignal; onProgress?: SaveProgressReporter }): Promise<Uint8Array> {
+export async function getPackedCurrentProject(options?: {
+  sledgeVersion?: string;
+  signal?: AbortSignal;
+  onProgress?: SaveProgressReporter;
+}): Promise<Uint8Array> {
   const { signal, onProgress } = options ?? {};
-  return await exportRuntimeProjectV3Bytes({ signal, onProgress });
+  const sledgeVersion = options?.sledgeVersion ?? (await getCurrentVersion());
+  return await project.io.exportV3Bytes({ sledgeVersion, signal, onProgress });
 }
 
 async function writeProjectFile(path: string, data: Uint8Array): Promise<void> {
@@ -62,15 +68,7 @@ async function writeProjectFile(path: string, data: Uint8Array): Promise<void> {
 }
 
 function downloadProjectFile(fileName: string, data: Uint8Array): void {
-  const blob = new Blob([data.slice()], { type: 'application/octet-stream' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = fileName;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  downloadBlob(new Blob([data.slice()], { type: 'application/octet-stream' }), fileName);
 }
 
 type SaveTarget = { name?: string; existingPath?: string };
@@ -147,7 +145,6 @@ export function cancelSave(): boolean {
 function handleSaveAborted(error: unknown, signal: AbortSignal | undefined, label: string): boolean {
   if (!signal?.aborted) return false;
   logUserWarn('project save cancelled.', { label, details: [error] });
-  eventBus.emit('project:saveCancelled', {});
   return true;
 }
 
@@ -192,12 +189,10 @@ function applySaveToStores(sledgeVersion: string, savedRevision: number): void {
 function reportSaveFailure(error: unknown, options?: { systemMessage?: string; details?: unknown[] }): SaveResult {
   logSystemError(options?.systemMessage ?? 'Error saving project.', { label: LOG_LABEL, details: [error, ...(options?.details ?? [])] });
   logUserError('project save failed.', { label: LOG_LABEL, details: [error], persistent: true });
-  eventBus.emit('project:saveFailed', { error });
   return 'failed';
 }
 
 function reportSaveDeclined(): SaveResult {
-  eventBus.emit('project:saveCancelled', {});
   logUserWarn('project save cancelled.', { label: LOG_LABEL });
   return 'cancelled';
 }
@@ -210,7 +205,7 @@ async function saveProjectExclusive(name?: string, existingPath?: string, signal
       const fileName = `${fileNameWOExtension}.sledge`;
       const savedRevision = ioStore.projectRevision;
       const sledgeVersion = await getCurrentVersion();
-      const bytes = await getPackedCurrentProject({ signal, onProgress: reportSaveProgress });
+      const bytes = await getPackedCurrentProject({ sledgeVersion, signal, onProgress: reportSaveProgress });
       writeStarted = true;
       reportSaveProgress('write', 0, 1);
       downloadProjectFile(fileName, bytes);
@@ -252,7 +247,7 @@ async function saveProjectExclusive(name?: string, existingPath?: string, signal
     const savedRevision = ioStore.projectRevision;
     const sledgeVersion = await getCurrentVersion();
     const tPack0 = perfOp ? performance.now() : 0;
-    const data = await getPackedCurrentProject({ signal, onProgress: reportSaveProgress });
+    const data = await getPackedCurrentProject({ sledgeVersion, signal, onProgress: reportSaveProgress });
     if (perfOp) {
       perfOp.addPhase('encode', performance.now() - tPack0);
       perfOp.setParam('bytes', data.byteLength);
@@ -266,12 +261,10 @@ async function saveProjectExclusive(name?: string, existingPath?: string, signal
     reportSaveProgress('write', 1, 1);
 
     addRecentFile(pathToFileLocation(selectedPath));
-    setSavedLocation(selectedPath);
+    applyProjectLocationFromPath(selectedPath, 'project');
     // @ts-ignore
     window.__PATH__ = selectedPath;
     applySaveToStores(sledgeVersion, savedRevision);
-    const loc = pathToFileLocation(selectedPath);
-    if (loc) eventBus.emit('project:saved', { location: loc });
 
     perfOp?.end('completed');
     logUserSuccess('project saved.', { label: LOG_LABEL, persistent: true });

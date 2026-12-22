@@ -1,8 +1,8 @@
 import { Component, onCleanup, onMount } from 'solid-js';
 import { isBusy } from '~/features/busy';
 import { clipZoom, zoomTowardAreaCenter } from '~/features/canvas';
-import { clearCoordinateCache } from '~/features/canvas/transform/CanvasPositionCalculator';
 import { tryRedo, tryUndo } from '~/features/history';
+import { isInputFocused } from '~/features/io/clipboard/ClipboardUtils';
 import { saveProject } from '~/features/io/project/ProjectSave';
 import { toggleLayerVisibility } from '~/features/layer';
 import { clearLayersFromUser, duplicateLayers, removeLayersFromUser } from '~/features/layer/service';
@@ -12,6 +12,7 @@ import {
   getActiveToolCategoryId,
   getCurrentPresetConfig,
   getPrevActiveToolCategoryId,
+  getSelectedPresetName,
   setActiveToolCategory,
   updateToolPresetConfig,
 } from '~/features/tools/ToolController';
@@ -21,17 +22,6 @@ import { window as platformWindow, UnlistenFn } from '~/utils/platform';
 import { isKeyMatchesToEntry } from '../config/KeyConfigController';
 
 const KeyListener: Component = () => {
-  // Helper function to check if the active element is an input field
-  const isInputFocused = () => {
-    const activeElement = document.activeElement;
-    if (!activeElement) return false;
-
-    const tagName = activeElement.tagName.toLowerCase();
-    const isContentEditable = activeElement.getAttribute('contenteditable') === 'true';
-
-    return tagName === 'input' || tagName === 'textarea' || tagName === 'select' || isContentEditable;
-  };
-
   const handleKeyDown = async (e: KeyboardEvent) => {
     if (e.key === 'F5' || (e.ctrlKey && e.key === 'r') || (e.metaKey && e.key === 'r')) {
       e.preventDefault();
@@ -69,7 +59,7 @@ const KeyListener: Component = () => {
 
     if (isKeyMatchesToEntry(e, keyConfigStore()['sizeIncrease'])) {
       const currentToolId = getActiveToolCategoryId();
-      const selectedPreset = toolStore.tools[currentToolId]?.presets?.selected;
+      const selectedPreset = getSelectedPresetName(currentToolId);
       if (selectedPreset !== undefined) {
         const presetConfig = getCurrentPresetConfig(currentToolId);
         const currentSize = presetConfig?.size;
@@ -81,7 +71,7 @@ const KeyListener: Component = () => {
 
     if (isKeyMatchesToEntry(e, keyConfigStore()['sizeDecrease'])) {
       const currentToolId = getActiveToolCategoryId();
-      const selectedPreset = toolStore.tools[currentToolId]?.presets?.selected;
+      const selectedPreset = getSelectedPresetName(currentToolId);
       if (selectedPreset !== undefined) {
         const presetConfig = getCurrentPresetConfig(currentToolId);
         const currentSize = presetConfig?.size;
@@ -173,11 +163,7 @@ function zoom(type: 'in' | 'out') {
 
   let zoomNew = interactStore.zoom + interactStore.zoom * delta;
   zoomNew = clipZoom(zoomNew);
-  const zoomed = zoomTowardAreaCenter(zoomNew);
-
-  if (zoomed) {
-    clearCoordinateCache();
-  }
+  zoomTowardAreaCenter(zoomNew);
 }
 
 export default KeyListener;

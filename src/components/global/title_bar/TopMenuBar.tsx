@@ -10,7 +10,8 @@ import { isTabControlVisible, toggleTabControlVisibility } from '~/features/conf
 import { clipboardCopy, clipboardCut, clipboardPaste } from '~/features/io/clipboard/ClipboardActions';
 import { tryGetImageFromClipboard } from '~/features/io/clipboard/ClipboardUtils';
 import { saveEditorStateImmediate } from '~/features/io/editor/save';
-import { ProjectLoader } from '~/features/io/project/ProjectLoader';
+import { isSledgeProjectFile } from '~/features/io/Extensions';
+import { loadProject } from '~/features/io/project/ProjectLoader';
 import { openExistingProject, openNewEditorWindow, openNewProjectWithClipboard, openProjectWithExplorer } from '~/features/io/window';
 import { activeLayer } from '~/features/layer';
 import { flipAllLayer, rotateAllLayer } from '~/features/layer/service';
@@ -97,7 +98,7 @@ const TopMenuBar: Component = () => {
               label: fullpath,
               title: fullpath,
               // fontFamily: fonts.ZFB03,
-              icon: ProjectLoader.isProjectPath(fullpath) ? '/assets/icons/files/file_sledge.png' : '/assets/icons/files/image.png',
+              icon: isSledgeProjectFile(fullpath) ? '/assets/icons/files/file_sledge.png' : '/assets/icons/files/image.png',
               disabled: loc.path === ioStore.savedLocation.path && loc.name === ioStore.savedLocation.name,
               onSelect: () => {
                 openExistingProject(loc);
@@ -124,7 +125,7 @@ const TopMenuBar: Component = () => {
             label: 'new project.',
             icon: '/assets/icons/title_bar/addadd.png',
             onSelect: () => {
-              openNewEditorWindow(ProjectLoader.getRequestFromNew({ ...globalConfig.default.canvasSize }));
+              openNewEditorWindow({ type: 'new', option: { ...globalConfig.default.canvasSize } });
             },
           },
           {
@@ -150,7 +151,7 @@ Unsaved changes will be discarded!`);
                         await dialog.message('Failed to reload project. (invalid path)');
                         return;
                       }
-                      const result = await ProjectLoader.fromPath({ path: normalizeJoin(loc.path, loc.name) }).load();
+                      const result = await loadProject({ type: 'path', option: { path: normalizeJoin(loc.path, loc.name) } });
                       if (result.ok) {
                         fitCanvasInVisibleArea();
                       } else {

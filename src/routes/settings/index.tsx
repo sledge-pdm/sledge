@@ -1,8 +1,7 @@
 import { createSignal, onMount, Show } from 'solid-js';
 import ConfigForm from '~/components/config/ConfigForm';
 import { loadGlobalConfig } from '~/features/io/config/load';
-import { ErrorTypes } from '~/features/io/project/ProjectLoader';
-import { InitialLoadTypes } from '~/routes/editor/load';
+import { ErrorTypes, InitialLoadTypes } from '~/features/io/types/LoadError';
 import { reportInitialLoadError } from '~/routes/editor/loadError';
 import { pageRoot } from '~/styles/styles';
 import { showMainWindow } from '~/utils/WindowUtils';

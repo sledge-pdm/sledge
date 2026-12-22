@@ -1,3 +1,9 @@
 [submodule "public/assets"]
 	path = public/assets
 	url = git@github.com:sledge-pdm/assets.git
+[submodule "packages/engine"]
+	path = packages/engine
+	url = https://github.com/sledge-pdm/engine.git
+[submodule "packages/ui"]
+	path = packages/ui
+	url = https://github.com/sledge-pdm/ui.git

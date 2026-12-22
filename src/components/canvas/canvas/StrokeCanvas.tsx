@@ -1,12 +1,12 @@
 import { css } from '@acab/ecsstatic';
-import { Vec2 } from '@sledge-pdm/core';
-import { batch, Component, createSignal, onMount } from 'solid-js';
+import { Vec2 } from '@sledge-pdm/engine';
+import { batch, Component, createSignal, onCleanup, onMount } from 'solid-js';
 import CanvasAreaInteract from '~/components/canvas/CanvasAreaInteract';
 import { VERBOSE_LOG_ENABLED } from '~/Consts';
+import { setActiveStrokeFinalizer } from '~/engine';
 import { isBusy } from '~/features/busy';
 import CanvasToolOperator, { DrawState } from '~/features/canvas/CanvasToolOperator';
 import { getCanvasMousePosition, getWindowMousePosition } from '~/features/canvas/transform/CanvasPositionCalculator';
-import { beginEditSession } from '~/features/edit_session';
 import { clipboardCopy, clipboardCut } from '~/features/io/clipboard/ClipboardActions';
 import { activeLayer } from '~/features/layer';
 import { logSystemInfo, logSystemWarn, logUserError } from '~/features/log/service';
@@ -15,6 +15,7 @@ import { convertSelectionToImage, deleteSelectedArea, invertSelectionArea, isPos
 import { getActiveToolCategory } from '~/features/tools/ToolController';
 import { TOOLS_ALLOWED_IN_MOVE_MODE } from '~/features/tools/Tools';
 import { interactStore, setInteractStore, toolStore } from '~/stores/EditorStores';
+import { globalConfig } from '~/stores/GlobalStores';
 import { projectStore } from '~/stores/RuntimeProjectStore';
 import { showContextMenu } from '~/utils/contextMenu';
 import { ContextMenuItems } from '~/utils/ContextMenuItems';
@@ -51,32 +52,17 @@ export const StrokeCanvas: Component = () => {
 
   const [isInStroke, setIsInStroke] = createSignal<boolean>(false);
   const handledPointerDown = new WeakSet<PointerEvent>();
+  let lastStrokeCanvasPosition: Vec2 | undefined = undefined;
 
-  /** closes the edit session the open gesture holds; undefined while no gesture is open. */
-  let endGestureSession: (() => void) | undefined;
-
-  /**
-   * @description the tool has taken the pointer. from here until the gesture ends it is holding the pixels
-   *   it read at the start, so nothing else may edit them - see `~/features/edit_session`.
-   */
   function openGesture() {
     setIsInStroke(true);
-    endGestureSession?.();
-    endGestureSession = beginEditSession({
-      label: 'stroke',
-      isExclusive: () => isInStroke(),
-      // the pointer is still down and the user is partway through a line. ending it where it is keeps what
-      // they drew and gives it a history entry; dropping it would lose a stroke they had already made.
-      interrupt: finalizeStroke,
-      finalize: finalizeStroke,
-    });
+    setActiveStrokeFinalizer(finalizeStroke);
   }
 
-  /** @description the gesture is over - by a pointerup, a cancel, or having been finalized from outside. */
   function closeGesture() {
     setIsInStroke(false);
-    endGestureSession?.();
-    endGestureSession = undefined;
+    lastStrokeCanvasPosition = undefined;
+    setActiveStrokeFinalizer(null);
   }
 
   function isDrawableClick(e: PointerEvent): boolean {
@@ -141,6 +127,7 @@ export const StrokeCanvas: Component = () => {
     }
 
     const { canvasPosition } = updatePointerState(e);
+    lastStrokeCanvasPosition = canvasPosition;
     const started = operator.handleDraw(DrawState.start, e, getActiveToolCategory(), canvasPosition);
     if (started) openGesture();
     else closeGesture();
@@ -157,40 +144,68 @@ export const StrokeCanvas: Component = () => {
   }
 
   function handleMove(type: 'move' | 'rawmove', e: PointerEvent) {
-    const fnName = type === 'move' ? 'handlePointerMove' : 'handlePointerRawUpdate';
+    if (type === 'rawmove') {
+      if (!globalConfig.editor.useRawMove || !isInStroke()) {
+        return;
+      }
 
-    const start = new Date().getTime();
-    logDebug(`${fnName} start`);
+      const start = VERBOSE_LOG_ENABLED ? new Date().getTime() : 0;
+      logDebug('handlePointerRawUpdate start');
+
+      const canvasPosition = getCanvasMousePosition(e);
+      lastStrokeCanvasPosition = canvasPosition;
+
+      if (!isDrawableClick(e)) {
+        setInteractStore('lastPointerOnCanvas', canvasPosition);
+        finalizeStroke();
+        logDebugWarn('handlePointerRawUpdate cancelled because not drawable click');
+        return;
+      }
+
+      operator.handleDraw(DrawState.rawmove, e, getActiveToolCategory(), canvasPosition);
+
+      if (VERBOSE_LOG_ENABLED) {
+        const end = new Date().getTime();
+        logDebug(`handlePointerRawUpdate executed in ${end - start} ms`);
+      }
+      return;
+    }
+
+    const start = VERBOSE_LOG_ENABLED ? new Date().getTime() : 0;
+    logDebug('handlePointerMove start');
 
     const { canvasPosition, onCanvas } = updatePointerState(e);
 
     if (!isDrawableClick(e)) {
       // the gesture stops being drawable for more reasons than an operation taking the window: holding the
       // drag key does it too, and that key is the modifier undo is bound to. merely dropping the session
-      // here would let the very undo this guards against through while frasco still holds the stroke's base
+      // here would let the very undo this guards against through while the active stroke still holds the base
       // texture, and the pointerup that follows would find nothing open and never register the entry. so it
       // is ended rather than let go of - at the position `updatePointerState` just recorded. an operation
       // that finalized this gesture on its way in leaves nothing open, and this returns straight away.
       finalizeStroke();
-      logDebugWarn(`${fnName} cancelled because not drawable click`);
+      logDebugWarn('handlePointerMove cancelled because not drawable click');
       return;
     }
 
-    if (onCanvas && !activeLayer().enabled) {
+    if (onCanvas && !activeLayer().visible) {
       setInteractStore('strokeAreaCursor', 'not-allowed');
     } else {
       setInteractStore('strokeAreaCursor', 'none');
     }
 
     if (!isInStroke()) {
-      logDebugWarn(`${fnName} cancelled because not in stroke`);
+      logDebugWarn('handlePointerMove cancelled because not in stroke');
       return;
     }
 
-    operator.handleDraw(type === 'move' ? DrawState.move : DrawState.rawmove, e, getActiveToolCategory(), canvasPosition);
+    lastStrokeCanvasPosition = canvasPosition;
+    operator.handleDraw(DrawState.move, e, getActiveToolCategory(), canvasPosition);
 
-    const end = new Date().getTime();
-    logDebug(`${fnName} executed in ${end - start} ms`);
+    if (VERBOSE_LOG_ENABLED) {
+      const end = new Date().getTime();
+      logDebug(`handlePointerMove executed in ${end - start} ms`);
+    }
   }
 
   function handlePointerUp(e: PointerEvent) {
@@ -217,7 +232,12 @@ export const StrokeCanvas: Component = () => {
    */
   function finalizeStroke() {
     if (!isInStroke()) return;
-    operator.handleDraw(DrawState.end, new PointerEvent('pointerup'), getActiveToolCategory(), interactStore.lastPointerOnCanvas);
+    operator.handleDraw(
+      DrawState.end,
+      new PointerEvent('pointerup'),
+      getActiveToolCategory(),
+      lastStrokeCanvasPosition ?? interactStore.lastPointerOnCanvas
+    );
     closeGesture();
   }
 
@@ -252,6 +272,7 @@ export const StrokeCanvas: Component = () => {
     window.addEventListener('pointerrawupdate', handlePointerRawUpdate);
     window.addEventListener('pointercancel', handlePointerCancel);
 
+    let disposed = false;
     platformWindow
       .getCurrentWindow()
       .onFocusChanged(({ payload: focused }) => {
@@ -268,15 +289,17 @@ export const StrokeCanvas: Component = () => {
         }
       })
       .then((fn) => {
-        unlistenFocusChanged = fn;
+        if (disposed) fn();
+        else unlistenFocusChanged = fn;
       });
 
-    return () => {
+    onCleanup(() => {
+      disposed = true;
       // the component is going away with a gesture still open; let go of its session so nothing stays
       // exclusive on behalf of a listener that no longer exists.
       closeGesture();
-      innerArea!.removeEventListener('pointerdown', handlePointerDown);
-      outerArea!.removeEventListener('pointerdown', handlePointerDown);
+      innerArea?.removeEventListener('pointerdown', handlePointerDown);
+      outerArea?.removeEventListener('pointerdown', handlePointerDown);
 
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointermove', handlePointerMove);
@@ -284,7 +307,7 @@ export const StrokeCanvas: Component = () => {
       window.removeEventListener('pointerrawupdate', handlePointerRawUpdate);
       window.removeEventListener('pointercancel', handlePointerCancel);
       unlistenFocusChanged?.();
-    };
+    });
   });
 
   return (

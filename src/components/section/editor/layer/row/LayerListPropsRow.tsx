@@ -1,11 +1,7 @@
 import { css } from '@acab/ecsstatic';
 import { Dropdown, Slider } from '@sledge-pdm/ui';
-import { debounce } from '@solid-primitives/scheduled';
-import { Component, onCleanup } from 'solid-js';
-import { beginEditSession } from '~/features/edit_session';
-import { registerCommandsHistory } from '~/features/history';
-import { LayerPropsCommand } from '~/features/history/commands';
-import { activeLayer, blendModeOptions, findLayerById, setLayerProp } from '~/features/layer';
+import { Component, createEffect, onCleanup, onMount } from 'solid-js';
+import { activeLayer, blendModeOptions, setLayerProp } from '~/features/layer';
 import { flexRow } from '~/styles/styles';
 
 const layerConfigRow = css`
@@ -17,59 +13,28 @@ const layerConfigRow = css`
 `;
 
 const LayerListPropsRow: Component = () => {
-  let opacityBeforeHistorySet: number | null = null;
   let opacityTargetLayerId: string | null = null;
-  let pendingAction: LayerPropsCommand | null = null;
-  /** closes the edit session the waiting history entry holds; undefined while none is waiting. */
-  let endSession: (() => void) | undefined;
+  let activeOpacityRevisionId: string | undefined;
 
-  // TODO: debounce+ペンディングはマジで頭悪い 結局マウス離したときが確定でいいので、@sledge-pdm/uiのsliderに「マウスを離してchangeが終了したとき」のリスナーを追加してそのタイミングでaddEntryする
-  const setHistory = () => {
-    if (opacityTargetLayerId === null || opacityBeforeHistorySet === null || !pendingAction) return;
-    const layer = findLayerById(opacityTargetLayerId);
-    if (layer) {
-      pendingAction.registerAfter(layer);
-      if (pendingAction.hasDiff()) {
-        registerCommandsHistory([pendingAction]);
-      }
-    }
-
-    opacityBeforeHistorySet = null;
+  const endOpacityDrag = () => {
     opacityTargetLayerId = null;
-    pendingAction = null;
-
-    endSession?.();
-    endSession = undefined;
+    activeOpacityRevisionId = undefined;
   };
 
-  const setHistoryDebounced = debounce(setHistory, 200);
+  createEffect(() => {
+    activeLayer()?.id;
+    endOpacityDrag();
+  });
 
-  // the opacity already applied to the layer; only its history entry is waiting on that 200ms. anything
-  // arriving inside the wait would find the new opacity with nothing in history to undo it, so the wait is
-  // an edit session: settling it registers the entry now and drops the timer. `setHistory` clears the
-  // pending state, so it cannot run twice.
-  const settlePendingOpacity = () => {
-    setHistoryDebounced.clear();
-    setHistory();
-  };
-
-  // opened from `onChange` rather than from the pointer coming down, because what the session stands for is
-  // the entry waiting on the timer, and only a change starts that timer. a press that ends without one -
-  // the slider's own pointercancel path does exactly that - would otherwise leave a session open with
-  // nothing left to settle it, and every guarded edit would be turned down from then on.
-  const openOpacitySession = () => {
-    if (endSession) return;
-    endSession = beginEditSession({
-      label: 'layer opacity',
-      isExclusive: () => pendingAction !== null,
-      interrupt: settlePendingOpacity,
-      finalize: settlePendingOpacity,
-    });
-  };
+  onMount(() => {
+    window.addEventListener('pointerup', endOpacityDrag);
+    window.addEventListener('pointercancel', endOpacityDrag);
+  });
 
   onCleanup(() => {
-    // the row is going away with an entry still waiting on its timer; register it rather than losing it.
-    settlePendingOpacity();
+    window.removeEventListener('pointerup', endOpacityDrag);
+    window.removeEventListener('pointercancel', endOpacityDrag);
+    endOpacityDrag();
   });
 
   return (
@@ -82,42 +47,42 @@ const LayerListPropsRow: Component = () => {
         }}
       >
         <Dropdown
-          value={activeLayer()?.mode}
+          value={activeLayer()?.blendMode}
           options={blendModeOptions}
           wheelSpin={true}
           onChange={(e) => {
-            setLayerProp(activeLayer().id, 'mode', e);
+            setLayerProp(activeLayer().id, 'blendMode', e);
           }}
         />
       </div>
       <div class={flexRow} style={{ width: '100%', 'align-items': 'center' }}>
-        <p style={{ width: '40px' }}>{Math.ceil(activeLayer()?.opacity * 100)}%</p>
+        <p style={{ width: '40px' }}>{Math.ceil((activeLayer()?.opacity ?? 0) * 100)}%</p>
         <Slider
-          value={activeLayer()?.opacity}
+          value={activeLayer()?.opacity ?? 1}
           min={0}
           max={1}
           allowFloat={true}
           floatSignificantDigits={2}
           labelMode={'none'}
-          onPointerDownOnValidArea={(_e) => {
+          onPointerDownOnValidArea={(e) => {
             const layer = activeLayer();
-            opacityBeforeHistorySet = layer.opacity;
-            opacityTargetLayerId = layer.id;
-            pendingAction = new LayerPropsCommand({
-              layerId: layer.id,
-            });
-            pendingAction.registerBefore(layer);
+            if (!layer) return false;
+            if (e.type === 'pointerdown') {
+              opacityTargetLayerId = layer.id;
+              activeOpacityRevisionId = undefined;
+            }
             return true;
           }}
           onChange={(newValue) => {
-            if (opacityTargetLayerId) {
-              setLayerProp(opacityTargetLayerId, 'opacity', newValue, {
-                register: false, // Don't record per-change: commit a single history entry after debounce
-              });
-              // 更新後の値を記録
-              pendingAction?.registerAfter();
-              setHistoryDebounced();
-              openOpacitySession();
+            const isPointerDrag = opacityTargetLayerId !== null;
+            const targetId = opacityTargetLayerId ?? activeLayer()?.id;
+            if (!targetId) return;
+            const revId = setLayerProp(targetId, 'opacity', newValue, {
+              register: true,
+              replaceRevisionId: isPointerDrag ? activeOpacityRevisionId : undefined,
+            });
+            if (isPointerDrag && revId) {
+              activeOpacityRevisionId = revId;
             }
           }}
         />

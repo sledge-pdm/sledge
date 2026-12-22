@@ -9,8 +9,8 @@ const mocks = vi.hoisted(() => ({
   clearCache: vi.fn(),
 }));
 
-vi.mock('~/webgl/FrascoRenderer', () => ({
-  frascoRenderer: {
+vi.mock('~/webgl/CanvasRenderer', () => ({
+  canvasRenderer: {
     getMaxTextureSize: mocks.getMaxTextureSize,
   },
 }));

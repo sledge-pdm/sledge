@@ -1,5 +1,4 @@
-import { RawPixelData } from '@sledge-pdm/core';
-import { SurfaceBounds } from '@sledge-pdm/frasco';
+import { RawPixelData, Rect2D } from '@sledge-pdm/engine';
 
 export function createTexture(gl: WebGL2RenderingContext, width: number, height: number, data?: RawPixelData): WebGLTexture {
   if (data) {
@@ -9,7 +8,7 @@ export function createTexture(gl: WebGL2RenderingContext, width: number, height:
     }
   }
   const tex = gl.createTexture();
-  if (!tex) throw new Error('Layer: failed to create texture');
+  if (!tex) throw new Error('TextureUtils: failed to create texture');
 
   gl.bindTexture(gl.TEXTURE_2D, tex);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
@@ -26,12 +25,7 @@ export function deleteTexture(gl: WebGL2RenderingContext, texture: WebGLTexture)
   gl.deleteTexture(texture);
 }
 
-export function readTexturePixels(
-  gl: WebGL2RenderingContext,
-  texture: WebGLTexture,
-  bounds: SurfaceBounds,
-  framebuffer?: WebGLFramebuffer
-): Uint8Array {
+export function readTexturePixels(gl: WebGL2RenderingContext, texture: WebGLTexture, bounds: Rect2D, framebuffer?: WebGLFramebuffer): Uint8Array {
   const prevFbo = gl.getParameter(gl.FRAMEBUFFER_BINDING) as WebGLFramebuffer | null;
   const fbo = framebuffer ?? gl.createFramebuffer();
   if (!fbo) throw new Error('readTexturePixels: failed to create framebuffer');

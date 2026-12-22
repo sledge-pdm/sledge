@@ -1,6 +1,5 @@
 import { css } from '@acab/ecsstatic';
-import { clsx, FileLocation } from '@sledge-pdm/core';
-import { Checkbox, color, Dropdown, DropdownOption, Slider } from '@sledge-pdm/ui';
+import { Checkbox, clsx, color, Dropdown, DropdownOption, Slider } from '@sledge-pdm/ui';
 import { Component, createSignal, Show } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { saveEditorStateImmediate } from '~/features/io/editor/save';
@@ -10,6 +9,7 @@ import { logUserError } from '~/features/log';
 import { lastSettingsStore, setLastSettingsStore } from '~/stores/EditorStores';
 import { projectStore } from '~/stores/RuntimeProjectStore';
 import { accentedButton, flexCol } from '~/styles/styles';
+import { FileLocation } from '~/types/FileLocation';
 import { exportFileName } from '~/utils/FileUtils';
 import { sectionContent, sectionSubCaption, sectionSubContent } from '../SectionStyles';
 

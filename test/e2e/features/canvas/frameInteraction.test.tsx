@@ -1,16 +1,16 @@
-import type { ImagePoolEntry } from '@sledge-pdm/core';
 import { render } from 'solid-js/web';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import CanvasAreaInteract from '~/components/canvas/CanvasAreaInteract';
-import Image from '~/components/canvas/overlays/image_pool/Image';
+import CanvasImage from '~/components/canvas/overlays/images/CanvasImage';
+import { hasActiveFrameInteraction } from '~/components/canvas/overlays/OnCanvasFrameInteract';
 import CanvasResizeFrame from '~/components/canvas/overlays/resize_frame/CanvasResizeFrame';
+import { project } from '~/engine';
 import { coordinateTransform } from '~/features/canvas/transform/UnifiedCoordinateTransform';
-import { hasExclusiveEditSession } from '~/features/edit_session';
 import { historyManager } from '~/features/history';
 import { selectionManager } from '~/features/selection/SelectionManager';
 import { defaultInteractStore } from '~/stores/editor/InteractStore';
 import { interactStore, setInteractStore, setToolStore } from '~/stores/EditorStores';
-import { projectStore, setProjectStore } from '~/stores/RuntimeProjectStore';
+import { projectStore } from '~/stores/RuntimeProjectStore';
 import { CanvasPos } from '~/types/CoordinateTypes';
 
 type Point = { x: number; y: number };
@@ -45,7 +45,7 @@ describe('on-canvas frame interactions (browser)', () => {
   let pan: CanvasAreaInteract | undefined;
   let svg: SVGSVGElement;
   const handle = (pos: string) => svg.querySelector(`[data-pos="${pos}"]`)!;
-  const entry = () => projectStore.imagePool.entries[0];
+  const entry = () => projectStore.images.items[0];
   const frameDelta = (x: number, y: number) => {
     const matrix = svg.getScreenCTM()!;
     return { x: matrix.a * x + matrix.c * y, y: matrix.b * x + matrix.d * y };
@@ -57,19 +57,23 @@ describe('on-canvas frame interactions (browser)', () => {
     vi.spyOn(svg, 'releasePointerCapture').mockImplementation(() => {});
   };
   const mountImage = (rotation = 0, preserveAspectRatio = false) => {
-    const image: ImagePoolEntry = {
-      id: 'frame-test-image',
-      base: { width: 120, height: 80 },
-      transform: { x: 80, y: 60, scaleX: 1, scaleY: 1, rotation, flipX: false, flipY: false },
-      opacity: 1,
-      visible: true,
-    };
-    setProjectStore('imagePool', 'entries', [image]);
-    setProjectStore('imagePool', 'state', { selectedEntryId: image.id, preserveAspectRatio });
+    setInteractStore('imagePreserveAspectRatio', preserveAspectRatio);
+    project.images.add(
+      {
+        id: 'frame-test-image',
+        bytes: new Uint8Array([1]),
+        mimeType: 'image/png',
+        base: { width: 120, height: 80 },
+        transform: { x: 80, y: 60, scaleX: 1, scaleY: 1, rotation, flipX: false, flipY: false },
+        opacity: 1,
+        visible: true,
+      },
+      { register: false, select: true }
+    );
     dispose = render(
       () => (
         <div style={{ position: 'absolute', 'transform-origin': '0 0', transform: coordinateTransform.getTransformMatrix().toString() }}>
-          <Image entry={entry()} index={0} />
+          <CanvasImage item={entry()} index={0} />
         </div>
       ),
       area
@@ -79,10 +83,10 @@ describe('on-canvas frame interactions (browser)', () => {
   };
 
   beforeEach(() => {
+    project.io.resetEmpty({ width: 500, height: 400 });
     historyManager.clearHistory();
     selectionManager.clearAll();
     setToolStore('activeToolCategory', 'pen');
-    setProjectStore('canvas', 'size', { width: 500, height: 400 });
     setInteractStore({
       ...structuredClone(initialInteract),
       offset: { x: 0, y: 0 },
@@ -104,7 +108,7 @@ describe('on-canvas frame interactions (browser)', () => {
     pan = undefined;
     area.remove();
     vi.restoreAllMocks();
-    expect(hasExclusiveEditSession()).toBe(false);
+    expect(hasActiveFrameInteraction()).toBe(false);
   });
 
   for (const orientation of [
@@ -243,9 +247,9 @@ describe('on-canvas frame interactions (browser)', () => {
     const end = { x: start.x + 20, y: start.y + 10 };
     pointer(body, 'pointerdown', start);
     pointer(svg, 'pointermove', end);
-    expect(hasExclusiveEditSession()).toBe(true);
+    expect(hasActiveFrameInteraction()).toBe(true);
     pointer(svg, 'lostpointercapture', end);
-    expect(hasExclusiveEditSession()).toBe(false);
+    expect(hasActiveFrameInteraction()).toBe(false);
     pointer(svg, 'pointermove', { x: end.x + 30, y: end.y + 40 }, { buttons: 0 });
     pointer(svg, 'pointerup', { x: end.x + 30, y: end.y + 40 });
     expectPoint(center(body), end);
@@ -261,7 +265,7 @@ describe('on-canvas frame interactions (browser)', () => {
     const body = svg.querySelector('.drag-surface')!,
       start = center(body);
     pointer(body, 'pointerdown', start, { ctrlKey: true });
-    expect(hasExclusiveEditSession()).toBe(false);
+    expect(hasActiveFrameInteraction()).toBe(false);
     const end = { x: start.x + 30, y: start.y + 20 };
     pointer(area, 'pointermove', end, { ctrlKey: true });
     pointer(area, 'pointerup', end);
@@ -270,7 +274,7 @@ describe('on-canvas frame interactions (browser)', () => {
     expect(entry().transform.y).toBe(60);
     expect(interactStore.offset).toEqual({ x: 30, y: 20 });
     pointer(body, 'pointerdown', end, { pointerId: 2, pointerType: 'touch' });
-    expect(hasExclusiveEditSession()).toBe(false);
+    expect(hasActiveFrameInteraction()).toBe(false);
     pointer(area, 'pointerup', end, { pointerId: 2, pointerType: 'touch' });
   });
 
@@ -282,12 +286,14 @@ describe('on-canvas frame interactions (browser)', () => {
     pointer(body, 'pointerdown', start);
     pointer(svg, 'pointermove', { x: start.x + 200, y: start.y + 200 }, { pointerId: 2 });
     pointer(svg, 'pointercancel', start, { pointerId: 2 });
-    expect(hasExclusiveEditSession()).toBe(true);
+    expect(hasActiveFrameInteraction()).toBe(true);
     expectPoint(center(body), start);
     pointer(svg, 'pointermove', end);
     pointer(svg, 'pointercancel', end);
     expectPoint(center(body), start);
     expect(historyManager.getUndoStack()).toHaveLength(0);
+    expect(historyManager.getRedoStack()).toHaveLength(0);
+    expect(project.history.canRedo).toBe(false);
   });
 
   it('finishes at the last held position when a move arrives with no button down', () => {
@@ -299,7 +305,7 @@ describe('on-canvas frame interactions (browser)', () => {
     pointer(svg, 'pointermove', end);
     pointer(svg, 'pointermove', { x: end.x + 30, y: end.y }, { buttons: 0 });
     expectPoint(center(body), end);
-    expect(hasExclusiveEditSession()).toBe(false);
+    expect(hasActiveFrameInteraction()).toBe(false);
     expect(historyManager.getUndoStack()).toHaveLength(1);
   });
 
@@ -311,7 +317,7 @@ describe('on-canvas frame interactions (browser)', () => {
     pointer(svg, 'pointermove', { x: start.x + 20, y: start.y + 10 });
     dispose!();
     dispose = undefined;
-    expect(hasExclusiveEditSession()).toBe(false);
+    expect(hasActiveFrameInteraction()).toBe(false);
     expect(historyManager.getUndoStack()).toHaveLength(1);
   });
 

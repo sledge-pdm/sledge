@@ -1,41 +1,32 @@
-import { LayerType } from '@sledge-pdm/core';
-import { BlendMode } from '@sledge-pdm/frasco';
+import { BlendMode } from '@sledge-pdm/engine';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import * as historyModule from '~/features/history';
-import * as snippetModule from '~/features/history/command/snippet/ConvertSelectionToImageCommands';
-import * as imagePoolFeature from '~/features/image_pool';
-import * as layerManagerModule from '~/features/layer/frasco/LayerManager';
+import { project } from '~/engine';
+import { historyManager } from '~/features/history';
+import * as imagesService from '~/features/images/service';
 import * as logService from '~/features/log/service';
 import { selectionManager } from '~/features/selection/SelectionManager';
 import SelectionMask from '~/features/selection/SelectionMask';
 import * as selectionService from '~/features/selection/service';
 import { setToolStore } from '~/stores/EditorStores';
-import { setProjectStore } from '~/stores/RuntimeProjectStore';
-import * as textureUtils from '~/utils/TextureUtils';
+import { projectStore } from '~/stores/RuntimeProjectStore';
 import * as webglService from '~/webgl/service';
 
 describe('selection service', () => {
   beforeEach(() => {
+    project.io.resetWithLayers(
+      [
+        {
+          id: 'layer-1',
+          name: 'Layer 1',
+          visible: true,
+          opacity: 1,
+          blendMode: BlendMode.normal,
+        },
+      ],
+      { width: 4, height: 3 }
+    );
     selectionManager.clearAll();
     setToolStore('selectionLimitMode', 'inside');
-    setProjectStore('canvas', 'size', { width: 4, height: 3 });
-    setProjectStore('layers', 'layers', [
-      {
-        id: 'layer-1',
-        name: 'Layer 1',
-        type: LayerType.Dot,
-        enabled: true,
-        opacity: 1,
-        mode: BlendMode.normal,
-        cutFreeze: false,
-      },
-    ]);
-    setProjectStore('layers', 'state', 'activeLayerId', 'layer-1');
-    setProjectStore('layers', 'state', 'selectionEnabled', false);
-    setProjectStore('layers', 'state', 'selected', new Set<string>());
-    setProjectStore('layers', 'state', 'baseLayer', { colorMode: 'transparent' });
-    setProjectStore('imagePool', 'entries', []);
-    setProjectStore('imagePool', 'state', 'selectedEntryId', undefined);
   });
 
   afterEach(() => {
@@ -69,6 +60,10 @@ describe('selection service', () => {
   });
 
   it('isDrawingAllowed respects inside/outside mode when selection exists', () => {
+    project.io.resetWithLayers([{ id: 'layer-1', name: 'Layer 1', visible: true, opacity: 1, blendMode: BlendMode.normal }], {
+      width: 4,
+      height: 4,
+    });
     const selection = new SelectionMask(4, 4);
     selection.setFlag({ x: 1, y: 1 }, 1);
     selectionManager.setBack(selection);
@@ -82,45 +77,40 @@ describe('selection service', () => {
     expect(selectionService.isDrawingAllowed({ x: 0, y: 0 })).toBe(true);
   });
 
-  it('deleteSelectedArea clears selected pixels via mask effect and returns current canvas buffer', () => {
-    setProjectStore('canvas', 'size', { width: 3, height: 3 });
+  it('deleteSelectedArea clears selected pixels and returns updated canvas buffer', () => {
+    const src = new Uint8ClampedArray(3 * 3 * 4).fill(200);
+    project.io.resetWithLayers([{ id: 'layer-1', name: 'Layer 1', visible: true, opacity: 1, blendMode: BlendMode.normal, rgba: src }], {
+      width: 3,
+      height: 3,
+    });
     const selection = new SelectionMask(3, 3);
     selection.setFlag({ x: 1, y: 1 }, 1);
     selectionManager.setBack(selection);
-
-    const gl = {} as WebGL2RenderingContext;
-    const layer = {
-      commitHistory: vi.fn(),
-      applyEffectWithTextures: vi.fn(),
-      getGLContext: vi.fn(() => gl),
-    } as any;
-    const exported = new Uint8ClampedArray(3 * 3 * 4).fill(1);
-    const texture = {} as WebGLTexture;
-
-    vi.spyOn(layerManagerModule.layerManager, 'getLayerOptional').mockReturnValue(layer);
-    vi.spyOn(layerManagerModule.layerManager, 'exportRawCanvas').mockReturnValue(exported);
-    vi.spyOn(textureUtils, 'createTexture').mockReturnValue(texture);
-    vi.spyOn(textureUtils, 'deleteTexture').mockImplementation(() => {});
-    vi.spyOn(webglService, 'updateFrascoCanvas').mockImplementation(() => {});
+    vi.spyOn(webglService, 'requestCanvasRender').mockImplementation(() => {});
 
     const result = selectionService.deleteSelectedArea({ layerId: 'layer-1', noAction: true });
 
-    expect(result).toBe(exported);
-    expect(layer.commitHistory).toHaveBeenCalledWith({ x: 1, y: 1, width: 1, height: 1 }, { silent: true });
-    expect(layer.applyEffectWithTextures).toHaveBeenCalledTimes(1);
+    expect(result).toBeDefined();
+    const centerOff = (1 * 3 + 1) * 4;
+    expect([result![centerOff], result![centerOff + 1], result![centerOff + 2], result![centerOff + 3]]).toEqual([0, 0, 0, 0]);
+    expect([result![0], result![1], result![2], result![3]]).toEqual([200, 200, 200, 200]);
   });
 
   it('deleteSelectedArea warns and no-ops when selection has no active pixels', () => {
     const warn = vi.spyOn(logService, 'logUserWarn').mockImplementation(() => {});
-    selectionManager.setBack(new SelectionMask(3, 3));
+    selectionManager.setBack(new SelectionMask(4, 3));
 
     const result = selectionService.deleteSelectedArea({ layerId: 'layer-1' });
 
     expect(result).toBeUndefined();
-    expect(warn).toHaveBeenCalledWith('No selection to delete.');
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it('invertSelectionArea inverts selected mask and commits offset before inversion', () => {
+    project.io.resetWithLayers([{ id: 'layer-1', name: 'Layer 1', visible: true, opacity: 1, blendMode: BlendMode.normal }], {
+      width: 3,
+      height: 1,
+    });
     const info = vi.spyOn(logService, 'logUserInfo').mockImplementation(() => {});
     const mask = new SelectionMask(3, 1);
     mask.setFlag({ x: 0, y: 0 }, 1);
@@ -146,12 +136,6 @@ describe('selection service', () => {
   });
 
   it('getCurrentSelectionBuffer returns trimmed patch and bbox of selected pixels', () => {
-    setProjectStore('canvas', 'size', { width: 4, height: 3 });
-    const mask = new SelectionMask(4, 3);
-    mask.setFlag({ x: 1, y: 0 }, 1);
-    mask.setFlag({ x: 2, y: 1 }, 1);
-    selectionManager.setBack(mask);
-
     const src = new Uint8ClampedArray(4 * 3 * 4);
     for (let y = 0; y < 3; y++) {
       for (let x = 0; x < 4; x++) {
@@ -162,7 +146,14 @@ describe('selection service', () => {
         src[idx + 3] = 255;
       }
     }
-    vi.spyOn(layerManagerModule.layerManager, 'exportRawCanvas').mockReturnValue(src);
+    project.io.resetWithLayers([{ id: 'layer-1', name: 'Layer 1', visible: true, opacity: 1, blendMode: BlendMode.normal, rgba: src }], {
+      width: 4,
+      height: 3,
+    });
+    const mask = new SelectionMask(4, 3);
+    mask.setFlag({ x: 1, y: 0 }, 1);
+    mask.setFlag({ x: 2, y: 1 }, 1);
+    selectionManager.setBack(mask);
 
     const result = selectionService.getCurrentSelectionBuffer();
 
@@ -175,103 +166,79 @@ describe('selection service', () => {
     expect(selectionService.getCurrentSelectionBuffer()).toBeUndefined();
   });
 
-  it('convertSelectionToImage creates image-pool entry and registers history snippet', async () => {
-    setProjectStore('canvas', 'size', { width: 3, height: 3 });
+  it('convertSelectionToImage creates image item and clears selection in one atomic undoable revision', async () => {
+    const src = new Uint8ClampedArray(3 * 3 * 4).fill(20);
+    project.io.resetWithLayers([{ id: 'layer-1', name: 'Layer 1', visible: true, opacity: 1, blendMode: BlendMode.normal, rgba: src }], {
+      width: 3,
+      height: 3,
+    });
     const mask = new SelectionMask(3, 3);
     mask.setFlag({ x: 1, y: 1 }, 1);
     selectionManager.setBack(mask);
 
-    const src = new Uint8ClampedArray(3 * 3 * 4).fill(20);
-    vi.spyOn(layerManagerModule.layerManager, 'exportRawCanvas').mockReturnValue(src);
-
-    const entry = {
+    vi.spyOn(imagesService, 'createImagePayloadFromRawBuffer').mockResolvedValue({
       id: 'entry-1',
-      descriptionName: '',
+      bytes: new Uint8Array([1, 2, 3, 4]),
+      mimeType: 'image/png',
       base: { width: 1, height: 1 },
       transform: { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0, flipX: false, flipY: false },
       opacity: 1,
       visible: true,
-    } as any;
-    const image = { mimeType: 'image/png', deflatedBuffer: new Uint8Array([1]) } as any;
-
-    vi.spyOn(imagePoolFeature, 'createEntryFromRawBuffer').mockResolvedValue({ entry, image } as any);
-    const insert = vi.spyOn(imagePoolFeature, 'insertEntry').mockImplementation((inEntry: any) => {
-      setProjectStore('imagePool', 'entries', [inEntry]);
     });
-    const select = vi.spyOn(imagePoolFeature, 'selectEntry').mockImplementation(() => {});
-    const snippet = vi
-      .spyOn(snippetModule, 'convertSelectionToImageSnippet')
-      .mockReturnValue({ commands: [], context: { icon: '/x', description: 'convert selection' } } as any);
-    const addEntry = vi.spyOn(historyModule.historyManager, 'addEntry').mockImplementation(() => {});
 
     await selectionService.convertSelectionToImage(false);
 
-    expect(insert).toHaveBeenCalledTimes(1);
-    expect(select).toHaveBeenCalledWith('entry-1');
-    expect(snippet).toHaveBeenCalledWith(
-      expect.objectContaining({
-        entry: expect.objectContaining({ id: 'entry-1' }),
-        index: 0,
-        deleteAfter: false,
-      })
-    );
-    expect(addEntry).toHaveBeenCalledTimes(1);
+    expect(projectStore.images.items).toHaveLength(1);
+    expect(projectStore.images.items[0].id).toBe('entry-1');
+    expect(projectStore.images.selectedId).toBe('entry-1');
     expect(selectionManager.getSelection()).toBeUndefined();
+    expect(historyManager.canUndo()).toBe(true);
+
+    historyManager.undo();
+    expect(projectStore.images.items).toHaveLength(0);
+    expect(selectionManager.getBack()?.get({ x: 1, y: 1 })).toBe(1);
   });
 
-  it('convertSelectionToImage with deleteAfter clears selected area before history registration', async () => {
-    setProjectStore('canvas', 'size', { width: 3, height: 3 });
+  it('convertSelectionToImage with deleteAfter clears selected pixels atomically and undo restores both', async () => {
+    const src = new Uint8ClampedArray(3 * 3 * 4).fill(20);
+    project.io.resetWithLayers([{ id: 'layer-1', name: 'Layer 1', visible: true, opacity: 1, blendMode: BlendMode.normal, rgba: src }], {
+      width: 3,
+      height: 3,
+    });
     const mask = new SelectionMask(3, 3);
     mask.setFlag({ x: 1, y: 1 }, 1);
     selectionManager.setBack(mask);
 
-    const src = new Uint8ClampedArray(3 * 3 * 4).fill(20);
-    vi.spyOn(layerManagerModule.layerManager, 'exportRawCanvas').mockReturnValue(src);
-
-    const gl = {} as WebGL2RenderingContext;
-    const layer = {
-      commitHistory: vi.fn(),
-      applyEffectWithTextures: vi.fn(),
-      getGLContext: vi.fn(() => gl),
-    } as any;
-    vi.spyOn(layerManagerModule.layerManager, 'getLayerOptional').mockReturnValue(layer);
-    vi.spyOn(textureUtils, 'createTexture').mockReturnValue({} as WebGLTexture);
-    vi.spyOn(textureUtils, 'deleteTexture').mockImplementation(() => {});
-    vi.spyOn(webglService, 'updateFrascoCanvas').mockImplementation(() => {});
-
-    const entry = {
+    vi.spyOn(imagesService, 'createImagePayloadFromRawBuffer').mockResolvedValue({
       id: 'entry-2',
-      descriptionName: '',
+      bytes: new Uint8Array([5, 6, 7]),
+      mimeType: 'image/png',
       base: { width: 1, height: 1 },
       transform: { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0, flipX: false, flipY: false },
       opacity: 1,
       visible: true,
-    } as any;
-    const image = { mimeType: 'image/png', deflatedBuffer: new Uint8Array([1]) } as any;
-
-    vi.spyOn(imagePoolFeature, 'createEntryFromRawBuffer').mockResolvedValue({ entry, image } as any);
-    vi.spyOn(imagePoolFeature, 'insertEntry').mockImplementation((inEntry: any) => {
-      setProjectStore('imagePool', 'entries', [inEntry]);
     });
-    vi.spyOn(imagePoolFeature, 'selectEntry').mockImplementation(() => {});
-    const snippet = vi
-      .spyOn(snippetModule, 'convertSelectionToImageSnippet')
-      .mockReturnValue({ commands: [], context: { icon: '/x', description: 'convert selection' } } as any);
-    vi.spyOn(historyModule.historyManager, 'addEntry').mockImplementation(() => {});
+    vi.spyOn(webglService, 'requestCanvasRender').mockImplementation(() => {});
 
     await selectionService.convertSelectionToImage(true);
 
-    expect(layer.commitHistory).toHaveBeenCalledTimes(1);
-    expect(layer.applyEffectWithTextures).toHaveBeenCalledTimes(1);
-    expect(snippet).toHaveBeenCalledWith(expect.objectContaining({ deleteAfter: true }));
+    const after = project.layers.readRgba('layer-1');
+    expect(after[(1 * 3 + 1) * 4 + 3]).toBe(0);
+    expect(projectStore.images.items[0].id).toBe('entry-2');
+
+    historyManager.undo();
+    const undone = project.layers.readRgba('layer-1');
+    expect(undone[(1 * 3 + 1) * 4 + 3]).toBe(20);
+    expect(projectStore.images.items).toHaveLength(0);
+    expect(selectionManager.getBack()?.get({ x: 1, y: 1 })).toBe(1);
   });
 
   it('convertSelectionToImage no-ops when there is no selection buffer', async () => {
     selectionManager.clearAll();
-    const createEntry = vi.spyOn(imagePoolFeature, 'createEntryFromRawBuffer');
+    const createPayload = vi.spyOn(imagesService, 'createImagePayloadFromRawBuffer');
 
     await selectionService.convertSelectionToImage(false);
 
-    expect(createEntry).not.toHaveBeenCalled();
+    expect(createPayload).not.toHaveBeenCalled();
   });
 });

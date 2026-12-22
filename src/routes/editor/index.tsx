@@ -6,11 +6,11 @@ import BottomBar from '~/components/global/BottomBar';
 import Loading from '~/components/global/common/Loading';
 import BusyDialog from '~/components/global/dialog/busy/BusyDialog';
 import ColorSelectionDialogHost from '~/components/global/dialog/color_selection/ColorSelectionDialogHost';
-import OnscreenControl from '~/components/global/onscreen_control/OnscreenControl';
+import FloatingController from '~/components/global/floating_controller/FloatingController';
 import SideSectionControls from '~/components/section/SideSectionControls';
 import { isBusy } from '~/features/busy';
 import { fitCanvasInVisibleArea } from '~/features/canvas';
-import { addImagesFromFiles, addImagesFromLocal } from '~/features/image_pool';
+import { addImagesFromFiles, addImagesFromLocal } from '~/features/images';
 import ClipboardListener from '~/features/io/clipboard/ClipboardListener';
 import { loadGlobalConfig } from '~/features/io/config/load';
 import { loadEditorState } from '~/features/io/editor/load';
@@ -29,7 +29,7 @@ import { pathToFileLocation } from '~/utils/FileUtils';
 import { window as platformWindow, UnlistenFn } from '~/utils/platform';
 import { safeInvoke } from '~/utils/TauriUtils';
 import { isFirstStartup, showMainWindow } from '~/utils/WindowUtils';
-import { disposeFrascoRenderer } from '~/webgl/FrascoRenderer';
+import { disposeCanvasRenderer } from '~/webgl/CanvasRenderer';
 
 const mainContainer = css`
   display: flex;
@@ -171,7 +171,7 @@ export default function Editor() {
 
   onCleanup(() => {
     unlisten();
-    disposeFrascoRenderer();
+    disposeCanvasRenderer();
     if (import.meta.hot) {
       window.location.reload();
     }
@@ -236,8 +236,8 @@ export default function Editor() {
           <BottomBar />
         </div>
 
-        <Show when={appearanceStore.onscreenControl}>
-          <OnscreenControl />
+        <Show when={appearanceStore.floatingController}>
+          <FloatingController />
         </Show>
 
         <KeyListener />

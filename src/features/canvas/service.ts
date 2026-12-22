@@ -1,17 +1,17 @@
-import { Size2D, Vec2 } from '@sledge-pdm/core';
+import { Size2D, Vec2 } from '@sledge-pdm/engine';
 import { Consts } from '~/Consts';
 import { coordinateTransform } from '~/features/canvas/transform/CanvasPositionCalculator';
 import { interactStore, setInteractStore } from '~/stores/EditorStores';
 import { projectStore } from '~/stores/RuntimeProjectStore';
 import { WindowPos } from '~/types/CoordinateTypes';
 import { dialog } from '~/utils/platform';
-import { frascoRenderer } from '~/webgl/FrascoRenderer';
+import { canvasRenderer } from '~/webgl/CanvasRenderer';
 
 export function isValidCanvasSize(size: Size2D): boolean {
   if (size.width < Consts.minCanvasWidth || Consts.maxCanvasWidth < size.width) return false;
   if (size.height < Consts.minCanvasHeight || Consts.maxCanvasHeight < size.height) return false;
 
-  const maxTextureSize = frascoRenderer?.getMaxTextureSize();
+  const maxTextureSize = canvasRenderer?.getMaxTextureSize();
   if (maxTextureSize) {
     // WebGL制限の計算: 描画バッファは最大テクスチャサイズの1/8に制限される
     // 理論上限: sqrt(maxTextureSize² / 8) ≈ 5792 pixels per side (for 16384 max texture size)

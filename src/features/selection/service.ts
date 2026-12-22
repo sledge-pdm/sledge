@@ -1,39 +1,28 @@
-import { Vec2 } from '@sledge-pdm/core';
+import { Vec2 } from '@sledge-pdm/engine';
+import { project } from '~/engine';
 import { activeLayer } from '~/features/layer';
-import { layerManager } from '~/features/layer/frasco/LayerManager';
 import { logUserInfo } from '~/features/log/service';
 import { floatingMoveManager } from '~/features/selection/FloatingMoveManager';
 import { selectionManager } from '~/features/selection/SelectionManager';
 import { toolStore } from '~/stores/EditorStores';
 import { projectStore } from '~/stores/RuntimeProjectStore';
-import { updateFrascoCanvas } from '~/webgl/service';
+import { requestCanvasRender } from '~/webgl/service';
 import { computeMaskBBox, extractSelectionBufferFromMask } from './selectionBuffer';
 
-// SelectionOperator is an integrated manager of selection area and floating move management.
-
-/**
- * 描画制限モードに基づいて描画可能な位置かチェック
- * @param pos チェックする位置
- * @returns 描画可能な場合true、制限により描画不可の場合false
- */
 export function isDrawingAllowed(pos: Vec2, checkState?: boolean): boolean {
   const limitMode = toolStore.selectionLimitMode;
   if (checkState) {
     if (limitMode === 'none') {
-      // 制限なし：常に描画可能
       return true;
     }
     if (!selectionManager.hasSelection()) {
-      // 選択範囲がない場合：制限なしとして扱う
       return true;
     }
   }
   const isInSelection = isPositionWithinSelection(pos);
   if (limitMode === 'inside') {
-    // 選択範囲内のみ描画可能
     return isInSelection;
   } else if (limitMode === 'outside') {
-    // 選択範囲外のみ描画可能
     return !isInSelection;
   }
 
@@ -60,7 +49,7 @@ export function cancelSelection() {
   }
   selectionManager.clearAll();
 
-  updateFrascoCanvas('selection cancelled');
+  requestCanvasRender('selection cancelled');
 
   if (wasMoving || hadSelection) {
     logUserInfo('Selection cancelled.');
@@ -79,12 +68,13 @@ export function cancelMove() {
   const wasMoving = floatingMoveManager.isMoving();
   floatingMoveManager.cancel();
 
-  updateFrascoCanvas('move cancelled');
+  requestCanvasRender('move cancelled');
 
   if (wasMoving) {
     logUserInfo('Selection move cancelled.');
   }
 }
+
 export function getCurrentSelectionBuffer():
   | {
       buffer: Uint8ClampedArray;
@@ -97,7 +87,9 @@ export function getCurrentSelectionBuffer():
   const mask = selectionManager.getSelection()?.getMask();
   if (!mask) return;
 
-  const sourceBuffer = layerManager.exportRawCanvas(activeLayer().id);
+  const active = activeLayer();
+  if (!active) return;
+  const sourceBuffer = project.layers.readRgba(active.id);
   return extractSelectionBufferFromMask(sourceBuffer, mask, width, height);
 }
 

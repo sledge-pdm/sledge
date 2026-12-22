@@ -1,10 +1,10 @@
 import { css } from '@acab/ecsstatic';
-import { isTransparent, RGBA, RGBAToHex, transparent, Vec2 } from '@sledge-pdm/core';
+import { isTransparent, RGBA, RGBAToHex, transparent, Vec2 } from '@sledge-pdm/engine';
 import { color, ColorBox, fonts } from '@sledge-pdm/ui';
 import { Component, Show } from 'solid-js';
+import { project } from '~/engine';
 import { currentColor } from '~/features/color';
-import { layerManager } from '~/features/layer/frasco/LayerManager';
-import { getColorSelectionPreviewColor, getColorSelectionTargetColor, isColorSelectionPicking } from '~/features/selection/color_selection';
+import { getColorSelectionPreviewColor, getColorSelectionTargetColor, isColorSelectionPipetteActive } from '~/features/selection/color_selection';
 import { interactStore } from '~/stores/EditorStores';
 import { projectStore } from '~/stores/RuntimeProjectStore';
 
@@ -32,13 +32,13 @@ const PipetteDetail: Component<Props> = (props) => {
   const getCurrentPointingColor = (): RGBA | undefined => {
     const x = Math.floor(interactStore.lastPointerOnCanvas.x);
     const y = Math.floor(interactStore.lastPointerOnCanvas.y);
-    if (isColorSelectionPicking()) {
+    if (isColorSelectionPipetteActive()) {
       return getColorSelectionPreviewColor(x, y);
     }
-    return layerManager.readPixelCanvas(projectStore.layers.state.activeLayerId, x, y);
+    return project.layers.readPixel(projectStore.layers.state.activeLayerId, x, y);
   };
 
-  const currentReferenceColor = () => (isColorSelectionPicking() ? getColorSelectionTargetColor() : currentColor());
+  const currentReferenceColor = () => (isColorSelectionPipetteActive() ? getColorSelectionTargetColor() : currentColor());
 
   const getCurrentPointingColorHex = (): string | undefined => {
     const color = getCurrentPointingColor();

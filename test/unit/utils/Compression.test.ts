@@ -1,4 +1,4 @@
-import { gzipInflate } from '@sledge-pdm/core';
+import { gzipInflate } from '@sledge-pdm/engine';
 import { describe, expect, it } from 'vitest';
 import { deflateAllAsync } from '~/utils/Compression';
 

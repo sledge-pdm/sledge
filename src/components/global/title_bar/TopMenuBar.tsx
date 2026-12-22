@@ -203,11 +203,11 @@ Unsaved changes will be discarded!`);
           retainAfterSelect: true,
         },
         {
-          label: 'onscreen control',
+          label: 'floating controller',
           type: 'item',
-          icon: appearanceStore.onscreenControl ? '/assets/icons/misc/check_8.png' : '/assets/icons/misc/empty.png',
+          icon: appearanceStore.floatingController ? '/assets/icons/misc/check_8.png' : '/assets/icons/misc/empty.png',
           onSelect: () => {
-            setAppearanceStore('onscreenControl', (v) => !v);
+            setAppearanceStore('floatingController', (v) => !v);
           },
           retainAfterSelect: true,
         },
@@ -290,15 +290,13 @@ Unsaved changes will be discarded!`);
           type: 'item',
           label: 'rotate 90 (right).',
           icon: '/assets/icons/context_menu/canvas_rotate_clockwise.png',
-          // layer coordinate ccw = canvas cw
-          onSelect: () => rotateAllLayer('ccw'),
+          onSelect: () => rotateAllLayer('cw'),
         },
         {
           type: 'item',
           label: 'rotate 90 (left).',
           icon: '/assets/icons/context_menu/canvas_rotate_counterclockwise.png',
-          // layer coordinate ccw = canvas cw
-          onSelect: () => rotateAllLayer('cw'),
+          onSelect: () => rotateAllLayer('ccw'),
         },
       ],
     };

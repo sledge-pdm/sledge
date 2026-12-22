@@ -3,7 +3,6 @@ import { playwright } from '@vitest/browser-playwright';
 import dotenv from 'dotenv';
 import path from 'path';
 import solidPlugin from 'vite-plugin-solid';
-import wasmPlugin from 'vite-plugin-wasm';
 import { defineConfig } from 'vitest/config';
 
 const projectRoot = path.resolve(__dirname);
@@ -16,12 +15,11 @@ const testEnv = dotenv.config({ path: path.resolve(__dirname, './test/.env.vites
 export default defineConfig({
   // ecsstatic has to match vite.config.js: without it the `css` tag stays untransformed and any styled
   // component fails to import, which rules out testing components rather than just the modules under them.
-  plugins: [wasmPlugin(), ecsstatic(), solidPlugin()],
+  plugins: [ecsstatic(), solidPlugin()],
   resolve: {
-    dedupe: ['solid-js'],
+    dedupe: ['solid-js', 'solid-js/web', 'solid-js/store'],
     alias: {
       ...sharedAliases,
-      '@sledge/wasm': path.resolve(projectRoot, 'wasm/pkg/sledge_wasm.js'),
     },
   },
   optimizeDeps: {
@@ -30,11 +28,18 @@ export default defineConfig({
     exclude: ['@sledge-pdm/ui'],
     include: [
       'solid-js',
+      'solid-js/web',
       'solid-js/store',
+      'solid-js/h',
+      'solid-js/html',
       'mitt',
       'uuid',
+      'msgpackr',
+      'base64-arraybuffer',
       '@acab/ecsstatic',
-      '@sledge-pdm/frasco',
+      '@sledge-pdm/engine',
+      '@sledge-pdm/engine/webgl',
+      '@atlaskit/pragmatic-drag-and-drop/element/adapter',
       '@solid-primitives/raf',
       '@solid-primitives/scheduled',
     ],
@@ -51,7 +56,6 @@ export default defineConfig({
         resolve: {
           alias: {
             ...sharedAliases,
-            '@sledge/wasm': path.resolve(projectRoot, 'src/utils/wasm_js/index.ts'),
           },
         },
         test: {
@@ -61,7 +65,7 @@ export default defineConfig({
           env: testEnv,
           setupFiles: [path.resolve(__dirname, './test/vitest-unit.setup.ts')],
           include: ['test/unit/**/*.test.ts', 'test/unit/**/*.test.tsx', 'test/**/*.unit.test.tsx'],
-          exclude: ['**/dist/**', '**/node_modules/**', '**/target/**', 'test/e2e/**'],
+          exclude: ['**/dist/**', '**/node_modules/**', '**/target/**', 'packages/**', 'test/e2e/**'],
         },
       },
       {
@@ -73,7 +77,7 @@ export default defineConfig({
           env: testEnv,
           setupFiles: [path.resolve(__dirname, './test/vitest-e2e.setup.ts')],
           include: ['test/e2e/**/*.test.ts', 'test/e2e/**/*.test.tsx', 'test/**/*.browser.test.tsx'],
-          exclude: ['**/dist/**', '**/node_modules/**', '**/target/**', 'test/unit/**'],
+          exclude: ['**/dist/**', '**/node_modules/**', '**/target/**', 'packages/**', 'test/unit/**'],
           browser: {
             provider: playwright(),
             enabled: true,

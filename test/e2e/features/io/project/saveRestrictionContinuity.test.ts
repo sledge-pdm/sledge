@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { busyStore, isBusy } from '~/features/busy';
 import { saveProject } from '~/features/io/project/ProjectSave';
 import { CURRENT_PROJECT_VERSION } from '~/features/project/Consts';
@@ -6,6 +6,7 @@ import { setIOStore } from '~/stores/EditorStores';
 import { setProjectStore } from '~/stores/RuntimeProjectStore';
 import { setPlatform } from '~/utils/platform';
 import { TestMockPlatform } from '~/utils/platform/TestMockPlatform';
+import { disposeWebGLCanvas } from '../../../../support/e2e';
 import { buildLayer, registerLayers, resetStore, setupWebGL } from '../../history/helpers';
 
 const SIZE = 8;
@@ -83,6 +84,11 @@ describe('io/project/save restriction continuity (e2e)', () => {
     platform.fs.mkdir = vi.fn(async () => undefined) as any;
     platform.fs.remove = vi.fn(async () => undefined) as any;
     platform.path.appDataDir = vi.fn(async () => 'C:/AppData') as any;
+  });
+
+  afterEach(() => {
+    disposeWebGLCanvas();
+    document.body.innerHTML = '';
   });
 
   it('is already on before the caller gets control back, and never lapses', async () => {

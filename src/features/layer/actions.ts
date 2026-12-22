@@ -1,53 +1,36 @@
-import { Layer, LayerType, RawPixelData } from '@sledge-pdm/core';
-import { BlendMode } from '@sledge-pdm/frasco';
+import { BlendMode, type Layer, type RawPixelData, type SparseTileSurface } from '@sledge-pdm/engine';
 import { normalizeMaxLayerCount } from '~/config/GlobalConfig';
+import { project } from '~/engine';
 import { logUserInfo, logUserWarn } from '~/features/log/service';
+import { floatingMoveManager } from '~/features/selection/FloatingMoveManager';
 import { globalConfig } from '~/stores/GlobalStores';
 import { projectStore } from '~/stores/RuntimeProjectStore';
-import { LayerAddCommand } from '../history/command/layer/LayerAddCommand';
-import { LayerPropsCommand } from '../history/command/layer/LayerPropsCommand';
-import { LayerRemoveCommand } from '../history/command/layer/LayerRemoveCommand';
-import { LayerReorderCommand } from '../history/command/layer/LayerReorderCommand';
-import { doCommands } from '../history/service';
-import { findLayerById, getOperationTargetLayerIds, resetSelectionState } from './service';
+import { requestCanvasRender } from '~/webgl/service';
+import { getNumberUniqueLayerName } from './model';
+import { findLayerById, getOperationTargetLayerIds, NEW_LAYER_PROPS, resetSelectionState } from './service';
 
 const LOG_LABEL = 'LayerActions';
 
-function getMaxLayerCount() {
-  return normalizeMaxLayerCount(Number(globalConfig.editor.maxLayerCount));
-}
-
 export interface AddLayerOptions {
   initImage?: RawPixelData;
+  initSurface?: SparseTileSurface;
   register?: boolean;
   uniqueName?: boolean;
+  overrideLayerId?: string;
 }
 
-export function addLayer(
-  layer: {
-    name?: string;
-    type?: LayerType;
-    enabled?: boolean;
-    opacity?: number;
-    mode?: BlendMode;
-  },
-  options?: AddLayerOptions
-): boolean {
+export interface AddLayerInput {
+  name?: string;
+  visible?: boolean;
+  opacity?: number;
+  blendMode?: BlendMode;
+}
+
+export function addLayer(layer: AddLayerInput, options?: AddLayerOptions): boolean {
   return addLayerTo(0, layer, options);
 }
 
-export function addLayerTo(
-  index: number,
-  layer: {
-    name?: string;
-    type?: LayerType;
-    enabled?: boolean;
-    opacity?: number;
-    mode?: BlendMode;
-    cutFreeze?: boolean;
-  },
-  options?: AddLayerOptions
-): boolean {
+export function addLayerTo(index: number, layer: AddLayerInput, options?: AddLayerOptions): boolean {
   const { register = true } = options ?? {};
   const maxLayerCount = getMaxLayerCount();
 
@@ -56,82 +39,116 @@ export function addLayerTo(
     return false;
   }
   const uniqueName = options?.uniqueName === undefined ? true : options.uniqueName;
+  const rawName = layer.name ?? NEW_LAYER_PROPS.name;
+  const resolvedName = uniqueName ? getNumberUniqueLayerName(rawName) : rawName;
 
-  const command = new LayerAddCommand({
+  const { layer: created } = project.layers.add(
     index,
-    layer,
-    initImage: options?.initImage,
-    uniqueName,
-  });
-  doCommands(command, { register });
+    {
+      id: options?.overrideLayerId,
+      name: resolvedName,
+      visible: layer.visible ?? NEW_LAYER_PROPS.visible,
+      opacity: layer.opacity ?? NEW_LAYER_PROPS.opacity,
+      blendMode: layer.blendMode ?? NEW_LAYER_PROPS.blendMode,
+    },
+    {
+      initRgba: options?.initImage,
+      initSurface: options?.initSurface,
+      register,
+    }
+  );
+  requestCanvasRender(`Layer(${created.id}) added`);
   return true;
 }
 
 export interface RemoveLayerOptions {
   register?: boolean;
+  preserveActive?: boolean;
 }
 
 export function removeLayer(layerId?: string, options?: RemoveLayerOptions) {
-  const { register = true } = options ?? {};
-
+  const { register = true, preserveActive = false } = options ?? {};
   if (layerId === undefined) return;
   const toRemove = findLayerById(layerId);
   if (!toRemove) return;
 
-  const command = new LayerRemoveCommand({ layerId: toRemove.id });
-  doCommands(command, { register });
+  if (floatingMoveManager.getTargetLayerId() === layerId) {
+    floatingMoveManager.cancel();
+  }
+
+  const removed = project.layers.remove(toRemove.id, { register, preserveActive });
+  if (removed) {
+    requestCanvasRender(`Layer(${layerId}) removed`);
+  }
 }
 
 export interface ReorderLayerOptions {
   register?: boolean;
+  label?: string;
 }
 
 export function reorderLayer(fromIndex: number, targetIndex: number, options?: ReorderLayerOptions) {
   const { register = true } = options ?? {};
 
-  const beforeOrder = projectStore.layers.layers.map((l) => l.id);
   const updated = [...projectStore.layers.layers];
-  const moveds = updated.splice(fromIndex, 1);
-  if (moveds.length <= 0) return;
-  const moved = moveds[0];
-  updated.splice(targetIndex, 0, moved);
+  if (fromIndex < 0 || fromIndex >= updated.length) return;
+  const clampedTarget = Math.max(0, Math.min(targetIndex, updated.length - 1));
+  if (fromIndex === clampedTarget) return;
+
+  const [moved] = updated.splice(fromIndex, 1);
+  if (!moved) return;
+  updated.splice(clampedTarget, 0, moved);
   const afterOrder = updated.map((l) => l.id);
 
-  const command = new LayerReorderCommand({ beforeOrder, afterOrder });
-  doCommands(command, { register });
-}
-
-interface SetLayerPropOptions {
-  register?: boolean;
-}
-
-export function setLayerProp<K extends keyof Layer>(layerId: string, propName: K, newValue: Layer[K], options?: SetLayerPropOptions) {
-  const { register = true } = options ?? {};
-  if (propName === 'id') {
-    return;
+  if (project.layers.reorder(afterOrder, { register, label: options?.label, actionKind: 'layer' })) {
+    requestCanvasRender('Layer reordered');
   }
+}
+
+export type EditableLayerProp = 'name' | 'visible' | 'opacity' | 'blendMode';
+
+export interface SetLayerPropOptions {
+  register?: boolean;
+  label?: string;
+  replaceRevisionId?: string;
+}
+
+export function setLayerProp<K extends EditableLayerProp>(
+  layerId: string,
+  propName: K,
+  newValue: Layer[K],
+  options?: SetLayerPropOptions
+): string | undefined {
+  const { register = true } = options ?? {};
   const layer = findLayerById(layerId);
-  if (!layer) return;
-  const beforeValue = layer[propName];
-  if (beforeValue === newValue) return;
+  if (!layer) return undefined;
+  if (layer[propName] === newValue) return undefined;
 
-  const before = { ...layer } as Omit<Layer, 'id'> & { id?: string };
-  delete (before as Partial<Layer>).id;
-  const after = { ...(before as Omit<Layer, 'id'>), [propName]: newValue };
+  const patch: Partial<Pick<Layer, EditableLayerProp>> = {
+    [propName]: newValue,
+  };
 
-  const command = new LayerPropsCommand({
-    layerId,
-    oldLayerProps: before as Omit<Layer, 'id'>,
-    newLayerProps: after as Omit<Layer, 'id'>,
+  const revisionId = project.layers.setProps(layerId, patch, {
+    register,
+    label: options?.label,
+    replaceRevisionId: options?.replaceRevisionId,
+    actionKind: 'layer',
   });
-  doCommands(command, { register });
+  if (revisionId && (propName === 'blendMode' || propName === 'opacity' || propName === 'visible')) {
+    requestCanvasRender('Layer props changed');
+  }
+  return revisionId;
 }
 
 export function toggleLayerVisibility(layerIds?: string[]) {
   const targets = getOperationTargetLayerIds(layerIds);
   if (targets.length === 0) return;
-  const shouldEnable = !targets.every((id) => findLayerById(id)?.enabled);
-  targets.forEach((id) => setLayerProp(id, 'enabled', shouldEnable));
-  logUserInfo(`Layer visibility ${shouldEnable ? 'enabled' : 'disabled'} for ${targets.length} layer(s).`, { label: LOG_LABEL });
+  const shouldShow = !targets.every((id) => findLayerById(id)?.visible);
+  targets.forEach((id) => setLayerProp(id, 'visible', shouldShow));
+  logUserInfo(`Layer visibility ${shouldShow ? 'enabled' : 'disabled'} for ${targets.length} layer(s).`, { label: LOG_LABEL });
   if (targets.length > 0) resetSelectionState();
+}
+
+function getMaxLayerCount() {
+  return normalizeMaxLayerCount(Number(globalConfig.editor.maxLayerCount));
 }

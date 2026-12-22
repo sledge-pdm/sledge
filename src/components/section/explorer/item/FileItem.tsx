@@ -1,11 +1,11 @@
 import { css } from '@acab/ecsstatic';
-import { FileLocation } from '@sledge-pdm/core';
 import { color, Icon, MenuListOption } from '@sledge-pdm/ui';
 import { Component, createMemo, Show } from 'solid-js';
 import { isBusy } from '~/features/busy';
-import { createEntryFromLocalImage, insertEntry, selectEntry } from '~/features/image_pool';
+import { createImagePayloadFromLocalFile, insertImage, selectImage } from '~/features/images';
 import { getFileExtensionInfo, isImportableFile, isOpenableFile } from '~/features/io/Extensions';
 import { openExistingProject } from '~/features/io/window';
+import { FileLocation } from '~/types/FileLocation';
 import { showContextMenu } from '~/utils/contextMenu';
 import { normalizeJoin } from '~/utils/FileUtils';
 import { revealInFileBrowser } from '~/utils/NativeOpener';
@@ -106,9 +106,9 @@ const FileItem: Component<{
           icon: '/assets/icons/files/image.png',
           onSelect: async () => {
             if (!location.path || !location.name) return;
-            const { entry: poolEntry, image } = await createEntryFromLocalImage(normalizeJoin(location.path, location.name));
-            insertEntry(poolEntry, image);
-            selectEntry(poolEntry.id);
+            const payload = await createImagePayloadFromLocalFile(normalizeJoin(location.path, location.name));
+            const { item } = insertImage(payload);
+            selectImage(item.id);
           },
         });
 

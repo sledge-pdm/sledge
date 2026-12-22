@@ -2,9 +2,10 @@ import { css } from '@acab/ecsstatic';
 import { color } from '@sledge-pdm/ui';
 import { Component } from 'solid-js';
 import LayerListIconButton from '~/components/section/editor/layer/row/LayerListIconButton';
+import { project } from '~/engine';
 import { addLayer, findLayerById, toggleLayerVisibility } from '~/features/layer';
 import { clearLayersFromUser, duplicateLayers, getSelectedLayers, mergeToBelowLayer, removeLayersFromUser } from '~/features/layer/service';
-import { projectStore, setProjectStore } from '~/stores/RuntimeProjectStore';
+import { projectStore } from '~/stores/RuntimeProjectStore';
 import { errorButton, flexRow } from '~/styles/styles';
 
 const iconsContainer = css`
@@ -30,9 +31,9 @@ const LayerListButtonsRow: Component<Props> = (props) => {
   const targets = () => getSelectedLayers();
   const targetCount = () => targets().length;
   const targetLayerId = () => targets()[0];
-  const areTargetsEnabled = () => targets().every((id) => findLayerById(id)?.enabled);
-  const visibilityIcon = () => (areTargetsEnabled() ? '/assets/icons/layer/visible_9.png' : '/assets/icons/layer/invisible_9.png');
-  const visibilityTitle = () => (areTargetsEnabled() ? 'hide selected layer(s).' : 'show selected layer(s).');
+  const areTargetsVisible = () => targets().every((id) => findLayerById(id)?.visible);
+  const visibilityIcon = () => (areTargetsVisible() ? '/assets/icons/layer/visible_9.png' : '/assets/icons/layer/invisible_9.png');
+  const visibilityTitle = () => (areTargetsVisible() ? 'hide selected layer(s).' : 'show selected layer(s).');
   const isBottomLayerTarget = () => projectStore.layers.layers.findIndex((l) => l.id === targetLayerId()) === projectStore.layers.layers.length - 1;
   const isRemoveDisabled = () => projectStore.layers.layers.length <= 1 || projectStore.layers.layers.length === targetCount();
 
@@ -75,8 +76,7 @@ const LayerListButtonsRow: Component<Props> = (props) => {
           // disabled={appearanceStore.selectionEnabled}
           iconColor={projectStore.layers.state.selectionEnabled ? color.enabled : color.onBackground}
           onClick={async () => {
-            setProjectStore('layers', 'state', 'selectionEnabled', (v) => !v);
-            setProjectStore('layers', 'state', 'selected', new Set());
+            project.layers.setSelected(!projectStore.layers.state.selectionEnabled, new Set());
           }}
         />
       </div>

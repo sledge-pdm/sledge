@@ -23,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          submodules: true
+          submodules: recursive
           fetch-depth: 0
 
       - name: Calculate dev version
@@ -87,7 +87,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          submodules: true
+          submodules: recursive
           fetch-depth: 0
 
       - name: Update dev tag
@@ -111,7 +111,6 @@ jobs:
     needs: [resolve-dev-version, prepare-staging-release]
     permissions:
       contents: write
-      packages: read
     strategy:
       fail-fast: false
       matrix:
@@ -126,7 +125,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          submodules: true
+          submodules: recursive
           fetch-depth: 0
 
       - name: Setup pnpm
@@ -154,16 +153,12 @@ jobs:
         with:
           workspaces: |
             src-tauri
-            wasm
 
       - name: install dependencies (ubuntu only)
         if: matrix.platform == 'ubuntu-22.04'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
-
-      - name: Configure pnpm Auth for private registry
-        run: pnpm config set //npm.pkg.github.com/:_authToken=${{ secrets.GITHUB_TOKEN }}
 
       - name: install frontend dependencies
         run: pnpm install

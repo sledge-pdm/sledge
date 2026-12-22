@@ -68,15 +68,15 @@ const CanvasControlMenu: Component = () => {
         disabled={isBusy()}
       />
       <CanvasControlMenuItem
-        tooltipTitle='toggle onscreenControl.'
+        tooltipTitle='toggle floating controller.'
         icon9px='/assets/icons/canvas/onscreen_control_9.png'
-        onClick={() => setAppearanceStore('onscreenControl', (v) => !v)}
-        enabled={appearanceStore.onscreenControl}
+        onClick={() => setAppearanceStore('floatingController', (v) => !v)}
+        enabled={appearanceStore.floatingController}
         disabled={isBusy()}
       />
       <Show when={import.meta.env.DEV}>
         <CanvasControlMenuItem
-          tooltipTitle='toggle onscreenControl.'
+          tooltipTitle='toggle performance monitor.'
           icon9px='/assets/icons/canvas/perf_monitor_9.png'
           onClick={() => setGlobalConfig('debug', 'showPerformanceMonitor', (v) => !v)}
           enabled={globalConfig.debug.showPerformanceMonitor}

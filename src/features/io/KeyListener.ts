@@ -43,7 +43,7 @@ const KeyListener: Component = () => {
 
     if (e.key === 'F6') {
       e.preventDefault();
-      setAppearanceStore('onscreenControl', (v) => !v);
+      setAppearanceStore('floatingController', (v) => !v);
     }
 
     if (toolStore.activeToolCategory === 'rectSelection' && e.altKey) return;

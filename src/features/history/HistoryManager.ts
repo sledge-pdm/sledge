@@ -1,81 +1,100 @@
-// New history management system.
-
+import type { HistoryRevision } from '@sledge-pdm/engine';
+import { normalizeMaxLayerCount } from '~/config/GlobalConfig';
+import { project } from '~/engine';
+import { PaletteType } from '~/features/color/palette';
+import { setPaletteColor } from '~/features/color/service';
 import { markProjectChanged } from '~/features/project';
 import { globalConfig } from '~/stores/GlobalStores';
-import { HistoryEntry } from './entry/HistoryEntry';
+
+export type HistoryStateSnapshot = {
+  canUndo: boolean;
+  canRedo: boolean;
+  lastLabel?: string;
+};
+
+type HistoryListener = (state: HistoryStateSnapshot) => void;
 
 export class HistoryManager {
-  private undoStack: HistoryEntry[] = [];
-  private redoStack: HistoryEntry[] = [];
-  private listeners: Set<(state: { canUndo: boolean; canRedo: boolean; lastLabel?: string }) => void> = new Set();
+  private readonly listeners = new Set<HistoryListener>();
 
-  getUndoStack(): HistoryEntry[] {
-    return this.undoStack;
+  constructor() {
+    project.history.setMaxHistoryGetter(() => globalConfig.editor.maxHistoryItemsCount);
+    project.layers.setMaxLayerCountGetter(() => normalizeMaxLayerCount(Number(globalConfig.editor.maxLayerCount)));
+    project.history.setPaletteApplier((updates) => {
+      for (const u of updates) {
+        setPaletteColor(u.palette as PaletteType, u.color);
+      }
+    });
+    project.subscribe((ev) => {
+      if (ev.markDirty) {
+        markProjectChanged();
+      }
+      if (ev.historyChanged || ev.kind === 'load' || ev.kind === 'historyClear') {
+        this.emitChange();
+      }
+    });
   }
 
-  getRedoStack(): HistoryEntry[] {
-    return this.redoStack;
+  getTimeline(): readonly HistoryRevision[] {
+    return project.history.timeline;
+  }
+
+  getCursor(): number {
+    return project.history.cursor;
+  }
+
+  getUndoStack(): HistoryRevision[] {
+    return project.history.getUndoRevisions();
+  }
+
+  getRedoStack(): HistoryRevision[] {
+    return project.history.getRedoRevisions();
   }
 
   undo(): void {
-    const entry = this.undoStack.pop();
-    if (!entry) return;
-    entry.undo();
-    this.redoStack.push(entry);
-    this.emitChange();
+    project.history.undo();
   }
 
   redo(): void {
-    const entry = this.redoStack.pop();
-    if (!entry) return;
-    entry.redo();
-    this.undoStack.push(entry);
-    this.emitChange();
+    project.history.redo();
+  }
+
+  jumpToRevision(index: number): boolean {
+    return project.history.jumpTo(index);
   }
 
   canUndo(): boolean {
-    return this.undoStack.length > 0;
+    return project.history.canUndo;
   }
 
   canRedo(): boolean {
-    return this.redoStack.length > 0;
+    return project.history.canRedo;
   }
 
-  onChange(listener: (s: { canUndo: boolean; canRedo: boolean }) => void): () => void {
+  onChange(listener: HistoryListener): () => void {
     this.listeners.add(listener);
-    listener({ canUndo: this.canUndo(), canRedo: this.canRedo() });
+    listener(this.snapshot());
     return () => this.listeners.delete(listener);
   }
 
-  addEntry(entry: HistoryEntry): void {
-    if (this.undoStack.length >= globalConfig.editor.maxHistoryItemsCount) {
-      // just shift() to maintain the size after max count changed
-      this.undoStack.shift();
-    }
-    this.undoStack.push(entry);
-    this.redoStack = [];
-    this.emitChange();
-  }
-
   clearHistory(): void {
-    this.undoStack = [];
-    this.redoStack = [];
-    this.emitChange();
+    project.history.clear();
   }
 
-  setStacks(undoStack: HistoryEntry[], redoStack: HistoryEntry[], options?: { emit?: boolean; markDirty?: boolean }): void {
-    this.undoStack = undoStack;
-    this.redoStack = redoStack;
-    const emit = options?.emit ?? true;
-    if (emit) {
-      this.emitChange(options?.markDirty ?? true);
+  private snapshot(): HistoryStateSnapshot {
+    const rev = project.history.current;
+    return {
+      canUndo: this.canUndo(),
+      canRedo: this.canRedo(),
+      lastLabel: rev?.label,
+    };
+  }
+
+  private emitChange(): void {
+    const snap = this.snapshot();
+    for (const listener of this.listeners) {
+      listener(snap);
     }
-  }
-
-  private emitChange(markDirty = true) {
-    const snap = { canUndo: this.canUndo(), canRedo: this.canRedo() };
-    this.listeners.forEach((l) => l(snap));
-    if (markDirty) markProjectChanged();
   }
 }
 

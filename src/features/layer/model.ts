@@ -1,12 +1,18 @@
-// Layer domain models - Pure layer utilities and factories
-
-import { BaseLayer, BaseLayerColorMode, hexWithSharpToRGBA, Layer, LayerType } from '@sledge-pdm/core';
-import { BlendMode } from '@sledge-pdm/frasco';
+import {
+  BlendMode,
+  blendModeToIndex,
+  createEmptySurface,
+  generateUuid,
+  hexWithSharpToRGBA,
+  rgbaEqual,
+  type Layer,
+  type RGBA,
+} from '@sledge-pdm/engine';
 import { DropdownOption } from '@sledge-pdm/ui';
-import { v4 } from 'uuid';
 import { projectStore } from '~/stores/RuntimeProjectStore';
 
-// BlendMode utilities
+export type BackgroundMode = 'transparent' | 'white' | 'black' | 'custom';
+
 export const blendModeIds = {
   [BlendMode.normal]: 0,
   [BlendMode.multiply]: 1,
@@ -18,7 +24,7 @@ export const blendModeIds = {
   [BlendMode.vividLight]: 7,
 };
 
-export const getBlendModeId = (mode: BlendMode): number => blendModeIds[mode];
+export const getBlendModeId = (mode: BlendMode): number => blendModeToIndex(mode);
 
 export const blendModeOptions: DropdownOption<BlendMode>[] = Object.entries(BlendMode).map(([label, value]) => ({
   value,
@@ -29,105 +35,58 @@ export function getBlendModeName(mode: BlendMode): string {
   return blendModeOptions.find((option) => option.value === mode)?.label || 'Unknown';
 }
 
-// BaseLayer model functions
-export const createBaseLayer = (colorMode: BaseLayerColorMode): BaseLayer => {
-  return {
-    colorMode,
-  };
-};
+export function rgbaToBackgroundMode(bg: RGBA): BackgroundMode {
+  if (bg[3] === 0) return 'transparent';
+  if (rgbaEqual(bg, [255, 255, 255, 255])) return 'white';
+  if (rgbaEqual(bg, [0, 0, 0, 255])) return 'black';
+  return 'custom';
+}
 
-/**
- * BaseLayerのcolorModeからRGBA色（0-1範囲）を取得
- */
-export const getBaseLayerColor = (baseLayer: BaseLayer): [number, number, number, number] => {
-  switch (baseLayer.colorMode) {
+export function backgroundModeToRgba(mode: BackgroundMode, customHex?: string): RGBA {
+  switch (mode) {
     case 'transparent':
       return [0, 0, 0, 0];
     case 'white':
-      return [1, 1, 1, 1];
+      return [255, 255, 255, 255];
     case 'black':
-      return [0, 0, 0, 1];
+      return [0, 0, 0, 255];
     case 'custom':
-      if (baseLayer.customColor) {
-        const rgba = hexWithSharpToRGBA(baseLayer.customColor);
-        return [rgba[0] / 255, rgba[1] / 255, rgba[2] / 255, rgba[3] / 255];
-      }
-      // カスタム色が設定されていない場合は透明にフォールバック
-      return [0, 0, 0, 0];
-    default:
-      return [0, 0, 0, 0];
+      return customHex ? hexWithSharpToRGBA(customHex) : [255, 255, 255, 255];
   }
+}
+
+export type CreateLayerProps = {
+  name: string;
+  visible?: boolean;
+  opacity?: number;
+  blendMode?: BlendMode;
 };
 
-export function changeBaseLayerColor(baseLayer: BaseLayer, colorMode: BaseLayerColorMode, customColor?: string): BaseLayer {
-  return {
-    ...baseLayer,
-    colorMode,
-    customColor,
-  };
-}
-
-export function changeBaseLayerCustomColor(baseLayer: BaseLayer, customColor: string): BaseLayer {
-  return {
-    ...baseLayer,
-    colorMode: 'custom',
-    customColor,
-  };
-}
-
-// Layer factory functions
-type CreateLayerProps = Omit<Layer, 'id' | 'typeDescription'>;
-
-export const fallbackLayerProps: CreateLayerProps = {
+export const fallbackLayerProps: Required<CreateLayerProps> = {
   name: 'fb layer',
-  type: LayerType.Dot,
+  visible: true,
   opacity: 1,
-  mode: BlendMode.normal,
-  enabled: true,
-  cutFreeze: false,
+  blendMode: BlendMode.normal,
 };
-
-function getTypeString(type: LayerType): string {
-  switch (type) {
-    case LayerType.Base:
-      return 'base layer.';
-    case LayerType.Dot:
-      return 'dot layer.';
-    case LayerType.Image:
-      return 'image layer.';
-    case LayerType.Automate:
-      return 'automate layer.';
-    default:
-      return 'N/A.';
-  }
-}
 
 export const createLayer = (props: CreateLayerProps, checkUnique?: boolean): Layer => {
   const name = checkUnique ? getNumberUniqueLayerName(props.name) : props.name;
-  const id = v4();
-
   return {
-    id,
+    id: generateUuid(),
     name,
-    type: props.type,
-    opacity: props.opacity,
-    mode: props.mode,
-    enabled: props.enabled,
-    cutFreeze: props.cutFreeze,
+    kind: 'raster',
+    visible: props.visible ?? true,
+    opacity: props.opacity ?? 1,
+    blendMode: props.blendMode ?? BlendMode.normal,
+    surface: createEmptySurface('rgba8'),
   };
 };
 
-/**
- * Get a unique layer name by appending a number if needed
- */
-function getNumberUniqueLayerName(baseName: string): string {
+export function getNumberUniqueLayerName(baseName: string): string {
   const existingNames = projectStore.layers.layers.map((l) => l.name);
-
-  // Extract base part and existing number from baseName
   const match = baseName.match(/^(.+?)\s+(\d+)$/);
   const baseNamePart = match ? match[1] : baseName;
 
-  // Find all existing numbers for this base
   const pattern = new RegExp(`^${baseNamePart.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:\\s+(\\d+))?$`);
   const existingNumbers = existingNames
     .map((name) => {
@@ -135,10 +94,9 @@ function getNumberUniqueLayerName(baseName: string): string {
       if (!nameMatch) return null;
       return nameMatch[1] ? parseInt(nameMatch[1], 10) : 1;
     })
-    .filter((num) => num !== null)
+    .filter((num): num is number => num !== null)
     .sort((a, b) => a - b);
 
-  // Find the next available number
   let nextNumber = 1;
   for (const num of existingNumbers) {
     if (num === nextNumber) {

@@ -1,7 +1,5 @@
-import { ProjectSnapshot } from '@sledge-pdm/core';
+import type { NamedSnapshot } from '@sledge-pdm/engine';
 
 export const SNAPSHOT_THUMBNAIL_SIZE = 500;
 
-export type RuntimeProjectSnapshot = Omit<ProjectSnapshot, 'project'> & {
-  project: undefined;
-};
+export type RuntimeProjectSnapshot = NamedSnapshot;

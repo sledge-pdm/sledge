@@ -1,17 +1,13 @@
-import { LayerType } from '@sledge-pdm/core';
-import { BlendMode } from '@sledge-pdm/frasco';
+import { BlendMode } from '@sledge-pdm/engine';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { project } from '~/engine';
+import { historyManager } from '~/features/history';
 import { setGlobalConfig } from '~/stores/GlobalStores';
-import { projectStore, setProjectStore } from '~/stores/RuntimeProjectStore';
+import { projectStore } from '~/stores/RuntimeProjectStore';
 
 const mocks = vi.hoisted(() => ({
-  doCommands: vi.fn(),
   logUserInfo: vi.fn(),
   logUserWarn: vi.fn(),
-}));
-
-vi.mock('~/features/history/service', () => ({
-  doCommands: mocks.doCommands,
 }));
 
 vi.mock('~/features/log/service', () => ({
@@ -21,56 +17,40 @@ vi.mock('~/features/log/service', () => ({
 
 import { addLayer, addLayerTo, removeLayer, reorderLayer, setLayerProp, toggleLayerVisibility } from '~/features/layer/actions';
 
-const makeLayer = (id: string, enabled: boolean = true) => ({
+const makeLayer = (id: string, visible: boolean = true) => ({
   id,
   name: id.toUpperCase(),
-  type: LayerType.Dot,
-  enabled,
+  visible,
   opacity: 1,
-  mode: BlendMode.normal,
-  cutFreeze: false,
+  blendMode: BlendMode.normal,
 });
 
 describe('features/layer/actions', () => {
   beforeEach(() => {
-    setProjectStore('layers', 'layers', [makeLayer('l1', true), makeLayer('l2', false), makeLayer('l3', true)]);
-    setProjectStore('layers', 'state', 'activeLayerId', 'l1');
-    setProjectStore('layers', 'state', 'selectionEnabled', true);
-    setProjectStore('layers', 'state', 'selected', new Set(['l1', 'l2']));
-    setProjectStore('layers', 'state', 'baseLayer', { colorMode: 'transparent' });
+    project.io.resetWithLayers([makeLayer('l1', true), makeLayer('l2', false), makeLayer('l3', true)], { width: 4, height: 4 });
+    project.layers.setActive('l1');
+    project.layers.setSelected(true, new Set(['l1', 'l2']));
     setGlobalConfig('editor', 'maxLayerCount', 64);
+    historyManager.clearHistory();
 
-    mocks.doCommands.mockReset();
     mocks.logUserInfo.mockReset();
     mocks.logUserWarn.mockReset();
   });
 
-  it('addLayer creates layer_add command at index 0', () => {
-    addLayer({ name: 'new layer' }, { register: false });
+  it('addLayer inserts a layer at index 0 and skips history when register is false', () => {
+    const ok = addLayer({ name: 'new layer' }, { register: false });
 
-    expect(mocks.doCommands).toHaveBeenCalledTimes(1);
-    const [command, options] = mocks.doCommands.mock.calls[0];
-    expect(command.type).toBe('layer_add');
-    expect(command.serializeProps()).toEqual(
-      expect.objectContaining({
-        index: 0,
-        layer: expect.objectContaining({ name: 'new layer' }),
-      })
-    );
-    expect(options).toEqual({ register: false });
+    expect(ok).toBe(true);
+    expect(projectStore.layers.layers[0].name).toBe('new layer');
+    expect(historyManager.canUndo()).toBe(false);
   });
 
-  it('addLayerTo passes index and uniqueName option to command', () => {
-    addLayerTo(2, { name: 'inserted' }, { uniqueName: false, register: false });
+  it('addLayerTo inserts at target index and respects uniqueName option', () => {
+    const ok = addLayerTo(2, { name: 'L1' }, { uniqueName: false, register: true });
 
-    expect(mocks.doCommands).toHaveBeenCalledTimes(1);
-    const [command] = mocks.doCommands.mock.calls[0];
-    expect(command.serializeProps()).toEqual(
-      expect.objectContaining({
-        index: 2,
-        uniqueName: false,
-      })
-    );
+    expect(ok).toBe(true);
+    expect(projectStore.layers.layers[2].name).toBe('L1');
+    expect(historyManager.canUndo()).toBe(true);
   });
 
   it('addLayer blocks when configured max layer count is reached', () => {
@@ -79,7 +59,7 @@ describe('features/layer/actions', () => {
     const result = addLayer({ name: 'overflow' }, { register: false });
 
     expect(result).toBe(false);
-    expect(mocks.doCommands).not.toHaveBeenCalled();
+    expect(projectStore.layers.layers).toHaveLength(3);
     expect(mocks.logUserWarn).toHaveBeenCalledWith('Cannot add more layers. Maximum layer count (3) reached.');
   });
 
@@ -87,66 +67,42 @@ describe('features/layer/actions', () => {
     removeLayer(undefined);
     removeLayer('missing');
 
-    expect(mocks.doCommands).not.toHaveBeenCalled();
+    expect(projectStore.layers.layers).toHaveLength(3);
+    expect(historyManager.canUndo()).toBe(false);
   });
 
-  it('removeLayer creates layer_remove command for existing layer', () => {
+  it('removeLayer removes existing layer', () => {
     removeLayer('l1', { register: false });
 
-    expect(mocks.doCommands).toHaveBeenCalledTimes(1);
-    const [command, options] = mocks.doCommands.mock.calls[0];
-    expect(command.type).toBe('layer_remove');
-    expect(command.serializeProps()).toEqual(expect.objectContaining({ layerId: 'l1' }));
-    expect(options).toEqual({ register: false });
+    expect(projectStore.layers.layers.map((l) => l.id)).toEqual(['l2', 'l3']);
+    expect(historyManager.canUndo()).toBe(false);
   });
 
-  it('reorderLayer builds before/after order and can no-op invalid source index', () => {
-    reorderLayer(0, 2, { register: false });
+  it('reorderLayer reorders layers and no-ops invalid source index', () => {
+    reorderLayer(0, 2, { register: true });
 
-    expect(mocks.doCommands).toHaveBeenCalledTimes(1);
-    const [command] = mocks.doCommands.mock.calls[0];
-    expect(command.type).toBe('layer_reorder');
-    expect(command.serializeProps()).toEqual({
-      beforeOrder: ['l1', 'l2', 'l3'],
-      afterOrder: ['l2', 'l3', 'l1'],
-    });
+    expect(projectStore.layers.layers.map((l) => l.id)).toEqual(['l2', 'l3', 'l1']);
+    expect(historyManager.canUndo()).toBe(true);
 
-    mocks.doCommands.mockClear();
-    reorderLayer(99, 0, { register: false });
-    expect(mocks.doCommands).not.toHaveBeenCalled();
+    historyManager.clearHistory();
+    reorderLayer(99, 0, { register: true });
+    expect(historyManager.canUndo()).toBe(false);
   });
 
-  it('setLayerProp ignores id/no-change and creates layer_props only on change', () => {
-    setLayerProp('l1', 'id', 'x' as any, { register: false });
-    setLayerProp('l1', 'enabled', true, { register: false });
-    setLayerProp('missing', 'enabled', false, { register: false });
-    expect(mocks.doCommands).not.toHaveBeenCalled();
+  it('setLayerProp ignores no-change or missing layer and updates only on change', () => {
+    setLayerProp('l1', 'visible', true, { register: true });
+    setLayerProp('missing', 'visible', false, { register: true });
+    expect(historyManager.canUndo()).toBe(false);
 
-    setLayerProp('l1', 'enabled', false, { register: false });
-    expect(mocks.doCommands).toHaveBeenCalledTimes(1);
-    const [command] = mocks.doCommands.mock.calls[0];
-    expect(command.type).toBe('layer_props');
-    expect(command.serializeProps()).toEqual(
-      expect.objectContaining({
-        layerId: 'l1',
-        oldLayerProps: expect.objectContaining({ enabled: true }),
-        newLayerProps: expect.objectContaining({ enabled: false }),
-      })
-    );
+    setLayerProp('l1', 'visible', false, { register: true });
+    expect(projectStore.layers.layers[0].visible).toBe(false);
+    expect(historyManager.canUndo()).toBe(true);
   });
 
   it('toggleLayerVisibility updates target layers and clears layer selection state', () => {
     toggleLayerVisibility(['l1', 'l2']);
 
-    expect(mocks.doCommands).toHaveBeenCalledTimes(1);
-    const [command] = mocks.doCommands.mock.calls[0];
-    expect(command.type).toBe('layer_props');
-    expect(command.serializeProps()).toEqual(
-      expect.objectContaining({
-        layerId: 'l2',
-        newLayerProps: expect.objectContaining({ enabled: true }),
-      })
-    );
+    expect(projectStore.layers.layers[1].visible).toBe(true);
     expect(projectStore.layers.state.selectionEnabled).toBe(false);
     expect(Array.from(projectStore.layers.state.selected)).toEqual([]);
     expect(mocks.logUserInfo).toHaveBeenCalledTimes(1);

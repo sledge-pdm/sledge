@@ -1,4 +1,4 @@
-import { gzipDeflateAsync, RawPixelData } from '@sledge-pdm/core';
+import { gzipDeflateAsync, RawPixelData } from '@sledge-pdm/engine';
 
 /**
  * @description how many buffers are compressed at once.

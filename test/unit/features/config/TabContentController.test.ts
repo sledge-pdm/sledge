@@ -16,7 +16,7 @@ function resetAppearanceState() {
     content: defaults.rightSide.content,
   });
   setAppearanceStore('ruler', defaults.ruler);
-  setAppearanceStore('onscreenControl', defaults.onscreenControl);
+  setAppearanceStore('floatingController', defaults.floatingController);
   setAppearanceStore('explorerPath', defaults.explorerPath);
 }
 

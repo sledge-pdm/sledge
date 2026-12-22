@@ -1,4 +1,3 @@
-import { InvertEffect } from '@sledge-pdm/frasco';
 import { Component } from 'solid-js';
 import { EffectItem } from '~/components/section/effects/EffectItem';
 import { EffectSectionProps } from '~/components/section/effects/Effects';
@@ -9,7 +8,7 @@ const Invert: Component<EffectSectionProps> = (props) => {
     <EffectItem
       title='invert.'
       onApply={() => {
-        applyEffect(props.selectedLayerId(), 'invert', (layer) => InvertEffect.apply(layer, { context: { tool: 'fx', fxName: 'invert' } }));
+        applyEffect(props.selectedLayerId(), 'invert', { kind: 'invert' });
       }}
     ></EffectItem>
   );

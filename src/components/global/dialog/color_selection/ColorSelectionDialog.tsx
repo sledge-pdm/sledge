@@ -5,13 +5,13 @@ import { SelectionModeSelector } from '~/components/section/editor/tool/config/c
 import { isBusy } from '~/features/busy';
 import {
   applyColorSelection,
-  cancelColorSelectionPick,
+  cancelColorSelectionPipette,
   closeColorSelectionDialog,
   colorSelectionStore,
   setColorSelectionMode,
   setColorSelectionTarget,
   setColorSelectionThreshold,
-  startColorSelectionPick,
+  startColorSelectionPipette,
 } from '~/features/selection/color_selection';
 import { flexCol } from '~/styles/styles';
 
@@ -115,21 +115,21 @@ const ColorSelectionDialog: Component = () => {
           <button
             type='button'
             class={iconButton}
-            title='Pick target color'
-            aria-label='Pick target color'
+            title='Sample target color with pipette'
+            aria-label='Sample target color with pipette'
             onClick={() => {
-              if (colorSelectionStore.isPicking) {
-                cancelColorSelectionPick();
+              if (colorSelectionStore.isPipetteActive) {
+                cancelColorSelectionPipette();
                 return;
               }
-              startColorSelectionPick();
+              startColorSelectionPipette();
             }}
           >
             <Icon
               src='/assets/icons/tools/pipette.png'
               base={8}
               scale={2}
-              color={colorSelectionStore.isPicking ? color.active : color.onBackground}
+              color={colorSelectionStore.isPipetteActive ? color.active : color.onBackground}
               hoverColor={color.active}
             />
           </button>
@@ -161,8 +161,8 @@ const ColorSelectionDialog: Component = () => {
             <Slider labelMode='left' labelWidth={40} min={0} max={255} value={colorSelectionStore.threshold} onChange={setColorSelectionThreshold} />
           </div>
         </div>
-        <Show when={colorSelectionStore.isPicking}>
-          <p class={helperText}>click canvas to pick color. shift+click keeps pipette active.</p>
+        <Show when={colorSelectionStore.isPipetteActive}>
+          <p class={helperText}>click canvas to sample color with pipette. shift+click keeps pipette active.</p>
         </Show>
         <div class={actions}>
           <SelectionModeSelector
@@ -172,7 +172,7 @@ const ColorSelectionDialog: Component = () => {
             }}
             modes={['replace', 'add', 'subtract']}
           />
-          <button type='button' class={applyButton} onClick={applyColorSelection} disabled={colorSelectionStore.isPicking}>
+          <button type='button' class={applyButton} onClick={applyColorSelection} disabled={colorSelectionStore.isPipetteActive}>
             apply
           </button>
         </div>

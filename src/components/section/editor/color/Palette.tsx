@@ -1,6 +1,5 @@
 import { css } from '@acab/ecsstatic';
-import { clsx } from '@sledge-pdm/core';
-import { ColorBox } from '@sledge-pdm/ui';
+import { clsx, ColorBox } from '@sledge-pdm/ui';
 import { Component } from 'solid-js';
 import { currentColor, getPaletteColor, PaletteType, selectPalette } from '~/features/color';
 import { colorStore } from '~/stores/EditorStores';

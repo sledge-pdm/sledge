@@ -1,6 +1,6 @@
 import iro from '@jaames/iro';
 import { IroColorPicker } from '@jaames/iro/dist/ColorPicker';
-import { hexWithSharpToRGBA, RGBA, RGBAToHex } from '@sledge-pdm/core';
+import { hexWithSharpToRGBA, RGBA, RGBAToHex } from '@sledge-pdm/engine';
 import { Component, createEffect, createSignal, onCleanup, onMount } from 'solid-js';
 import { currentColor, registerColorChange, setCurrentColor } from '~/features/color';
 import { colorStore } from '~/stores/EditorStores';

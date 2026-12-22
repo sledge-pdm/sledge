@@ -1,5 +1,6 @@
-import { FileLocation, Size2D } from '@sledge-pdm/core';
+import { Size2D } from '@sledge-pdm/engine';
 import mitt from 'mitt';
+import { FileLocation } from '~/types/FileLocation';
 
 /** @description the stretches of a save, in the order they run. */
 export type SaveProgressPhase = 'layers' | 'history' | 'snapshots' | 'pack' | 'write';

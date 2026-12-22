@@ -1,11 +1,10 @@
-import { FileLocation } from '@sledge-pdm/core';
 import { fitCanvasInVisibleArea } from '~/features/canvas';
 import { IMPORTABLE_FILE_EXTENSIONS, OPENABLE_FILE_EXTENSIONS } from '~/features/io/Extensions';
 import { logUserError, logUserWarn } from '~/features/log/service';
 import { globalConfig } from '~/stores/GlobalStores';
+import { FileLocation } from '~/types/FileLocation';
 import { loadImageData } from '~/utils/DataUtils';
 import { normalizeJoin } from '~/utils/FileUtils';
-import { unpackFromBytes } from '~/utils/msgpackr';
 import { core, dialog, path } from '~/utils/platform';
 import { openEditorWindow } from '~/utils/WindowUtils';
 import { InitialLoadRequest, ProjectLoader } from './project/ProjectLoader';
@@ -114,9 +113,7 @@ const buildBrowserLoadRequest = async (file: File): Promise<InitialLoadRequest |
   const lowerName = file.name.toLowerCase();
   if (lowerName.endsWith('.sledge')) {
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const project = unpackFromBytes(bytes);
-    if (!project) return undefined;
-    return ProjectLoader.getRequestFromProjectObj({ project });
+    return ProjectLoader.getRequestFromProjectObj({ project: bytes });
   }
 
   if (IMPORTABLE_FILE_EXTENSIONS.some((ext) => lowerName.endsWith(`.${ext}`))) {

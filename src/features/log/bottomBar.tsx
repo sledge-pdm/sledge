@@ -17,7 +17,7 @@ export function getPersistentBottomBarText() {
   }
 
   if (toolStore?.activeToolCategory === 'pipette') {
-    return 'continuous pick: shift+click';
+    return 'continuous pipette: shift+click';
   }
 
   return 'rotate: shift+wheel / drag: ctrl+drag';

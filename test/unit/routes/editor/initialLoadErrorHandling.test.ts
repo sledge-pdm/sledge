@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeDefaultGlobalConfig } from '~/config/GlobalConfig';
+import { project } from '~/engine';
 import { GLOBAL_CONFIG_ERROR_FAILED_PARSE_JSON } from '~/features/io/config/load';
 import { EDITOR_STATE_ERROR_FAILED_PARSE_JSON } from '~/features/io/editor/load';
 import { ErrorTypes, ProjectLoader, type InitialLoadRequest } from '~/features/io/project/ProjectLoader';
@@ -76,20 +77,19 @@ const mockLayerSuccess = async () => {
 };
 
 const mockCanvasSuccess = async () => {
-  const CanvasService = await import('~/features/canvas');
-  vi.spyOn(CanvasService, 'changeCanvasSize').mockImplementation((_newSize, _options) => true);
+  vi.spyOn(project.io, 'initNew').mockImplementation(() => {});
 };
 
 const mockCanvasFailure = async (error: Error) => {
-  const CanvasService = await import('~/features/canvas');
-  vi.spyOn(CanvasService, 'changeCanvasSize').mockImplementation(() => {
+  vi.spyOn(project.io, 'initNew').mockImplementation(() => {
     throw error;
   });
 };
 
-const mockUnpackFromPathFailure = async (error: Error) => {
-  const Msgpackr = await import('~/utils/msgpackr');
-  vi.spyOn(Msgpackr, 'unpackFromPath').mockRejectedValue(error);
+const mockUnpackFromPathFailure = async (platform: TestMockPlatform, error: Error) => {
+  platform.fs.readFile = vi.fn(async () => {
+    throw error;
+  }) as any;
 };
 
 const mockLoadLocalImageFailure = async (error: Error) => {
@@ -257,7 +257,7 @@ describe('initial load error handling', () => {
     const { platform } = createPlatformMock();
     platform.fs.exists = vi.fn(async () => true) as any;
     const reportInitialLoadError = await getReportInitialLoadErrorMock();
-    await mockUnpackFromPathFailure(new Error('boom'));
+    await mockUnpackFromPathFailure(platform, new Error('boom'));
     await mockLayerSuccess();
     await mockCanvasSuccess();
 
@@ -288,7 +288,7 @@ describe('initial load error handling', () => {
     const { platform } = createPlatformMock();
     platform.fs.exists = vi.fn(async () => true) as any;
     const reportInitialLoadError = await getReportInitialLoadErrorMock();
-    await mockUnpackFromPathFailure(new Error('boom'));
+    await mockUnpackFromPathFailure(platform, new Error('boom'));
     await mockLayerSuccess();
     await mockCanvasFailure(new Error('canvas fail'));
 
@@ -320,7 +320,7 @@ describe('initial load error handling', () => {
     platform.fs.exists = vi.fn(async () => true) as any;
     platform.fs.readTextFile = vi.fn(async () => '{broken-json') as any;
     const reportInitialLoadError = await getReportInitialLoadErrorMock();
-    await mockUnpackFromPathFailure(new Error('boom'));
+    await mockUnpackFromPathFailure(platform, new Error('boom'));
     await mockLayerSuccess();
     await mockCanvasFailure(new Error('canvas fail'));
 
@@ -355,7 +355,7 @@ describe('initial load error handling', () => {
     platform.fs.exists = vi.fn(async () => true) as any;
     platform.fs.readTextFile = vi.fn(async () => '{broken-json') as any;
     const reportInitialLoadError = await getReportInitialLoadErrorMock();
-    await mockUnpackFromPathFailure(new Error('boom'));
+    await mockUnpackFromPathFailure(platform, new Error('boom'));
     await mockLayerSuccess();
     await mockCanvasFailure(new Error('canvas fail'));
 

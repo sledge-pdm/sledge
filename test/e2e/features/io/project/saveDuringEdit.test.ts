@@ -1,13 +1,13 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ProjectSession, type TileStore } from '@sledge-pdm/engine';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { project } from '~/engine';
 import { ProjectLoader } from '~/features/io/project/ProjectLoader';
 import { saveProject } from '~/features/io/project/ProjectSave';
-import { layerManager } from '~/features/layer/frasco/LayerManager';
 import { CURRENT_PROJECT_VERSION } from '~/features/project/Consts';
 import { setIOStore } from '~/stores/EditorStores';
-import { setProjectStore } from '~/stores/RuntimeProjectStore';
-import { unpackFromBytes } from '~/utils/msgpackr';
 import { setPlatform } from '~/utils/platform';
 import { TestMockPlatform } from '~/utils/platform/TestMockPlatform';
+import { disposeWebGLCanvas } from '../../../../support/e2e';
 import { buildLayer, registerLayers, resetStore, setupWebGL } from '../../history/helpers';
 
 const SIZE = 8;
@@ -29,8 +29,8 @@ function makePattern(size: number): Uint8ClampedArray {
 const sameBytes = (actual: Uint8Array, expected: Uint8Array) => expect(Array.from(actual)).toEqual(Array.from(expected));
 
 /**
- * a save assembles for long enough that the user can undo halfway through it. frasco's own tests cover what
- * `exportPacked` hands back in that case; this covers the part only sledge can see - that those bytes survive
+ * a save assembles for long enough that the user can undo halfway through it. engine's own tests cover what
+ * `exportV3Bytes` hands back in that case; this covers the part only sledge can see - that those bytes survive
  * being packed into a `.sledge`, read back out, and pushed onto a fresh layer.
  */
 describe('io/project/save interrupted by an undo (e2e)', () => {
@@ -51,7 +51,6 @@ describe('io/project/save interrupted by an undo (e2e)', () => {
     setIOStore('savedLocation', { path: 'C:/work', name: 'demo.sledge' });
     setIOStore('loadProjectVersion', { project: CURRENT_PROJECT_VERSION, sledge: '1.0.0' });
     setIOStore('recentFiles', []);
-    setProjectStore('snapshots', []);
 
     written = undefined;
     platform.dialog.save = vi.fn(async () => 'C:/work/demo.sledge') as any;
@@ -67,44 +66,49 @@ describe('io/project/save interrupted by an undo (e2e)', () => {
     platform.app.getVersion = vi.fn(async () => '1.2.3') as any;
   });
 
-  it('writes a file that still loads, with the history intact', async () => {
-    const layer = layerManager.getLayer('a');
-    const pattern = layer.readPixels();
-    layer.commitHistory();
-    layer.clear([0, 0, 0, 0]);
-    const cleared = layer.readPixels();
+  afterEach(() => {
+    vi.restoreAllMocks();
+    disposeWebGLCanvas();
+    document.body.innerHTML = '';
+  });
 
-    // packing a stack runs synchronously as far as the fence wait, so an undo on the next line lands
-    // inside the readback - the one moment where the snapshot can change under the export
-    const exportHistoryPacked = layer.exportHistoryPacked.bind(layer);
-    vi.spyOn(layer, 'exportHistoryPacked').mockImplementation(() => {
-      const packing = exportHistoryPacked();
-      layer.undo();
-      return packing;
+  it('writes a file that still loads, with the history intact', async () => {
+    const pattern = project.layers.readRgba('a');
+    project.layers.clear('a', { register: true });
+    const cleared = project.layers.readRgba('a');
+
+    // Trigger an undo midway through chunk export to confirm the in-flight save remains pinned
+    // to the exact immutable point-in-time state when the save started.
+    let triggeredUndo = false;
+    const tileStore = project.tiles as TileStore;
+    const origExportChunk = tileStore.exportChunk.bind(tileStore);
+    vi.spyOn(tileStore, 'exportChunk').mockImplementation((id) => {
+      const res = origExportChunk(id);
+      if (!triggeredUndo) {
+        triggeredUndo = true;
+        project.history.undo();
+      }
+      return res;
     });
 
     expect(await saveProject('demo.sledge', 'C:/work')).toBe('saved');
     expect(written).toBeDefined();
 
-    const project = unpackFromBytes(written!);
-    const stacks = project.history.layerHistories['a'];
-    expect(stacks.undoStack).toHaveLength(1);
-    expect(stacks.redoStack).toHaveLength(1);
-    // the undo moved that snapshot across and swapped its pixels. a cache that ignored the swap would put
-    // the same bytes on both stacks.
-    expect(Array.from(stacks.redoStack[0].deflated)).not.toEqual(Array.from(stacks.undoStack[0].deflated));
+    const verify = new ProjectSession();
+    await verify.io.loadBytes(written!);
+    expect(verify.history.timeline).toHaveLength(2);
+    expect(verify.history.cursor).toBe(1);
 
-    const result = await ProjectLoader.fromProjectObj({ project }).load();
+    const result = await ProjectLoader.fromProjectObj({ project: written! }).load();
     expect(result.ok).toBe(true);
 
-    const reloaded = layerManager.getLayer('a');
-    // the layer buffer was read before the undo, so the file holds the state the save started from
-    sameBytes(reloaded.readPixels(), cleared);
+    // The save captured the pre-undo state, so reload starts on cleared, undo restores pattern, redo returns to cleared.
+    sameBytes(new Uint8Array(project.layers.readRgba('a')), new Uint8Array(cleared));
 
-    reloaded.undo();
-    sameBytes(reloaded.readPixels(), pattern);
+    project.history.undo();
+    sameBytes(new Uint8Array(project.layers.readRgba('a')), new Uint8Array(pattern));
 
-    reloaded.redo();
-    sameBytes(reloaded.readPixels(), cleared);
+    project.history.redo();
+    sameBytes(new Uint8Array(project.layers.readRgba('a')), new Uint8Array(cleared));
   });
 });

@@ -1,5 +1,4 @@
-import { doCommands } from '~/features/history';
-import { ApplySelectionFrontToBackCommand } from '~/features/history/commands';
+import { fillLassoSelection } from '@sledge-pdm/engine';
 import { logSystemWarn } from '~/features/log/service';
 import { selectionManager } from '~/features/selection/SelectionManager';
 import SelectionMask from '~/features/selection/SelectionMask';
@@ -10,8 +9,6 @@ import { LassoSelectionPresetConfig, TOOL_CATEGORIES } from '~/features/tools/To
 import { SelectionEditMode } from '~/stores/editor/InteractStore';
 import { projectStore } from '~/stores/RuntimeProjectStore';
 import { eventBus } from '~/utils/EventBus';
-import { webview } from '~/utils/platform';
-import { fill_lasso_selection } from '~/utils/wasm';
 
 export type LassoDisplayMode = 'fill' | 'outline';
 export class LassoSelection extends SelectionBase {
@@ -87,8 +84,6 @@ export class LassoSelection extends SelectionBase {
   private updatePartialMask(canvasW: number, canvasH: number, mode: 'nonzero' | 'evenodd'): void {
     if (!this.previewFragment || this.points.length < 6) return;
 
-    webview.getCurrentWebview().clearAllBrowsingData();
-
     const bbox = this.calculateBoundingBox(this.points);
 
     // バウンディングボックスをキャンバス範囲内に制限
@@ -122,11 +117,10 @@ export class LassoSelection extends SelectionBase {
       localPoints.push(this.points[i] - clampedX, this.points[i + 1] - clampedY);
     }
 
-    // WASM関数を使用してマスクを更新
     try {
-      fill_lasso_selection(this.previewFragment.partialMask, clampedWidth, clampedHeight, new Float32Array(localPoints), mode);
+      fillLassoSelection(this.previewFragment.partialMask, clampedWidth, clampedHeight, new Float32Array(localPoints), mode);
     } catch (error) {
-      logSystemWarn('Lasso selection WASM call failed.', { label: 'LassoSelection', details: [error] });
+      logSystemWarn('Lasso selection fill call failed.', { label: 'LassoSelection', details: [error] });
     }
   }
 
@@ -254,11 +248,7 @@ export class LassoSelection extends SelectionBase {
     eventBus.emit('selection:updateLassoOutline', {});
 
     this.applyPreviewToFront(mode);
-    doCommands(
-      new ApplySelectionFrontToBackCommand({
-        swapBack: selectionManager.getFront(),
-      })
-    );
+    selectionManager.commitFrontToBack({ label: 'selection change' });
     this.baseMaskSnapshot = undefined;
     this.previewFragment = undefined;
   }

@@ -1,4 +1,4 @@
-import { Vec2 } from '@sledge-pdm/core';
+import { Vec2 } from '@sledge-pdm/engine';
 import { VERBOSE_LOG_ENABLED } from '~/Consts';
 import { currentColor } from '~/features/color';
 import { findLayerById } from '~/features/layer';
@@ -7,7 +7,7 @@ import { ToolArgs, ToolResult } from '~/features/tools/behaviors/ToolBehavior';
 import { getPrevActiveToolCategoryId, isToolAllowedInCurrentLayer, setActiveToolCategory } from '~/features/tools/ToolController';
 import { ToolCategory } from '~/features/tools/Tools';
 import { interactStore, setInteractStore } from '~/stores/EditorStores';
-import { updateFrascoCanvas } from '~/webgl/service';
+import { requestCanvasRender } from '~/webgl/service';
 
 export enum DrawState {
   start,
@@ -73,7 +73,7 @@ export default class CanvasToolOperator {
       }
 
       if (result.shouldUpdate) {
-        updateFrascoCanvas('CanvasToolOperator (action: ' + DrawState[state] + ')');
+        requestCanvasRender('CanvasToolOperator (action: ' + DrawState[state] + ')');
       }
 
       if (result.shouldReturnToPrevTool) {

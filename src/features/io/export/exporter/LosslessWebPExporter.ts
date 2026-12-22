@@ -1,27 +1,22 @@
 import { encode as encodeWebp } from '@jsquash/webp';
-import { Layer } from '@sledge-pdm/core';
+import { Layer } from '@sledge-pdm/engine';
+import { project } from '~/engine';
 import { Exporter, getScaledBuffer } from '~/features/io/export/exporter/Exporter';
-import { getLayer } from '~/features/layer/frasco/LayerManager';
-import { frascoRenderer } from '~/webgl/FrascoRenderer';
+import { canvasRenderer } from '~/webgl/CanvasRenderer';
 
 export class LosslessWebPExporter extends Exporter {
-  async canvasToBlob(quality?: number, scale: number = 1): Promise<Blob> {
-    if (!frascoRenderer) throw new Error('Export Error: Renderer not defined');
-    const buffer: Uint8ClampedArray<ArrayBuffer> = new Uint8ClampedArray(frascoRenderer.readPixelsFlipped());
+  async canvasToBlob(_quality?: number, scale: number = 1): Promise<Blob> {
+    const includeBackground = canvasRenderer ? canvasRenderer.getIncludeBackground() : true;
+    const buffer = new Uint8ClampedArray(project.canvas.readCompositedRgba({ includeBackground }));
     const scaledBuffer = getScaledBuffer(buffer, scale);
     const webpBuffer = await encodeWebp(scaledBuffer, { lossless: 1 });
-    const blob = new Blob([new Uint8Array(webpBuffer)], { type: 'image/webp' });
-    if (!blob) throw new Error('Failed to export WebP: blob is undefined');
-    return blob;
+    return new Blob([new Uint8Array(webpBuffer)], { type: 'image/webp' });
   }
 
-  async layerToBlob(layer: Layer, quality?: number, scale: number = 1): Promise<Blob> {
-    if (!frascoRenderer) throw new Error('Export Error: Renderer not defined');
-    const buffer = new Uint8ClampedArray(getLayer(layer.id).readPixels());
+  async layerToBlob(layer: Layer, _quality?: number, scale: number = 1): Promise<Blob> {
+    const buffer = new Uint8ClampedArray(project.layers.readRgba(layer.id));
     const scaledBuffer = getScaledBuffer(buffer, scale);
     const webpBuffer = await encodeWebp(scaledBuffer, { lossless: 1 });
-    const blob = new Blob([new Uint8Array(webpBuffer)], { type: 'image/webp' });
-    if (!blob) throw new Error('Failed to export WebP: blob is undefined');
-    return blob;
+    return new Blob([new Uint8Array(webpBuffer)], { type: 'image/webp' });
   }
 }

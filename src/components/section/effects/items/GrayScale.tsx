@@ -1,4 +1,3 @@
-import { GrayscaleEffect } from '@sledge-pdm/frasco';
 import { Component } from 'solid-js';
 import { EffectItem } from '~/components/section/effects/EffectItem';
 import { EffectSectionProps } from '~/components/section/effects/Effects';
@@ -9,7 +8,7 @@ const GrayScale: Component<EffectSectionProps> = (props) => {
     <EffectItem
       title='grayscale.'
       onApply={() => {
-        applyEffect(props.selectedLayerId(), 'grayscale', (layer) => GrayscaleEffect.apply(layer, { context: { tool: 'fx', fxName: 'grayscale' } }));
+        applyEffect(props.selectedLayerId(), 'grayscale', { kind: 'grayscale', standard: 'bt709' });
       }}
     ></EffectItem>
   );

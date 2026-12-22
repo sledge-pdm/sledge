@@ -1,81 +1,34 @@
+import { BlendMode } from '@sledge-pdm/engine';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { HistoryCommand } from '~/features/history/command/HistoryCommand';
+import { project } from '~/engine';
 import { historyManager } from '~/features/history/HistoryManager';
-import { doCommands, tryRedo, tryUndo } from '~/features/history/service';
-
-class TestCommand extends HistoryCommand {
-  constructor(
-    private readonly id: string,
-    private readonly calls: string[]
-  ) {
-    super('set_active_layer');
-  }
-
-  forward(): void {
-    this.calls.push(`forward:${this.id}`);
-  }
-
-  backward(): void {
-    this.calls.push(`backward:${this.id}`);
-  }
-
-  getContext() {
-    return { icon: '/test.png', description: this.id };
-  }
-
-  serializeProps() {
-    return { id: this.id };
-  }
-}
+import { tryRedo, tryUndo } from '~/features/history/service';
+import { setLayerProp } from '~/features/layer/actions';
 
 describe('history service', () => {
   beforeEach(() => {
+    project.io.resetWithLayers([{ id: 'l1', name: 'Layer 1', visible: true, opacity: 1, blendMode: BlendMode.normal }], { width: 4, height: 4 });
     historyManager.clearHistory();
   });
 
-  it('executes commands without registration when register is false', () => {
-    const calls: string[] = [];
-    const c1 = new TestCommand('c1', calls);
-    doCommands(c1, { register: false });
+  it('executes silent mutations without history registration when register is false', () => {
+    setLayerProp('l1', 'opacity', 0.5, { register: false });
 
-    expect(calls).toEqual(['forward:c1']);
+    expect(project.layers.get('l1')?.opacity).toBe(0.5);
     expect(historyManager.getUndoStack()).toHaveLength(0);
   });
 
-  it('registers command lines and respects custom undo/redo order', () => {
-    const calls: string[] = [];
-    const a = new TestCommand('a', calls);
-    const b = new TestCommand('b', calls);
-
-    doCommands(
-      [
-        { command: a, undoOrder: 2, redoOrder: 1 },
-        { command: b, undoOrder: 1, redoOrder: 2 },
-      ],
-      { register: true }
-    );
-    expect(calls).toEqual(['forward:a', 'forward:b']);
-    expect(historyManager.canUndo()).toBe(true);
-
-    historyManager.undo();
-    expect(calls).toEqual(['forward:a', 'forward:b', 'backward:b', 'backward:a']);
-
-    historyManager.redo();
-    expect(calls).toEqual(['forward:a', 'forward:b', 'backward:b', 'backward:a', 'forward:a', 'forward:b']);
-  });
-
-  it('tryUndo and tryRedo apply available history entries', () => {
-    const calls: string[] = [];
-    const cmd = new TestCommand('x', calls);
-    doCommands(cmd);
+  it('tryUndo and tryRedo apply available history revisions', () => {
+    setLayerProp('l1', 'opacity', 0.25);
+    expect(project.layers.get('l1')?.opacity).toBe(0.25);
 
     tryUndo();
     expect(historyManager.canRedo()).toBe(true);
-    expect(calls).toEqual(['forward:x', 'backward:x']);
+    expect(project.layers.get('l1')?.opacity).toBe(1);
 
     tryRedo();
     expect(historyManager.canUndo()).toBe(true);
-    expect(calls).toEqual(['forward:x', 'backward:x', 'forward:x']);
+    expect(project.layers.get('l1')?.opacity).toBe(0.25);
   });
 
   it('tryUndo and tryRedo no-op when no history exists', () => {

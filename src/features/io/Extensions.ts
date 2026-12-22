@@ -1,4 +1,4 @@
-import { FileLocation } from '@sledge-pdm/core';
+import { FileLocation } from '~/types/FileLocation';
 
 export type FileExtension = 'sledge' | 'png' | 'jpg' | 'jpeg' | 'webp' | 'svg';
 

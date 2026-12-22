@@ -1,5 +1,4 @@
-import { LayerType } from '@sledge-pdm/core';
-import { BlendMode } from '@sledge-pdm/frasco';
+import { BlendMode, createEmptySurface } from '@sledge-pdm/engine';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -45,11 +44,11 @@ describe('features/tools/ToolController', () => {
       {
         id: 'layer-1',
         name: 'Layer 1',
-        type: LayerType.Dot,
-        enabled: true,
+        kind: 'raster',
+        visible: true,
         opacity: 1,
-        mode: BlendMode.normal,
-        cutFreeze: false,
+        blendMode: BlendMode.normal,
+        surface: createEmptySurface('rgba8'),
       },
     ]);
     setProjectStore('layers', 'state', 'activeLayerId', 'layer-1');
@@ -134,11 +133,11 @@ describe('features/tools/ToolController', () => {
     expect(getCurrentCanvasMargin()).toBe(0);
   });
 
-  it('checks current layer enabled flag for tool availability', () => {
-    setProjectStore('layers', 'layers', (layers) => [{ ...layers[0], enabled: true }]);
+  it('checks current layer visible flag for tool availability', () => {
+    setProjectStore('layers', 'layers', (layers) => [{ ...layers[0], visible: true }]);
     expect(isToolAllowedInCurrentLayer()).toBe(true);
 
-    setProjectStore('layers', 'layers', (layers) => [{ ...layers[0], enabled: false }]);
+    setProjectStore('layers', 'layers', (layers) => [{ ...layers[0], visible: false }]);
     expect(isToolAllowedInCurrentLayer()).toBe(false);
   });
 });

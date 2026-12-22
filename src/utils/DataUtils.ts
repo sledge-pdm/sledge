@@ -1,4 +1,4 @@
-import { RawPixelData, toUint8ClampedArray } from '@sledge-pdm/core';
+import { RawPixelData, toUint8ClampedArray } from '@sledge-pdm/engine';
 import { logSystemError, logSystemInfo } from '~/features/log/service';
 import { fs } from '~/utils/platform';
 

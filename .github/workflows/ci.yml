@@ -11,7 +11,6 @@ on:
 
 permissions:
   contents: read
-  packages: read
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -37,7 +36,6 @@ jobs:
           filters: |
             rust:
               - 'src-tauri/**'
-              - 'wasm/**'
               - '**/Cargo.toml'
               - '**/Cargo.lock'
               - '.github/workflows/ci.yml'
@@ -48,9 +46,11 @@ jobs:
               - '**/*.jsx'
               - '**/*.json'
               - '**/*.css'
+              - 'packages/**'
               - '**/package.json'
               - '**/pnpm-lock.yaml'
               - '**/tsconfig.json'
+              - '**/tsconfig.*.json'
               - '**/vite.config.*'
               - '**/vitest.config.*'
               - '.github/workflows/ci.yml'
@@ -68,7 +68,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          submodules: true
+          submodules: recursive
           fetch-depth: 0
 
       - name: Setup pnpm (install first for node cache detection)
@@ -84,17 +84,19 @@ jobs:
           cache: 'pnpm'
           cache-dependency-path: 'pnpm-lock.yaml'
 
-      - name: Configure pnpm Auth for private registry
-        run: pnpm config set //npm.pkg.github.com/:_authToken=${{ secrets.GITHUB_TOKEN }}
-
       - name: Install JS dependencies
         run: pnpm install
 
       - name: Type check (all workspaces)
-        run: pnpm -r exec tsc --noEmit --skipLibCheck
+        run: |
+          pnpm run tsc
+          pnpm -r run tsc
 
       - name: Prettier check
-        run: pnpm exec prettier --check .
+        run: |
+          pnpm exec prettier --check . --config .prettierrc
+          pnpm --filter @sledge-pdm/engine exec prettier --check . --config .prettierrc
+          pnpm --filter @sledge-pdm/ui exec prettier --check . --config .prettierrc
 
       - name: ESLint
         run: pnpm lint
@@ -113,6 +115,9 @@ jobs:
         if: steps.playwright-cache.outputs.cache-hit != 'true'
         run: pnpm playwright install chromium
 
+      - name: Run Engine Tests
+        run: pnpm --filter @sledge-pdm/engine test
+
       - name: Run Vitest
         run: pnpm test
 
@@ -129,7 +134,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          submodules: true
+          submodules: recursive
           fetch-depth: 0
 
       - name: Install Rust (stable + components)
@@ -142,7 +147,6 @@ jobs:
         with:
           workspaces: |
             src-tauri
-            wasm
 
       - name: install dependencies
         run: |
@@ -159,16 +163,4 @@ jobs:
 
       - name: Rust check
         working-directory: src-tauri
-        run: cargo check --all-targets
-
-      - name: WASM Rust format check
-        working-directory: wasm
-        run: cargo fmt --all -- --check
-
-      - name: WASM Rust clippy
-        working-directory: wasm
-        run: cargo clippy --all-targets -- -D warnings
-
-      - name: WASM Rust check
-        working-directory: wasm
         run: cargo check --all-targets

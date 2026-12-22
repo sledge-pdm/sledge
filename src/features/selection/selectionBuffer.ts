@@ -1,4 +1,4 @@
-import { trim_mask_with_box } from '~/utils/wasm';
+import { trimMaskWithBox } from '@sledge-pdm/engine';
 import { extractMaskedPatch } from './maskOps';
 
 export interface SelectionBufferBBox {
@@ -8,7 +8,6 @@ export interface SelectionBufferBBox {
   height: number;
 }
 
-// Compute tight bounding box of 1s in a canvas-sized selection mask.
 export const computeMaskBBox = (mask: Uint8Array, width: number, height: number): SelectionBufferBBox | undefined => {
   let minX = Number.POSITIVE_INFINITY;
   let minY = Number.POSITIVE_INFINITY;
@@ -39,7 +38,7 @@ export function extractSelectionBufferFromMask(
   const targetBBox = bbox ?? computeMaskBBox(mask, width, height);
   if (!targetBBox) return undefined;
 
-  const trimmedMask = trim_mask_with_box(mask, width, height, targetBBox.x, targetBBox.y, targetBBox.width, targetBBox.height);
+  const trimmedMask = trimMaskWithBox(mask, width, height, targetBBox.x, targetBBox.y, targetBBox.width, targetBBox.height);
   const buffer = extractMaskedPatch(sourceBuffer, trimmedMask, width, height, targetBBox.x, targetBBox.y, targetBBox.width, targetBBox.height);
   return { buffer, bbox: targetBBox };
 }

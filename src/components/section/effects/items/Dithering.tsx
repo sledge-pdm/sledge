@@ -1,11 +1,10 @@
-import { DitheringEffect } from '@sledge-pdm/frasco';
 import { Dropdown, DropdownOption, Slider } from '@sledge-pdm/ui';
 import { Component } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { EffectItem } from '~/components/section/effects/EffectItem';
 import { EffectSectionProps } from '~/components/section/effects/Effects';
 import { EffectControl } from '~/components/section/effects/items/common/EffectControl';
-import { applyEffect } from '~/features/effect/Effects';
+import { applyEffect, previewEffect } from '~/features/effect/Effects';
 
 type Mode = 'ordered' | 'random';
 
@@ -29,14 +28,12 @@ const Dithering: Component<EffectSectionProps> = (props) => {
     <EffectItem
       title='dithering.'
       onApply={() => {
-        applyEffect(props.selectedLayerId(), 'dithering', (layer) =>
-          DitheringEffect.apply(layer, {
-            mode: options.mode,
-            levels: options.levels,
-            strength: options.strength,
-            context: { tool: 'fx', fxName: 'dithering' },
-          })
-        );
+        applyEffect(props.selectedLayerId(), 'dithering', {
+          kind: 'dithering',
+          mode: options.mode,
+          levels: options.levels,
+          strength: options.strength,
+        });
       }}
     >
       <EffectControl label='mode.'>
@@ -45,6 +42,12 @@ const Dithering: Component<EffectSectionProps> = (props) => {
           value={options.mode}
           onChange={(value) => {
             setOptions('mode', value);
+            previewEffect(props.selectedLayerId(), {
+              kind: 'dithering',
+              mode: value,
+              levels: options.levels,
+              strength: options.strength,
+            });
           }}
         />
       </EffectControl>
@@ -61,6 +64,12 @@ const Dithering: Component<EffectSectionProps> = (props) => {
           dblClickResetValue={4}
           onChange={(value) => {
             setOptions('levels', value);
+            previewEffect(props.selectedLayerId(), {
+              kind: 'dithering',
+              mode: options.mode,
+              levels: value,
+              strength: options.strength,
+            });
           }}
         />
       </EffectControl>
@@ -79,6 +88,12 @@ const Dithering: Component<EffectSectionProps> = (props) => {
           dblClickResetValue={1}
           onChange={(value) => {
             setOptions('strength', value);
+            previewEffect(props.selectedLayerId(), {
+              kind: 'dithering',
+              mode: options.mode,
+              levels: options.levels,
+              strength: value,
+            });
           }}
         />
       </EffectControl>

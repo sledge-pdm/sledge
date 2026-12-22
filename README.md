@@ -57,13 +57,13 @@
 - [Tauri](https://github.com/tauri-apps/tauri) / main framework
 - [Vite](https://github.com/vitejs/vite) / development server
 - [SolidJS](https://github.com/solidjs/solid) / frontend UI
-- [@sledge-pdm/frasco](https://github.com/sledge-pdm/frasco) / effective canvas operation with WebGL
+- [@sledge-pdm/engine](https://github.com/sledge-pdm/engine) / headless 256px tile engine, V3 container I/O, and WebGL2 compositor
+- [@sledge-pdm/ui](https://github.com/sledge-pdm/ui) / shared UI component library
 - [WebGL2](https://developer.mozilla.org/ja/docs/Web/API/WebGL_API) / layer blend & rendering
 - [ecsstatic](https://www.ecsstatic.dev/) / stylesheet generation
 - [mitt](https://github.com/developit/mitt) / eventbus
 - [iro.js](https://iro.js.org/) / color picker
 - [msgpackr](https://github.com/kriszyp/msgpackr/issues) / project file compression
-- [wasm-bindgen](https://github.com/wasm-bindgen/wasm-bindgen)+[wasm-pack](https://github.com/drager/wasm-pack) / fast operations using Rust (e.g., flood fill)
 
 ## Fonts
 

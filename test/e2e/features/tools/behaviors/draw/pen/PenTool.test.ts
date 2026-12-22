@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { project } from '~/engine';
 import { historyManager } from '~/features/history';
-import { layerManager } from '~/features/layer/frasco/LayerManager';
 import { setToolStore, toolStore } from '~/stores/EditorStores';
 import { setGlobalConfig } from '~/stores/GlobalStores';
-import { buildLayer, resetStore, setupWebGL } from '../../../../history/helpers';
+import { disposeWebGLCanvas } from '../../../../../../support/e2e';
+import { buildLayer, registerLayers, resetStore, setupWebGL } from '../../../../history/helpers';
 
-const args = (x: number, y: number, color: [number, number, number, number], event?: PointerEvent) => ({
-  layerId: 'layer-1',
+const args = (x: number, y: number, color: [number, number, number, number], event?: PointerEvent, layerId = 'layer-1') => ({
+  layerId,
   rawPosition: { x, y },
   position: { x, y },
   color,
@@ -15,7 +16,7 @@ const args = (x: number, y: number, color: [number, number, number, number], eve
 });
 
 const countOpaquePixels = (layerId: string, width: number, height: number) => {
-  const raw = layerManager.exportRawCanvas(layerId);
+  const raw = project.layers.readRgba(layerId);
   let count = 0;
   for (let i = 0; i < width * height; i++) {
     if (raw[i * 4 + 3] > 0) count++;
@@ -37,12 +38,12 @@ describe('PenTool (e2e)', () => {
 
   afterEach(() => {
     historyManager.clearHistory();
-    layerManager.disposeAll();
+    disposeWebGLCanvas();
     canvas.remove();
   });
 
   it('draws a stroke to active layer and registers history on end', () => {
-    layerManager.registerLayer('layer-1', new Uint8ClampedArray(5 * 5 * 4), 5, 5, { inputSpace: 'layer' });
+    registerLayers([buildLayer('layer-1')], 5, 5, new Uint8ClampedArray(5 * 5 * 4));
     const ToolCtor = toolStore.tools.pen.behavior.constructor as new () => {
       onStart: (args: any) => { shouldUpdate: boolean };
       onMove: (args: any) => { shouldUpdate: boolean };
@@ -62,7 +63,7 @@ describe('PenTool (e2e)', () => {
   });
 
   it('adds used brush size to size history when stroke starts', () => {
-    layerManager.registerLayer('layer-1', new Uint8ClampedArray(5 * 5 * 4), 5, 5, { inputSpace: 'layer' });
+    registerLayers([buildLayer('layer-1')], 5, 5, new Uint8ClampedArray(5 * 5 * 4));
     setToolStore('tools', 'pen', 'presets', 'options', 'default', { size: 4, shape: 'circle', sizeHistory: [1, 2] });
     const ToolCtor = toolStore.tools.pen.behavior.constructor as new () => {
       onStart: (args: any) => { shouldUpdate: boolean };
@@ -77,7 +78,7 @@ describe('PenTool (e2e)', () => {
   });
 
   it('uses onRawMove for drawing when useRawMove is enabled', () => {
-    layerManager.registerLayer('layer-1', new Uint8ClampedArray(5 * 5 * 4), 5, 5, { inputSpace: 'layer' });
+    registerLayers([buildLayer('layer-1')], 5, 5, new Uint8ClampedArray(5 * 5 * 4));
     setGlobalConfig('editor', 'useRawMove', true);
     const ToolCtor = toolStore.tools.pen.behavior.constructor as new () => {
       onStart: (args: any) => { shouldUpdate: boolean };
@@ -107,7 +108,7 @@ describe('PenTool (e2e)', () => {
       filled[i * 4 + 2] = 120;
       filled[i * 4 + 3] = 255;
     }
-    layerManager.registerLayer('layer-1', filled, 5, 5, { inputSpace: 'layer' });
+    registerLayers([buildLayer('layer-1')], 5, 5, filled);
     const ToolCtor = toolStore.tools.pen.behavior.constructor as new () => {
       onStart: (args: any) => { shouldUpdate: boolean };
       onEnd: (args: any) => { shouldUpdate: boolean };
@@ -124,13 +125,13 @@ describe('PenTool (e2e)', () => {
     expect(after).toBeLessThan(before);
   });
 
-  it('returns no-op when target layer is not registered', () => {
+  it('returns no-op when target layer does not exist', () => {
     const ToolCtor = toolStore.tools.pen.behavior.constructor as new () => {
       onStart: (args: any) => { shouldUpdate: boolean };
     };
     const tool = new ToolCtor();
 
-    const start = tool.onStart(args(1, 1, [255, 0, 0, 255]));
+    const start = tool.onStart(args(1, 1, [255, 0, 0, 255], undefined, 'missing-layer'));
 
     expect(start).toEqual({ shouldUpdate: false });
   });

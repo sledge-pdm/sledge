@@ -1,12 +1,12 @@
-import { isTransparent, RGBA, RGBAToHex, transparent } from '@sledge-pdm/core';
+import { isTransparent, RGBA, RGBAToHex, transparent } from '@sledge-pdm/engine';
+import { project } from '~/engine';
 import { currentColor, registerColorChange, setCurrentColor } from '~/features/color';
-import { layerManager } from '~/features/layer/frasco/LayerManager';
 import { logUserInfo } from '~/features/log/service';
 import {
-  completeColorSelectionPick,
+  completeColorSelectionPipette,
   getColorSelectionPreviewColor,
-  isColorSelectionPicking,
-  shouldRestoreToolAfterColorSelectionPick,
+  isColorSelectionPipetteActive,
+  shouldRestoreToolAfterColorSelectionPipette,
 } from '~/features/selection/color_selection';
 import { ToolArgs, ToolBehavior, ToolResult } from '~/features/tools/behaviors/ToolBehavior';
 import { interactStore } from '~/stores/EditorStores';
@@ -18,10 +18,10 @@ export class PipetteTool implements ToolBehavior {
 
   private sampleColor(args: ToolArgs): RGBA | undefined {
     if (!interactStore.isPointerOnCanvas) return undefined;
-    if (isColorSelectionPicking()) {
+    if (isColorSelectionPipetteActive()) {
       return getColorSelectionPreviewColor(args.position.x, args.position.y);
     }
-    return layerManager.readPixelCanvas(args.layerId, args.position.x, args.position.y);
+    return project.layers.readPixel(args.layerId, args.position.x, args.position.y);
   }
 
   onStart(args: ToolArgs): ToolResult {
@@ -44,11 +44,11 @@ export class PipetteTool implements ToolBehavior {
   }
 
   onEnd(args: ToolArgs): ToolResult {
-    if (isColorSelectionPicking()) {
-      const picked = !isTransparent(this.color) ? ([this.color[0], this.color[1], this.color[2], this.color[3]] as RGBA) : undefined;
-      const keepPicking = !!args.event?.shiftKey;
-      const shouldReturnToPrevTool = !keepPicking && shouldRestoreToolAfterColorSelectionPick();
-      completeColorSelectionPick(picked, { keepPicking });
+    if (isColorSelectionPipetteActive()) {
+      const sampled = !isTransparent(this.color) ? ([this.color[0], this.color[1], this.color[2], this.color[3]] as RGBA) : undefined;
+      const keepPipetteActive = !!args.event?.shiftKey;
+      const shouldReturnToPrevTool = !keepPipetteActive && shouldRestoreToolAfterColorSelectionPipette();
+      completeColorSelectionPipette(sampled, { keepPipetteActive });
       return {
         shouldUpdate: false,
         shouldReturnToPrevTool,
@@ -56,12 +56,12 @@ export class PipetteTool implements ToolBehavior {
     }
 
     if (!isTransparent(this.color)) {
-      const pickColor: RGBA = [this.color[0], this.color[1], this.color[2], this.color[3]];
-      registerColorChange(currentColor(), pickColor);
-      setCurrentColor(pickColor);
-      const includeAlpha = pickColor[3] !== 255;
-      const hex = RGBAToHex(pickColor, { excludeAlpha: !includeAlpha });
-      logUserInfo(`Color picked #${hex}`);
+      const sampledColor: RGBA = [this.color[0], this.color[1], this.color[2], this.color[3]];
+      registerColorChange(currentColor(), sampledColor);
+      setCurrentColor(sampledColor);
+      const includeAlpha = sampledColor[3] !== 255;
+      const hex = RGBAToHex(sampledColor, { excludeAlpha: !includeAlpha });
+      logUserInfo(`Pipette #${hex}`);
     }
 
     return {
@@ -70,10 +70,10 @@ export class PipetteTool implements ToolBehavior {
     };
   }
 
-  onCancel(__args: ToolArgs): ToolResult {
-    if (isColorSelectionPicking()) {
-      const shouldReturnToPrevTool = shouldRestoreToolAfterColorSelectionPick();
-      completeColorSelectionPick(undefined, { keepPicking: false });
+  onCancel(_args: ToolArgs): ToolResult {
+    if (isColorSelectionPipetteActive()) {
+      const shouldReturnToPrevTool = shouldRestoreToolAfterColorSelectionPipette();
+      completeColorSelectionPipette(undefined, { keepPipetteActive: false });
       return {
         shouldUpdate: false,
         shouldReturnToPrevTool,

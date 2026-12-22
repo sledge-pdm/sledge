@@ -1,9 +1,9 @@
 import { createStore } from 'solid-js/store';
-import type { ColorSelectionSource, ColorSelectionState } from './types';
+import type { ColorSelectionState } from './types';
 
 export const createDefaultColorSelectionState = (): ColorSelectionState => ({
   isOpen: false,
-  isPicking: false,
+  isPipetteActive: false,
   target: 'layer',
   mode: 'replace',
   threshold: 0,
@@ -12,11 +12,3 @@ export const createDefaultColorSelectionState = (): ColorSelectionState => ({
 });
 
 export const [colorSelectionStore, setColorSelectionStore] = createStore<ColorSelectionState>(createDefaultColorSelectionState());
-
-let pickSourceSnapshot: ColorSelectionSource | undefined;
-
-export const getColorSelectionPickSource = () => pickSourceSnapshot;
-
-export const setColorSelectionPickSource = (source?: ColorSelectionSource) => {
-  pickSourceSnapshot = source;
-};

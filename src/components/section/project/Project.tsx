@@ -1,9 +1,9 @@
 import { css } from '@acab/ecsstatic';
-import { FileLocation } from '@sledge-pdm/core';
 import { Nothing } from '@sledge-pdm/ui';
 import { Component, createSignal, onCleanup, onMount, Show } from 'solid-js';
 import SectionItem from '~/components/section/SectionItem';
 import { ioStore } from '~/stores/EditorStores';
+import { FileLocation } from '~/types/FileLocation';
 import { eventBus, Events } from '~/utils/EventBus';
 import { normalizeJoin } from '~/utils/FileUtils';
 import { revealInFileBrowser } from '~/utils/NativeOpener';

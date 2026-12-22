@@ -1,6 +1,5 @@
 import { css } from '@acab/ecsstatic';
-import { clsx } from '@sledge-pdm/core';
-import { color, Icon } from '@sledge-pdm/ui';
+import { clsx, color, Icon } from '@sledge-pdm/ui';
 import { Component, createSignal, For, JSX, Show } from 'solid-js';
 import { sectionCaption } from '~/components/section/SectionStyles';
 

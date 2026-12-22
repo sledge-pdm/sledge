@@ -1,4 +1,4 @@
-import { RGBA } from '@sledge-pdm/core';
+import { RGBA } from '@sledge-pdm/engine';
 import { PaletteType } from '~/features/color';
 import { DEFAULT, SMPTE, Swatch } from '~/features/color/swatch/swatches';
 

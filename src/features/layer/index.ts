@@ -1,15 +1,13 @@
-// Model functions (pure utilities)
 export {
+  backgroundModeToRgba,
   blendModeIds,
   blendModeOptions,
-  changeBaseLayerColor,
-  changeBaseLayerCustomColor,
-  createBaseLayer,
   createLayer,
   fallbackLayerProps,
-  getBaseLayerColor,
   getBlendModeId,
   getBlendModeName,
+  rgbaToBackgroundMode,
+  type BackgroundMode,
 } from './model';
 
 export {
@@ -24,8 +22,7 @@ export {
   mergeToBelowLayer,
   resetAllLayers,
   setActiveLayerId,
-  setBaseLayerColorMode,
-  setBaseLayerCustomColor,
+  setCanvasBackground,
 } from './service';
 
 export { addLayer, addLayerTo, removeLayer, reorderLayer, setLayerProp, toggleLayerVisibility } from './actions';

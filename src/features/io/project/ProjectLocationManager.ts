@@ -1,7 +1,6 @@
-import { FileLocation } from '@sledge-pdm/core';
 import { ioStore, setIOStore } from '~/stores/EditorStores';
-import { setProjectStore } from '~/stores/RuntimeProjectStore';
-import { normalizeJoin, pathToFileLocation } from '~/utils/FileUtils';
+import { FileLocation } from '~/types/FileLocation';
+import { pathToFileLocation } from '~/utils/FileUtils';
 
 export type ProjectOpenMode = 'project' | 'new_project' | 'image';
 
@@ -27,12 +26,6 @@ export function applyProjectLocation(location: FileLocation | undefined, openAs:
 
   setIOStore('savedLocation', resolved);
   setIOStore('openAs', openAs);
-
-  if (openAs === 'project' && resolved.path && resolved.name) {
-    setProjectStore('project', 'lastSavedPath', normalizeJoin(resolved.path, resolved.name));
-  } else {
-    setProjectStore('project', 'lastSavedPath', undefined);
-  }
 }
 
 export function applyProjectLocationFromPath(path: string, openAs: ProjectOpenMode = 'project'): FileLocation | undefined {

@@ -11,3 +11,4 @@ target
 
 pnpm-lock.yaml
 .claude
+src-tauri/gen

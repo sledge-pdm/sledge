@@ -10,12 +10,12 @@ describe('color selection mask', () => {
     expect(Array.from(mask)).toEqual([1, 0, 0]);
   });
 
-  it('matches RGB range when threshold is above zero', () => {
-    const buffer = new Uint8ClampedArray([100, 110, 120, 0, 104, 108, 119, 255, 115, 110, 120, 255]);
+  it('matches RGBA range when threshold is above zero', () => {
+    const buffer = new Uint8ClampedArray([100, 110, 120, 0, 104, 108, 119, 252, 115, 110, 120, 255]);
 
     const mask = selectColorRangeMask(buffer, 3, 1, [100, 110, 120, 255], 4);
 
-    expect(Array.from(mask)).toEqual([1, 1, 0]);
+    expect(Array.from(mask)).toEqual([0, 1, 0]);
   });
 
   it('reports empty masks', () => {

@@ -107,6 +107,21 @@ export interface FrameRect {
   rotation: number;
 }
 
+export function normalizeFrameRect(r: FrameRect): { rect: FrameRect; flippedX: boolean; flippedY: boolean } {
+  let { x, y, width, height } = r;
+  const flippedX = width < 0;
+  const flippedY = height < 0;
+  if (flippedX) {
+    width = Math.abs(width);
+    x -= width;
+  }
+  if (flippedY) {
+    height = Math.abs(height);
+    y -= height;
+  }
+  return { rect: { x, y, width, height, rotation: r.rotation }, flippedX, flippedY };
+}
+
 type ResizePos = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'r';
 
 export interface OnCanvasFrameInteractOptions {

@@ -6,11 +6,9 @@ import { hasActiveFrameInteraction } from '~/components/canvas/overlays/OnCanvas
 import CanvasResizeFrame from '~/components/canvas/overlays/resize_frame/CanvasResizeFrame';
 import { project } from '~/engine';
 import { coordinateTransform } from '~/features/canvas/transform/UnifiedCoordinateTransform';
-import { historyManager } from '~/features/history';
 import { selectionManager } from '~/features/selection/SelectionManager';
 import { defaultInteractStore } from '~/stores/editor/InteractStore';
 import { interactStore, setInteractStore, setToolStore } from '~/stores/EditorStores';
-import { projectStore } from '~/stores/RuntimeProjectStore';
 import { CanvasPos } from '~/types/CoordinateTypes';
 
 type Point = { x: number; y: number };
@@ -45,7 +43,7 @@ describe('on-canvas frame interactions (browser)', () => {
   let pan: CanvasAreaInteract | undefined;
   let svg: SVGSVGElement;
   const handle = (pos: string) => svg.querySelector(`[data-pos="${pos}"]`)!;
-  const entry = () => projectStore.images.items[0];
+  const entry = () => project.images.items[0];
   const frameDelta = (x: number, y: number) => {
     const matrix = svg.getScreenCTM()!;
     return { x: matrix.a * x + matrix.c * y, y: matrix.b * x + matrix.d * y };
@@ -73,7 +71,7 @@ describe('on-canvas frame interactions (browser)', () => {
     dispose = render(
       () => (
         <div style={{ position: 'absolute', 'transform-origin': '0 0', transform: coordinateTransform.getTransformMatrix().toString() }}>
-          <CanvasImage item={entry()} index={0} />
+          <CanvasImage imageId={entry().id} index={0} />
         </div>
       ),
       area
@@ -84,7 +82,7 @@ describe('on-canvas frame interactions (browser)', () => {
 
   beforeEach(() => {
     project.io.resetEmpty({ width: 500, height: 400 });
-    historyManager.clearHistory();
+    project.history.clear();
     selectionManager.clearAll();
     setToolStore('activeToolCategory', 'pen');
     setInteractStore({
@@ -133,10 +131,10 @@ describe('on-canvas frame interactions (browser)', () => {
       expectPoint(center(handle(opposite[pos])), fixed);
       expect(entry().transform.scaleX * 120).toBeCloseTo(dx ? 144 : 120, 3);
       expect(entry().transform.scaleY * 80).toBeCloseTo(dy ? 96 : 80, 3);
-      expect(historyManager.getUndoStack()).toHaveLength(1);
-      historyManager.undo();
+      expect(project.history.getUndoRevisions()).toHaveLength(1);
+      project.history.undo();
       expectPoint(center(handle(pos)), start);
-      historyManager.redo();
+      project.history.redo();
       expectPoint(center(handle(pos)), end);
     });
   }
@@ -253,7 +251,7 @@ describe('on-canvas frame interactions (browser)', () => {
     pointer(svg, 'pointermove', { x: end.x + 30, y: end.y + 40 }, { buttons: 0 });
     pointer(svg, 'pointerup', { x: end.x + 30, y: end.y + 40 });
     expectPoint(center(body), end);
-    expect(historyManager.getUndoStack()).toHaveLength(1);
+    expect(project.history.getUndoRevisions()).toHaveLength(1);
   });
 
   it('leaves touch and Ctrl-pan to the canvas and does not move on hover afterward', () => {
@@ -291,8 +289,8 @@ describe('on-canvas frame interactions (browser)', () => {
     pointer(svg, 'pointermove', end);
     pointer(svg, 'pointercancel', end);
     expectPoint(center(body), start);
-    expect(historyManager.getUndoStack()).toHaveLength(0);
-    expect(historyManager.getRedoStack()).toHaveLength(0);
+    expect(project.history.getUndoRevisions()).toHaveLength(0);
+    expect(project.history.getRedoRevisions()).toHaveLength(0);
     expect(project.history.canRedo).toBe(false);
   });
 
@@ -306,7 +304,7 @@ describe('on-canvas frame interactions (browser)', () => {
     pointer(svg, 'pointermove', { x: end.x + 30, y: end.y }, { buttons: 0 });
     expectPoint(center(body), end);
     expect(hasActiveFrameInteraction()).toBe(false);
-    expect(historyManager.getUndoStack()).toHaveLength(1);
+    expect(project.history.getUndoRevisions()).toHaveLength(1);
   });
 
   it('commits and releases the gesture when an image is unmounted', () => {
@@ -318,7 +316,7 @@ describe('on-canvas frame interactions (browser)', () => {
     dispose!();
     dispose = undefined;
     expect(hasActiveFrameInteraction()).toBe(false);
-    expect(historyManager.getUndoStack()).toHaveLength(1);
+    expect(project.history.getUndoRevisions()).toHaveLength(1);
   });
 
   it.each([

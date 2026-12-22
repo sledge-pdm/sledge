@@ -1,47 +1,47 @@
 import { css } from '@acab/ecsstatic';
 import { type ImageItem } from '@sledge-pdm/engine';
 import { clsx, color, Icon } from '@sledge-pdm/ui';
-import { Component, createEffect, createMemo, onCleanup, onMount } from 'solid-js';
-import { FrameHandles, FrameRect, OnCanvasFrameInteract } from '~/components/canvas/overlays/OnCanvasFrameInteract';
-import { project } from '~/engine';
+import { Component, createEffect, createMemo, onCleanup, onMount, Show } from 'solid-js';
+import { FrameHandles, FrameRect, normalizeFrameRect, OnCanvasFrameInteract } from '~/components/canvas/overlays/OnCanvasFrameInteract';
+import { imagesRev, project, selectedImageId } from '~/engine';
 import { isBusy } from '~/features/busy';
 import { buildImageContextMenu, cloneImageItem, selectImage, updateImage, useImageBlobUrl } from '~/features/images';
 import { interactStore } from '~/stores/EditorStores';
-import { projectStore } from '~/stores/RuntimeProjectStore';
 import { showContextMenu } from '~/utils/contextMenu';
 
 const imageRoot = css`
   position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+  pointer-events: all;
+  z-index: var(--zindex-canvas-images);
+`;
+
+const imageContainer = css`
+  position: absolute;
+  display: flex;
   top: 0;
   left: 0;
   margin: 0;
   padding: 0;
-  pointer-events: none;
-  touch-action: none;
-  z-index: var(--zindex-canvas-image);
-  transform-origin: 0 0;
-  outline: none;
-  box-sizing: border-box;
-`;
-
-const imageContainer = css`
-  position: relative;
   width: 100%;
   height: 100%;
-  margin: 0;
-  padding: 0;
-  z-index: var(--zindex-canvas-image);
-  image-rendering: pixelated;
-  overflow: hidden;
-  transform-origin: center center;
+  overflow: visible;
+  pointer-events: all;
 `;
 
 const overlay = css`
   position: absolute;
   top: 0;
   left: 0;
+  margin: 0;
+  padding: 0;
   width: 100%;
   height: 100%;
+  pointer-events: none;
 `;
 
 const svgRoot = css`
@@ -55,71 +55,79 @@ const svgRoot = css`
   overflow: visible;
 `;
 
-const CanvasImage: Component<{ item: ImageItem; index: number }> = ({ item, index }) => {
-  let containerRef: HTMLDivElement;
-  let svgRef: SVGSVGElement;
+const CanvasImage: Component<{ imageId: string; index: number }> = (props) => {
+  let containerRef: HTMLDivElement | undefined;
+  let svgRef: SVGSVGElement | undefined;
   let itemInteract: OnCanvasFrameInteract | undefined;
 
-  const imageSrc = useImageBlobUrl(() => item.id);
+  const item = createMemo<ImageItem | undefined>(() => {
+    imagesRev();
+    return project.images.get(props.imageId);
+  });
 
-  const viewWidth = createMemo(() => Math.abs(item.base.width * item.transform.scaleX));
-  const viewHeight = createMemo(() => Math.abs(item.base.height * item.transform.scaleY));
+  const isSelected = () => selectedImageId() === props.imageId;
+  const imageSrc = useImageBlobUrl(() => props.imageId);
+
+  const viewWidth = createMemo(() => {
+    const current = item();
+    return current ? Math.abs(current.base.width * current.transform.scaleX) : 0;
+  });
+  const viewHeight = createMemo(() => {
+    const current = item();
+    return current ? Math.abs(current.base.height * current.transform.scaleY) : 0;
+  });
 
   let itemOnDragStart: ImageItem | undefined;
   let activeRevisionId: string | undefined;
 
   onMount(() => {
-    containerRef.style.willChange = 'transform';
-    containerRef.style.backfaceVisibility = 'hidden';
+    if (containerRef) {
+      containerRef.style.willChange = 'transform';
+      containerRef.style.backfaceVisibility = 'hidden';
+    }
+    if (!svgRef) return;
 
     itemInteract = new OnCanvasFrameInteract(
       svgRef,
-      () => ({
-        x: item.transform.x,
-        y: item.transform.y,
-        width: viewWidth(),
-        height: viewHeight(),
-        rotation: item.transform.rotation,
-      }),
+      () => {
+        const current = item();
+        return {
+          x: current?.transform.x ?? 0,
+          y: current?.transform.y ?? 0,
+          width: viewWidth(),
+          height: viewHeight(),
+          rotation: current?.transform.rotation ?? 0,
+        };
+      },
       {
         keepAspect: interactStore.imagePreserveAspectRatio ? 'always' : 'shift',
         snapToPixel: false,
         allowInvert: true,
         onStart: (_startRect: FrameRect) => {
-          itemOnDragStart = cloneImageItem(item);
+          const current = project.images.get(props.imageId);
+          itemOnDragStart = current ? cloneImageItem(current) : undefined;
           activeRevisionId = undefined;
         },
         onChange: (r: FrameRect) => {
-          const newScaleX = Math.abs(r.width / item.base.width);
-          const newScaleY = Math.abs(r.height / item.base.height);
-          let flipX = itemOnDragStart?.transform.flipX ?? false;
-          let flipY = itemOnDragStart?.transform.flipY ?? false;
-          if (r.width < 0) {
-            r.width = Math.abs(r.width);
-            r.x -= r.width;
-            flipX = !itemOnDragStart?.transform.flipX;
-          }
-          if (r.height < 0) {
-            r.height = Math.abs(r.height);
-            r.y -= r.height;
-            flipY = !itemOnDragStart?.transform.flipY;
-          }
+          const current = project.images.get(props.imageId);
+          if (!current) return;
+          const { rect, flippedX, flippedY } = normalizeFrameRect(r);
           const newTransform = {
-            x: r.x,
-            y: r.y,
-            rotation: r.rotation,
-            scaleX: newScaleX,
-            scaleY: newScaleY,
-            flipX,
-            flipY,
+            x: rect.x,
+            y: rect.y,
+            rotation: rect.rotation,
+            scaleX: rect.width / current.base.width,
+            scaleY: rect.height / current.base.height,
+            flipX: flippedX ? !itemOnDragStart?.transform.flipX : (itemOnDragStart?.transform.flipX ?? false),
+            flipY: flippedY ? !itemOnDragStart?.transform.flipY : (itemOnDragStart?.transform.flipY ?? false),
           };
           const revId = updateImage(
-            item.id,
+            current.id,
             { transform: newTransform },
             {
               register: true,
               replaceRevisionId: activeRevisionId,
-              label: `update image / ${item.name ?? item.id}`,
+              label: `update image / ${current.name ?? current.id}`,
             }
           );
           if (revId) {
@@ -133,7 +141,7 @@ const CanvasImage: Component<{ item: ImageItem; index: number }> = ({ item, inde
         onCancel: (_start, _e) => {
           const discarded = activeRevisionId ? project.history.discardCurrentRevision(activeRevisionId) : false;
           if (!discarded && itemOnDragStart) {
-            updateImage(item.id, { transform: itemOnDragStart.transform }, { register: false });
+            updateImage(props.imageId, { transform: itemOnDragStart.transform }, { register: false });
           }
           itemOnDragStart = undefined;
           activeRevisionId = undefined;
@@ -142,23 +150,7 @@ const CanvasImage: Component<{ item: ImageItem; index: number }> = ({ item, inde
     );
     itemInteract.setInteractListeners();
 
-    const canvasArea = document.getElementById('canvas-area');
-
-    const handleImageSelection = (e: MouseEvent) => {
-      if (!canvasArea?.contains(e.target as HTMLElement)) return;
-      if (containerRef && !containerRef.contains(e.target as HTMLElement)) {
-        if (projectStore.images.selectedId === item.id) {
-          selectImage(undefined);
-        }
-      } else {
-        selectImage(item.id);
-      }
-    };
-
-    document.addEventListener('click', handleImageSelection);
-
     onCleanup(() => {
-      document.removeEventListener('click', handleImageSelection);
       itemInteract?.removeInteractListeners();
     });
   });
@@ -171,116 +163,124 @@ const CanvasImage: Component<{ item: ImageItem; index: number }> = ({ item, inde
   const handleContextMenu = (e: PointerEvent | MouseEvent) => {
     e.preventDefault();
     if (isBusy()) return;
+    const current = project.images.get(props.imageId);
+    if (!current) return;
     e.stopPropagation();
     e.stopImmediatePropagation();
-    selectImage(item.id);
+    selectImage(current.id);
     showContextMenu(
-      buildImageContextMenu(item, {
+      buildImageContextMenu(current, {
         onHide: () => selectImage(undefined),
-        onShow: () => selectImage(item.id),
+        onShow: () => selectImage(current.id),
       }),
       e
     );
   };
 
   return (
-    <div
-      class={imageRoot}
-      id={item.id}
-      ref={(el) => (containerRef = el)}
-      style={{
-        display: item.visible || projectStore.images.selectedId === item.id ? 'flex' : 'none',
-        width: `${viewWidth()}px`,
-        height: `${viewHeight()}px`,
-        transform: `translate(${item.transform.x}px, ${item.transform.y}px)`,
-        cursor: projectStore.images.selectedId === item.id ? 'all-scroll' : undefined,
-      }}
-      tabIndex={index}
-      onClick={(e) => {
-        e.currentTarget.focus();
-      }}
-      onContextMenu={handleContextMenu}
-    >
-      <div
-        class={imageContainer}
-        style={{
-          transform: `rotate(${item.transform.rotation}deg)`,
-        }}
-      >
-        <img
-          src={imageSrc()}
-          width={item.base.width}
-          height={item.base.height}
-          class={overlay}
-          style={{
-            'pointer-events': 'none',
-            'touch-action': 'none',
-            'image-rendering': 'pixelated',
-            'transform-origin': 'center center',
-            scale: `${item.transform.flipX ? -1 : 1} ${item.transform.flipY ? -1 : 1}`,
-            opacity: item.visible ? 1 : projectStore.images.selectedId === item.id ? 0.5 : 0,
-          }}
-        />
-      </div>
-      <svg
-        xmlns='http://www.w3.org/2000/svg'
-        ref={(el) => (svgRef = el)}
-        class={svgRoot}
-        style={{
-          'z-index': 'var(--zindex-canvas-image-control)',
-          'transform-origin': '50% 50%',
-          transform: `rotate(${item.transform.rotation}deg)`,
-        }}
-      >
-        <rect class={clsx('drag-surface', overlay)} fill={'transparent'} pointer-events={'all'} style={{ cursor: 'move' }} />
-        <rect
-          class={clsx('border-rect', overlay)}
-          fill='none'
-          stroke-opacity={projectStore.images.selectedId === item.id ? 1 : 0.15}
-          stroke={color.selectionBorder}
-          stroke-width={1 / interactStore.zoom}
-          vector-effect={'non-scaling-stroke'}
-          pointer-events={'none'}
-        />
-
-        <FrameHandles
-          edge
-          corner
-          rotate
-          size={8 / interactStore.zoom}
-          visible={projectStore.images.selectedId === item.id}
-          elementProps={{
-            stroke: 'black',
-            fill: 'white',
-            'stroke-width': `${1 / interactStore.zoom}px`,
-          }}
-        />
-      </svg>
-
-      <div
-        class={overlay}
-        style={{
-          transform: `rotate(${item.transform.rotation}deg)`,
-          'z-index': 'var(--zindex-canvas-image-control)',
-        }}
-      >
+    <Show when={item()}>
+      {(current) => (
         <div
-          onClick={handleContextMenu}
+          class={imageRoot}
+          id={props.imageId}
+          ref={(el) => (containerRef = el)}
           style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            'transform-origin': '0 0',
-            transform: `scale(${1 / interactStore.zoom}) translate(8px, 8px) `,
-            opacity: projectStore.images.selectedId === item.id ? 1 : 0.5,
-            'pointer-events': 'all',
-            cursor: 'pointer',
+            display: current().visible || isSelected() ? 'flex' : 'none',
+            width: `${viewWidth()}px`,
+            height: `${viewHeight()}px`,
+            transform: `translate(${current().transform.x}px, ${current().transform.y}px)`,
+            cursor: isSelected() ? 'all-scroll' : undefined,
           }}
+          tabIndex={props.index}
+          onClick={(e) => {
+            e.stopPropagation();
+            selectImage(props.imageId);
+            e.currentTarget.focus();
+          }}
+          onContextMenu={handleContextMenu}
         >
-          <Icon src={'/assets/icons/actions/image.png'} base={8} scale={2} color={'#808080'} hoverColor={color.accent} />
+          <div
+            class={imageContainer}
+            style={{
+              transform: `rotate(${current().transform.rotation}deg)`,
+            }}
+          >
+            <img
+              src={imageSrc()}
+              width={current().base.width}
+              height={current().base.height}
+              class={overlay}
+              style={{
+                'pointer-events': 'none',
+                'touch-action': 'none',
+                'image-rendering': 'pixelated',
+                'transform-origin': 'center center',
+                scale: `${current().transform.flipX ? -1 : 1} ${current().transform.flipY ? -1 : 1}`,
+                opacity: current().visible ? current().opacity : isSelected() ? 0.5 : 0,
+              }}
+            />
+          </div>
+          <svg
+            xmlns='http://www.w3.org/2000/svg'
+            ref={(el) => (svgRef = el)}
+            class={svgRoot}
+            style={{
+              'z-index': 'var(--zindex-canvas-image-control)',
+              'transform-origin': '50% 50%',
+              transform: `rotate(${current().transform.rotation}deg)`,
+            }}
+          >
+            <rect class={clsx('drag-surface', overlay)} fill={'transparent'} pointer-events={'all'} style={{ cursor: 'move' }} />
+            <rect
+              class={clsx('border-rect', overlay)}
+              fill='none'
+              stroke-opacity={isSelected() ? 1 : 0.15}
+              stroke={color.selectionBorder}
+              stroke-width={1 / interactStore.zoom}
+              vector-effect={'non-scaling-stroke'}
+              pointer-events='none'
+            />
+
+            <FrameHandles
+              edge
+              corner
+              rotate
+              size={8 / interactStore.zoom}
+              visible={isSelected()}
+              elementProps={{
+                stroke: 'black',
+                fill: 'white',
+                'stroke-width': `${1 / interactStore.zoom}px`,
+              }}
+            />
+          </svg>
+
+          <div
+            class={overlay}
+            style={{
+              transform: `rotate(${current().transform.rotation}deg)`,
+              'z-index': 'var(--zindex-canvas-image-control)',
+            }}
+          >
+            <div
+              onClick={handleContextMenu}
+              style={{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                'transform-origin': '0 0',
+                transform: `scale(${1 / interactStore.zoom}) translate(8px, 8px) `,
+                opacity: isSelected() ? 1 : 0.5,
+                'pointer-events': 'all',
+                cursor: 'pointer',
+              }}
+            >
+              <Icon src={'/assets/icons/actions/image.png'} base={8} scale={2} color={'#808080'} hoverColor={color.accent} />
+            </div>
+          </div>
         </div>
-      </div>
-    </div>
+      )}
+    </Show>
   );
 };
 

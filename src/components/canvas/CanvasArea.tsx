@@ -1,26 +1,24 @@
-import { Component, onCleanup, onMount, Show } from 'solid-js';
+import { Component, createEffect, createSignal, on, onCleanup, onMount, Show } from 'solid-js';
 import CanvasStack from './canvas/CanvasStack';
 import CanvasAreaInteract from './CanvasAreaInteract';
 import CanvasControls from './hud/CanvasControls';
 
 import { css } from '@acab/ecsstatic';
+import { canvasSize } from '~/engine';
 import { centeringCanvas, fitCanvasInVisibleArea } from '~/features/canvas';
 import { coordinateTransform } from '~/features/canvas/transform/UnifiedCoordinateTransform';
 import { logSystemWarn } from '~/features/log/service';
 import { appearanceStore, interactStore } from '~/stores/EditorStores';
-import { eventBus, Events } from '~/utils/EventBus';
 import { window as platformWindow, UnlistenFn } from '~/utils/platform';
 
-import createRAF, { targetFPS } from '@solid-primitives/raf';
 import CanvasError from '~/components/canvas/hud/CanvasError';
 import Cursor from '~/components/canvas/hud/Cursor';
 import Ruler from '~/components/canvas/hud/measures/ruler/Ruler';
-import { OnCanvasSelectionMenu, OuterSelectionMenu } from '~/components/canvas/overlays/area_menu/SelectionMenu';
+import { FloatingAreaMenu, SelectionAreaMenu } from '~/components/canvas/overlays/area_menu/CanvasAreaMenus';
 import CanvasOverlaySVG from '~/components/canvas/overlays/CanvasOverlaySVG';
 import CanvasResizeFrame from '~/components/canvas/overlays/resize_frame/CanvasResizeFrame';
 import SideSectionsOverlay from '~/components/section/SideSectionOverlay';
 import { globalConfig } from '~/stores/GlobalStores';
-import { OnCanvasFloatingAreaMenu, OuterFloatingAreaMenu } from './overlays/area_menu/FloatingAreaMenu';
 
 const canvasArea = css`
   display: flex;
@@ -119,36 +117,22 @@ const toMatrix3dString = (matrix: DOMMatrix): string => {
 const CanvasArea: Component = () => {
   let wrapper: HTMLDivElement;
   let canvasStack: HTMLDivElement;
+  const [outerMenuHost, setOuterMenuHost] = createSignal<HTMLDivElement | undefined>();
 
   let interact: CanvasAreaInteract | undefined = undefined;
   let unlistenOnResized: Promise<UnlistenFn> | undefined;
 
   let lastTransformMatrix = '';
-  let lastTransformArray: number[] | undefined;
-
-  const [isTransformUpdateRunning, startTransformUpdate, stopTransformUpdate] = createRAF(
-    targetFPS(() => {
-      updateTransform();
-    }, 60)
-  );
 
   const updateTransform = () => {
+    if (!canvasStack) return;
     try {
       const matrix = coordinateTransform.getTransformMatrix();
-      const matrixArray = typeof matrix.toFloat64Array === 'function' ? Array.from(matrix.toFloat64Array()) : undefined;
-      const isSameMatrix =
-        matrixArray &&
-        lastTransformArray &&
-        matrixArray.length === lastTransformArray.length &&
-        matrixArray.every((v, idx) => v === lastTransformArray![idx]);
-      if (isSameMatrix) return;
-
       const matrixString = toMatrix3dString(matrix);
 
       if (lastTransformMatrix !== matrixString) {
         canvasStack.style.transform = matrixString;
         lastTransformMatrix = matrixString;
-        lastTransformArray = matrixArray;
       }
     } catch (error) {
       logSystemWarn('Transform update failed.', { label: 'CanvasArea', details: [error] });
@@ -159,14 +143,32 @@ const CanvasArea: Component = () => {
     }
   };
 
-  const onSideSectionSideChanged = (e: Events['window:sideSectionSideChanged']) => {
-    // 座標変換キャッシュをクリア
-    coordinateTransform.clearCache();
-    centeringCanvas();
-  };
+  createEffect(() => {
+    interactStore.zoom;
+    interactStore.offset.x;
+    interactStore.offset.y;
+    interactStore.offsetOrigin.x;
+    interactStore.offsetOrigin.y;
+    interactStore.rotation;
+    interactStore.horizontalFlipped;
+    interactStore.verticalFlipped;
+    canvasSize();
+    updateTransform();
+  });
+
+  createEffect(
+    on(
+      () => [appearanceStore.leftSide.width, appearanceStore.rightSide.width],
+      () => {
+        coordinateTransform.clearCache();
+        centeringCanvas();
+      },
+      { defer: true }
+    )
+  );
 
   onMount(() => {
-    unlistenOnResized = platformWindow.getCurrentWindow().onResized(async (e) => {
+    unlistenOnResized = platformWindow.getCurrentWindow().onResized(async () => {
       // 座標変換キャッシュをクリア
       coordinateTransform.clearCache();
 
@@ -180,21 +182,16 @@ const CanvasArea: Component = () => {
       }
     });
 
-    eventBus.on('window:sideSectionSideChanged', onSideSectionSideChanged);
-
     fitCanvasInVisibleArea();
 
     interact = new CanvasAreaInteract(canvasStack, wrapper);
     interact.setInteractListeners();
 
     updateTransform();
-    startTransformUpdate();
   });
   onCleanup(() => {
     unlistenOnResized?.then((callback) => callback());
     interact?.removeInteractListeners();
-    eventBus.off('window:sideSectionSideChanged', onSideSectionSideChanged);
-    stopTransformUpdate();
   });
 
   return (
@@ -228,8 +225,8 @@ const CanvasArea: Component = () => {
             <CanvasResizeFrame />
           </Show>
           <CanvasOverlaySVG />
-          <OnCanvasSelectionMenu />
-          <OnCanvasFloatingAreaMenu />
+          <SelectionAreaMenu outerHost={outerMenuHost} />
+          <FloatingAreaMenu outerHost={outerMenuHost} />
         </div>
         <Cursor />
       </div>
@@ -244,8 +241,7 @@ const CanvasArea: Component = () => {
             <div id='between-area-center' class={centerMarker} />
 
             <CanvasControls />
-            <OuterSelectionMenu />
-            <OuterFloatingAreaMenu />
+            <div ref={setOuterMenuHost} style={{ position: 'absolute', inset: '0', 'pointer-events': 'none' }} />
             <CanvasError />
           </div>
         </div>

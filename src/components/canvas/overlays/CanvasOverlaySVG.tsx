@@ -35,8 +35,10 @@ const CanvasOverlaySVG: Component = () => {
   const logicalHeight = () => projectStore.canvas.size.height;
 
   const [penOutlinePath, setPenOutlinePath] = createSignal('');
-  let cachedLocalPath: PathCmdList | undefined;
-  let cachedPreview: PreviewShape | undefined;
+  const [penOutlineTransform, setPenOutlineTransform] = createSignal('');
+  const [penOutlineVisible, setPenOutlineVisible] = createSignal(false);
+  const [cachedLocalPath, setCachedLocalPath] = createSignal<PathCmdList | undefined>(undefined);
+  const [cachedPreview, setCachedPreview] = createSignal<PreviewShape | undefined>(undefined);
   const borderDash = 6;
   const [selectionPath, setSelectionPath] = createSignal<PathCmdList>(new PathCmdList([]));
   const [floatingAreaPath, setFloatingAreaPath] = createSignal<PathCmdList>(new PathCmdList([]));
@@ -64,8 +66,8 @@ const CanvasOverlaySVG: Component = () => {
     setPatternOffset((prev) => (prev + 0.3) % 16);
   };
 
-  const onSelectionUpdate = (e: { type: SelectionUpdateType }) => {
-    updateSelectionOutline();
+  const onSelectionUpdate = (_e: { type: SelectionUpdateType }) => {
+    setSelectionChanged(true);
   };
   const updateSelectionOutline = () => {
     const { width, height } = projectStore.canvas.size;
@@ -80,7 +82,7 @@ const CanvasOverlaySVG: Component = () => {
   };
 
   const onFloatingAreaUpdate = () => {
-    updateFloatingAreaOutline();
+    setFloatingAreaChanged(true);
   };
   const updateFloatingAreaOutline = () => {
     const { width, height } = projectStore.canvas.size;
@@ -139,31 +141,38 @@ const CanvasOverlaySVG: Component = () => {
     const size: number = preset?.size ?? 1;
     const shape: 'circle' | 'square' = preset?.shape ?? 'square';
 
-    cachedPreview = previewMaskManager.get(shape, size);
-    if (!cachedPreview) {
-      cachedLocalPath = undefined;
+    const preview = previewMaskManager.get(shape, size);
+    setCachedPreview(preview);
+    if (!preview) {
+      setCachedLocalPath(undefined);
       return;
     }
-    cachedLocalPath = PathCmdList.parse(cachedPreview.svgPath);
+    setCachedLocalPath(PathCmdList.parse(preview.svgPath));
   });
 
-  // Pen outline (logical coordinates)
+  // Rebuild pen outline path string only when brush shape/size or zoom changes
+  createEffect(() => {
+    const localPath = cachedLocalPath();
+    if (!localPath) {
+      setPenOutlinePath('');
+      return;
+    }
+    setPenOutlinePath(localPath.toString(interactStore.zoom));
+  });
+
+  // Pen outline position (translate only — avoids rebuilding SVG path string on every pointer move)
   createEffect(() => {
     const tool = getActiveToolCategoryId();
     const mouse = interactStore.lastPointerOnCanvas;
-    if (
-      (tool === TOOL_CATEGORIES.PEN || tool === TOOL_CATEGORIES.ERASER) &&
-      mouse &&
-      cachedLocalPath &&
-      cachedPreview &&
-      isToolAllowedInCurrentLayer()
-    ) {
-      const { x: cx, y: cy } = cachedPreview.bitmaskShape.prePositionTransform(mouse);
-      const ox = cx + cachedPreview.bitmaskShape.offsetX;
-      const oy = cy + cachedPreview.bitmaskShape.offsetY;
-      setPenOutlinePath(cachedLocalPath.toStringTranslated(interactStore.zoom, ox, oy));
+    const preview = cachedPreview();
+    if ((tool === TOOL_CATEGORIES.PEN || tool === TOOL_CATEGORIES.ERASER) && mouse && preview && isToolAllowedInCurrentLayer()) {
+      const { x: cx, y: cy } = preview.bitmaskShape.prePositionTransform(mouse);
+      const tx = (cx + preview.bitmaskShape.offsetX) * interactStore.zoom;
+      const ty = (cy + preview.bitmaskShape.offsetY) * interactStore.zoom;
+      setPenOutlineTransform(`translate(${tx} ${ty})`);
+      setPenOutlineVisible(true);
     } else {
-      setPenOutlinePath('');
+      setPenOutlineVisible(false);
     }
   });
 
@@ -287,9 +296,12 @@ const CanvasOverlaySVG: Component = () => {
             {/* ペン形状と選択範囲はリサイズ中は表示しない */}
             <Show when={interactStore.isCanvasSizeFrameMode === false}>
               {/* Pen hover preview */}
-              <Show when={interactStore.isPointerOnStrokeDetectArea && globalConfig.editor.showPointedPixel && penOutlinePath()}>
+              <Show
+                when={interactStore.isPointerOnStrokeDetectArea && globalConfig.editor.showPointedPixel && penOutlineVisible() && penOutlinePath()}
+              >
                 <path
                   d={penOutlinePath()}
+                  transform={penOutlineTransform()}
                   fill='none'
                   stroke={color.border}
                   stroke-width={1}

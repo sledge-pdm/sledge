@@ -27,19 +27,22 @@ const WebGLCanvas: Component = () => {
   const [updateRender, setUpdateRender] = createSignal(false);
 
   const [isRunning, startRenderLoop, stopRenderLoop] = createRAF(
-    targetFPS(() => {
-      if (updateRender()) {
-        setUpdateRender(false);
-        try {
-          const { width, height } = projectStore.canvas.size;
-          const visibleRect = computeVisibleCanvasRect(width, height, TILE_SIZE);
-          lastRenderedTiles = visibleRect ? rectToTileBounds(visibleRect, width, height) : null;
-          canvasRenderer?.render({ visibleRect });
-        } catch (error) {
-          logSystemError('Failed to render WebGL frame.', { label: LOG_LABEL, details: [error] });
+    targetFPS(
+      () => {
+        if (updateRender()) {
+          setUpdateRender(false);
+          try {
+            const { width, height } = projectStore.canvas.size;
+            const visibleRect = computeVisibleCanvasRect(width, height, TILE_SIZE);
+            lastRenderedTiles = visibleRect ? rectToTileBounds(visibleRect, width, height) : null;
+            canvasRenderer?.render({ visibleRect });
+          } catch (error) {
+            logSystemError('Failed to render WebGL frame.', { label: LOG_LABEL, details: [error] });
+          }
         }
-      }
-    }, Number(globalConfig.performance.targetFPS))
+      },
+      () => Number(globalConfig.performance.targetFPS) || 60
+    )
   );
 
   const handleCanvasLayoutReady = (e: Events['canvas:layoutReady']) => {

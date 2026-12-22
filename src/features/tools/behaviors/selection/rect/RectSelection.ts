@@ -65,11 +65,10 @@ export class RectSelection extends SelectionBase {
     const y1 = Math.max(sy, py);
 
     const writeValue: 0 | 1 = mode === 'subtract' ? 0 : 1;
+    const fillEndOffset = x1 + 1;
     for (let y = y0; y <= y1; y++) {
       const row = y * this.width;
-      for (let x = x0; x <= x1; x++) {
-        base[row + x] = writeValue;
-      }
+      base.fill(writeValue, row + x0, row + fillEndOffset);
     }
 
     const front = new SelectionMask(this.width, this.height);

@@ -15,6 +15,7 @@ import { convertSelectionToImage, deleteSelectedArea, invertSelectionArea, isPos
 import { getActiveToolCategory } from '~/features/tools/ToolController';
 import { TOOLS_ALLOWED_IN_MOVE_MODE } from '~/features/tools/Tools';
 import { interactStore, setInteractStore, toolStore } from '~/stores/EditorStores';
+import { globalConfig } from '~/stores/GlobalStores';
 import { projectStore } from '~/stores/RuntimeProjectStore';
 import { showContextMenu } from '~/utils/contextMenu';
 import { ContextMenuItems } from '~/utils/ContextMenuItems';
@@ -51,6 +52,7 @@ export const StrokeCanvas: Component = () => {
 
   const [isInStroke, setIsInStroke] = createSignal<boolean>(false);
   const handledPointerDown = new WeakSet<PointerEvent>();
+  let lastStrokeCanvasPosition: Vec2 | undefined = undefined;
 
   function openGesture() {
     setIsInStroke(true);
@@ -59,6 +61,7 @@ export const StrokeCanvas: Component = () => {
 
   function closeGesture() {
     setIsInStroke(false);
+    lastStrokeCanvasPosition = undefined;
     setActiveStrokeFinalizer(null);
   }
 
@@ -124,6 +127,7 @@ export const StrokeCanvas: Component = () => {
     }
 
     const { canvasPosition } = updatePointerState(e);
+    lastStrokeCanvasPosition = canvasPosition;
     const started = operator.handleDraw(DrawState.start, e, getActiveToolCategory(), canvasPosition);
     if (started) openGesture();
     else closeGesture();
@@ -140,10 +144,35 @@ export const StrokeCanvas: Component = () => {
   }
 
   function handleMove(type: 'move' | 'rawmove', e: PointerEvent) {
-    const fnName = type === 'move' ? 'handlePointerMove' : 'handlePointerRawUpdate';
+    if (type === 'rawmove') {
+      if (!globalConfig.editor.useRawMove || !isInStroke()) {
+        return;
+      }
 
-    const start = new Date().getTime();
-    logDebug(`${fnName} start`);
+      const start = VERBOSE_LOG_ENABLED ? new Date().getTime() : 0;
+      logDebug('handlePointerRawUpdate start');
+
+      const canvasPosition = getCanvasMousePosition(e);
+      lastStrokeCanvasPosition = canvasPosition;
+
+      if (!isDrawableClick(e)) {
+        setInteractStore('lastPointerOnCanvas', canvasPosition);
+        finalizeStroke();
+        logDebugWarn('handlePointerRawUpdate cancelled because not drawable click');
+        return;
+      }
+
+      operator.handleDraw(DrawState.rawmove, e, getActiveToolCategory(), canvasPosition);
+
+      if (VERBOSE_LOG_ENABLED) {
+        const end = new Date().getTime();
+        logDebug(`handlePointerRawUpdate executed in ${end - start} ms`);
+      }
+      return;
+    }
+
+    const start = VERBOSE_LOG_ENABLED ? new Date().getTime() : 0;
+    logDebug('handlePointerMove start');
 
     const { canvasPosition, onCanvas } = updatePointerState(e);
 
@@ -155,7 +184,7 @@ export const StrokeCanvas: Component = () => {
       // is ended rather than let go of - at the position `updatePointerState` just recorded. an operation
       // that finalized this gesture on its way in leaves nothing open, and this returns straight away.
       finalizeStroke();
-      logDebugWarn(`${fnName} cancelled because not drawable click`);
+      logDebugWarn('handlePointerMove cancelled because not drawable click');
       return;
     }
 
@@ -166,14 +195,17 @@ export const StrokeCanvas: Component = () => {
     }
 
     if (!isInStroke()) {
-      logDebugWarn(`${fnName} cancelled because not in stroke`);
+      logDebugWarn('handlePointerMove cancelled because not in stroke');
       return;
     }
 
-    operator.handleDraw(type === 'move' ? DrawState.move : DrawState.rawmove, e, getActiveToolCategory(), canvasPosition);
+    lastStrokeCanvasPosition = canvasPosition;
+    operator.handleDraw(DrawState.move, e, getActiveToolCategory(), canvasPosition);
 
-    const end = new Date().getTime();
-    logDebug(`${fnName} executed in ${end - start} ms`);
+    if (VERBOSE_LOG_ENABLED) {
+      const end = new Date().getTime();
+      logDebug(`handlePointerMove executed in ${end - start} ms`);
+    }
   }
 
   function handlePointerUp(e: PointerEvent) {
@@ -200,7 +232,12 @@ export const StrokeCanvas: Component = () => {
    */
   function finalizeStroke() {
     if (!isInStroke()) return;
-    operator.handleDraw(DrawState.end, new PointerEvent('pointerup'), getActiveToolCategory(), interactStore.lastPointerOnCanvas);
+    operator.handleDraw(
+      DrawState.end,
+      new PointerEvent('pointerup'),
+      getActiveToolCategory(),
+      lastStrokeCanvasPosition ?? interactStore.lastPointerOnCanvas
+    );
     closeGesture();
   }
 

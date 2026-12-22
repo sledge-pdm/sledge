@@ -17,6 +17,9 @@ crate-type = ["rlib"]
 [build-dependencies]
 tauri-build = { version = "2.5.6", features = [] }
 
+[features]
+mcp-bench = []
+
 [dependencies]
 log = "0.4.29"
 sysinfo = "0.39.6"

@@ -4,6 +4,8 @@ import createRAF, { targetFPS } from '@solid-primitives/raf';
 import { Component, createEffect, createSignal, onCleanup, onMount } from 'solid-js';
 import { coordinateTransform } from '~/features/canvas/transform/UnifiedCoordinateTransform';
 import { logSystemError, logSystemInfo } from '~/features/log/service';
+import { perfCollector } from '~/features/perf';
+import { initPerfRuntimeBridge } from '~/features/perf/runtimeBridge';
 import { interactStore } from '~/stores/EditorStores';
 import { globalConfig } from '~/stores/GlobalStores';
 import { getProjectVersion, projectStore } from '~/stores/RuntimeProjectStore';
@@ -29,16 +31,33 @@ const WebGLCanvas: Component = () => {
   const [isRunning, startRenderLoop, stopRenderLoop] = createRAF(
     targetFPS(
       () => {
+        const collecting = perfCollector.isCollecting();
+        if (collecting) {
+          perfCollector.pollGpuTimer();
+        }
         if (updateRender()) {
           setUpdateRender(false);
+          const gpuBegan = collecting ? perfCollector.beginRenderFrameGpuQuery() : false;
+          const t0 = collecting ? performance.now() : 0;
           try {
             const { width, height } = projectStore.canvas.size;
             const visibleRect = computeVisibleCanvasRect(width, height, TILE_SIZE);
             lastRenderedTiles = visibleRect ? rectToTileBounds(visibleRect, width, height) : null;
-            canvasRenderer?.render({ visibleRect });
+            const stats = canvasRenderer?.render({ visibleRect });
+            if (gpuBegan) perfCollector.endRenderFrameGpuQuery();
+            if (collecting) {
+              perfCollector.onRenderFrame({
+                rendered: true,
+                composeMs: performance.now() - t0,
+                stats,
+              });
+            }
           } catch (error) {
+            if (gpuBegan) perfCollector.abortRenderFrameGpuQuery();
             logSystemError('Failed to render WebGL frame.', { label: LOG_LABEL, details: [error] });
           }
+        } else if (collecting) {
+          perfCollector.onRenderFrame({ rendered: false });
         }
       },
       () => Number(globalConfig.performance.targetFPS) || 60
@@ -79,10 +98,15 @@ const WebGLCanvas: Component = () => {
   };
 
   onMount(() => {
+    initPerfRuntimeBridge();
     init();
     eventBus.on('canvas:layoutReady', handleCanvasLayoutReady);
     eventBus.on('webgl:requestUpdate', handleUpdateReqEvent);
     eventBus.on('webgl:requestResume', handleResumeRequest);
+  });
+
+  createEffect(() => {
+    perfCollector.setEnabled(globalConfig.debug.showPerformanceMonitor);
   });
 
   onCleanup(() => {

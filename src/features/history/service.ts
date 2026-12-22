@@ -1,6 +1,7 @@
 import { finalizeActiveStroke, hasActiveStroke } from '~/engine';
 import { isBusy } from '~/features/busy';
 import { logUserInfo, logUserWarn } from '~/features/log';
+import { perfCollector } from '~/features/perf';
 import { floatingMoveManager } from '~/features/selection/FloatingMoveManager';
 import { requestCanvasRender } from '~/webgl/service';
 import { historyManager } from './HistoryManager';
@@ -8,8 +9,12 @@ import { historyManager } from './HistoryManager';
 export function tryUndo() {
   if (!settleBeforeSteppingHistory()) return;
   if (historyManager.canUndo()) {
-    historyManager.undo();
-    requestCanvasRender('undo');
+    perfCollector.measureOpSync({ kind: 'history.undo', category: 'history', mode: 'oneshot', params: { steps: 1 } }, (op) => {
+      const t0 = op ? performance.now() : 0;
+      historyManager.undo();
+      if (op) op.addPhase('apply', performance.now() - t0);
+      requestCanvasRender('undo');
+    });
   } else {
     logUserWarn('Nothing to undo.');
   }
@@ -18,8 +23,12 @@ export function tryUndo() {
 export function tryRedo() {
   if (!settleBeforeSteppingHistory()) return;
   if (historyManager.canRedo()) {
-    historyManager.redo();
-    requestCanvasRender('redo');
+    perfCollector.measureOpSync({ kind: 'history.redo', category: 'history', mode: 'oneshot', params: { steps: 1 } }, (op) => {
+      const t0 = op ? performance.now() : 0;
+      historyManager.redo();
+      if (op) op.addPhase('apply', performance.now() - t0);
+      requestCanvasRender('redo');
+    });
   } else {
     logUserWarn('Nothing to redo.');
   }
@@ -27,9 +36,15 @@ export function tryRedo() {
 
 export function tryJumpToRevision(targetIndex: number) {
   if (!settleBeforeSteppingHistory()) return;
-  if (historyManager.jumpToRevision(targetIndex)) {
-    requestCanvasRender(`jumpRevision:${targetIndex}`);
-  }
+  const steps = Math.abs(targetIndex - historyManager.getCursor());
+  perfCollector.measureOpSync({ kind: 'history.jump', category: 'history', mode: 'oneshot', params: { steps, targetIndex } }, (op) => {
+    const t0 = op ? performance.now() : 0;
+    const jumped = historyManager.jumpToRevision(targetIndex);
+    if (op) op.addPhase('apply', performance.now() - t0);
+    if (jumped) {
+      requestCanvasRender(`jumpRevision:${targetIndex}`);
+    }
+  });
 }
 
 function settleBeforeSteppingHistory(): boolean {

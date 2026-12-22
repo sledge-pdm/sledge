@@ -14,7 +14,7 @@ const DebugConfigSection: Component = () => {
   return (
     <>
       <p class={configFormFieldHeader}>MONITOR.</p>
-      <ConfigItem label='show performance monitor' tips='show performance monitor.'>
+      <ConfigItem label='show performance tab' tips='show the performance section tab in the sidebar and enable performance sampling.'>
         <ToggleSwitch
           labelMode='none'
           checked={globalConfig.debug.showPerformanceMonitor}

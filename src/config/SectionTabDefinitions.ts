@@ -1,6 +1,6 @@
 export type SectionSide = 'leftSide' | 'rightSide';
 
-export const SECTION_TAB_IDS = ['editor', 'effects', 'explorer', 'project', 'export', 'history'] as const;
+export const SECTION_TAB_IDS = ['editor', 'effects', 'explorer', 'project', 'export', 'history', 'performance'] as const;
 export type SectionTab = (typeof SECTION_TAB_IDS)[number];
 
 export const SECTION_TAB_CONTROLS = [
@@ -10,6 +10,7 @@ export const SECTION_TAB_CONTROLS = [
   { id: 'project', defaultSide: 'rightSide', defaultOrder: 1, bottomControl: false },
   { id: 'export', defaultSide: 'rightSide', defaultOrder: 2, bottomControl: false },
   { id: 'history', defaultSide: 'rightSide', defaultOrder: 3, bottomControl: false },
+  { id: 'performance', defaultSide: 'rightSide', defaultOrder: 4, bottomControl: true },
 ] as const satisfies readonly {
   id: SectionTab;
   defaultSide: SectionSide;

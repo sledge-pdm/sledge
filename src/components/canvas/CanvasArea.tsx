@@ -20,7 +20,6 @@ import CanvasOverlaySVG from '~/components/canvas/overlays/CanvasOverlaySVG';
 import CanvasResizeFrame from '~/components/canvas/overlays/resize_frame/CanvasResizeFrame';
 import SideSectionsOverlay from '~/components/section/SideSectionOverlay';
 import { globalConfig } from '~/stores/GlobalStores';
-import PerfMonitorBar from './hud/perf_monitor/PerfMonitorBar';
 import { OnCanvasFloatingAreaMenu, OuterFloatingAreaMenu } from './overlays/area_menu/FloatingAreaMenu';
 
 const canvasArea = css`
@@ -247,8 +246,6 @@ const CanvasArea: Component = () => {
             <CanvasControls />
             <OuterSelectionMenu />
             <OuterFloatingAreaMenu />
-            {/*<PerformanceMonitor />*/}
-            <PerfMonitorBar />
             <CanvasError />
           </div>
         </div>

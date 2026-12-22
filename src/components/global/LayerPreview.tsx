@@ -3,6 +3,7 @@ import { Layer, Size2D } from '@sledge-pdm/engine';
 import { color } from '@sledge-pdm/ui';
 import { Component, createEffect, createMemo, onCleanup } from 'solid-js';
 import { project } from '~/engine';
+import { perfCollector } from '~/features/perf';
 import { getLayerSurfaceRevision, projectStore } from '~/stores/RuntimeProjectStore';
 import { calcPreviewSize } from '~/utils/ThumbnailUtils';
 
@@ -50,6 +51,9 @@ const LayerPreview: Component<Props> = (props: Props) => {
     const previewHeight = Math.round(size().height);
     if (previewWidth <= 0 || previewHeight <= 0) return;
 
+    const collecting = perfCollector.isCollecting();
+    const t0 = collecting ? performance.now() : 0;
+
     if (canvasRef.width !== previewWidth || canvasRef.height !== previewHeight) {
       canvasRef.width = previewWidth;
       canvasRef.height = previewHeight;
@@ -67,6 +71,10 @@ const LayerPreview: Component<Props> = (props: Props) => {
       ctx.putImageData(new ImageData(clamped, rendered.width, rendered.height), 0, 0);
     } else {
       ctx.clearRect(0, 0, previewWidth, previewHeight);
+    }
+
+    if (collecting) {
+      perfCollector.recordPhaseOnActiveOp('thumbnail', performance.now() - t0);
     }
   };
 

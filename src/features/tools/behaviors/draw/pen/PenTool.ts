@@ -1,6 +1,7 @@
 import { RGBA, Stroke, transparent, Vec2, type BrushShape, type BrushStyle } from '@sledge-pdm/engine';
 import { Consts } from '~/Consts';
 import { project, setActiveStroke } from '~/engine';
+import { perfCollector, round2, type PerfOpHandle } from '~/features/perf';
 import { ToolArgs, ToolBehavior, ToolResult } from '~/features/tools/behaviors/ToolBehavior';
 import { getPresetOf, updateToolPresetConfig } from '~/features/tools/ToolController';
 import { DEFAULT_PRESET, PenPresetConfig, TOOL_CATEGORIES, ToolCategoryId } from '~/features/tools/ToolTypes';
@@ -20,6 +21,12 @@ export class PenTool implements ToolBehavior {
   private stroke: Stroke | null = null;
   private lastPosition: Vec2 | undefined = undefined;
   private startPositionRaw: Vec2 | undefined = undefined;
+  private perfOp: PerfOpHandle | null = null;
+  private perfEventCount = 0;
+  private perfStrokeLengthPx = 0;
+  private perfMaxStepPx = 0;
+  private perfFirstEventMs = 0;
+  private perfLastEventMs = 0;
 
   onStart(args: ToolArgs): ToolResult {
     const presetName = args.presetName ?? DEFAULT_PRESET;
@@ -50,7 +57,43 @@ export class PenTool implements ToolBehavior {
       canvasSize: project.canvas.size,
       selectionMask,
     });
+
+    if (this.perfOp) {
+      this.perfOp.end('cancelled');
+      this.perfOp = null;
+    }
+
+    this.perfOp = perfCollector.beginOp({
+      kind: 'draw.stroke',
+      category: 'draw',
+      mode: 'continuous',
+      params: {
+        tool: this.isEraserMode() ? 'eraser' : 'pen',
+        brushSize: style.size,
+        brushShape: style.shape,
+        opacity: style.opacity,
+        pointerType: args.event?.pointerType ?? 'unknown',
+        useRawMove: globalConfig.editor.useRawMove,
+        hasSelectionMask: selectionMask !== null,
+      },
+    });
+    if (this.perfOp) {
+      const evMs = performance.now();
+      this.perfEventCount = 1;
+      this.perfStrokeLengthPx = 0;
+      this.perfMaxStepPx = 0;
+      this.perfFirstEventMs = evMs;
+      this.perfLastEventMs = evMs;
+    }
+
+    const tStamp0 = this.perfOp ? performance.now() : 0;
     stroke.stampPoint(args.rawPosition);
+    if (this.perfOp) {
+      const stampMs = performance.now() - tStamp0;
+      perfCollector.recordStampTiming(stampMs);
+      this.perfOp.addPhase('stamp', stampMs);
+    }
+
     this.stroke = stroke;
     setActiveStroke(stroke);
     this.lastPosition = { x: args.rawPosition.x, y: args.rawPosition.y };
@@ -73,6 +116,17 @@ export class PenTool implements ToolBehavior {
 
     const position = this.isSnapMode() && this.startPositionRaw ? this.snapToAngle(args.rawPosition, this.startPositionRaw) : args.rawPosition;
 
+    if (this.perfOp) {
+      this.perfEventCount++;
+      this.perfLastEventMs = performance.now();
+      if (this.lastPosition) {
+        const step = Math.hypot(position.x - this.lastPosition.x, position.y - this.lastPosition.y);
+        this.perfStrokeLengthPx += step;
+        if (step > this.perfMaxStepPx) this.perfMaxStepPx = step;
+      }
+    }
+
+    const tStamp0 = this.perfOp ? performance.now() : 0;
     if (this.isShift && this.startPositionRaw) {
       this.stroke.reset();
       this.stroke.stampSegment(this.startPositionRaw, position);
@@ -80,6 +134,11 @@ export class PenTool implements ToolBehavior {
       this.stroke.stampSegment(this.lastPosition, position);
     } else {
       this.stroke.stampPoint(position);
+    }
+    if (this.perfOp) {
+      const stampMs = performance.now() - tStamp0;
+      perfCollector.recordStampTiming(stampMs);
+      this.perfOp.addPhase('stamp', stampMs);
     }
 
     this.lastPosition = { x: position.x, y: position.y };
@@ -111,8 +170,20 @@ export class PenTool implements ToolBehavior {
 
     const stroke = this.stroke;
     const layerId = this.activeLayerId;
+    const perfOp = this.perfOp;
     const endPosition = this.isSnapMode() && this.startPositionRaw ? this.snapToAngle(args.rawPosition, this.startPositionRaw) : args.rawPosition;
 
+    if (perfOp) {
+      this.perfEventCount++;
+      this.perfLastEventMs = performance.now();
+      if (this.lastPosition) {
+        const step = Math.hypot(endPosition.x - this.lastPosition.x, endPosition.y - this.lastPosition.y);
+        this.perfStrokeLengthPx += step;
+        if (step > this.perfMaxStepPx) this.perfMaxStepPx = step;
+      }
+    }
+
+    const tStamp0 = perfOp ? performance.now() : 0;
     if (this.isShift && this.startPositionRaw) {
       stroke.reset();
       stroke.stampSegment(this.startPositionRaw, endPosition);
@@ -120,6 +191,11 @@ export class PenTool implements ToolBehavior {
       stroke.stampSegment(this.lastPosition, endPosition);
     } else {
       stroke.stampPoint(endPosition);
+    }
+    if (perfOp) {
+      const stampMs = performance.now() - tStamp0;
+      perfCollector.recordStampTiming(stampMs);
+      perfOp.addPhase('stamp', stampMs);
     }
 
     const isEraser = this.isEraserMode();
@@ -129,15 +205,42 @@ export class PenTool implements ToolBehavior {
     setActiveStroke(null);
     const layer = project.layers.get(layerId);
     if (layer && stroke.hasMask()) {
+      const tPatch0 = perfOp ? performance.now() : 0;
       const patch = stroke.createPatch(project.tiles, layer.surface);
+      if (perfOp) perfOp.addPhase('commitPatch', performance.now() - tPatch0);
+
+      const tApply0 = perfOp ? performance.now() : 0;
       project.layers.applyPatch(patch, { label, actionKind });
+      if (perfOp) perfOp.addPhase('commitApply', performance.now() - tApply0);
     }
+
+    if (perfOp) {
+      const moveCount = Math.max(0, this.perfEventCount - 1);
+      const elapsedSec = Math.max(0.001, (this.perfLastEventMs - this.perfFirstEventMs) / 1000);
+      perfOp.setParams({
+        eventCount: this.perfEventCount,
+        strokeLengthPx: round2(this.perfStrokeLengthPx),
+        avgStepPx: moveCount > 0 ? round2(this.perfStrokeLengthPx / moveCount) : 0,
+        maxStepPx: round2(this.perfMaxStepPx),
+        inputRateHz: moveCount > 0 ? round2(moveCount / elapsedSec) : 0,
+        touchedTiles: stroke.getMaskTiles().size,
+      });
+      perfOp.end('completed');
+    }
+
     this.resetStrokeState();
 
     return { shouldUpdate: true };
   }
 
   onCancel(_args: ToolArgs): ToolResult {
+    if (this.perfOp) {
+      this.perfOp.setParams({
+        eventCount: this.perfEventCount,
+        touchedTiles: this.stroke?.getMaskTiles().size ?? 0,
+      });
+      this.perfOp.end('cancelled');
+    }
     setActiveStroke(null);
     this.resetStrokeState();
     return { shouldUpdate: true };
@@ -172,5 +275,11 @@ export class PenTool implements ToolBehavior {
     this.stroke = null;
     this.lastPosition = undefined;
     this.manualEraserMode = false;
+    this.perfOp = null;
+    this.perfEventCount = 0;
+    this.perfStrokeLengthPx = 0;
+    this.perfMaxStepPx = 0;
+    this.perfFirstEventMs = 0;
+    this.perfLastEventMs = 0;
   }
 }

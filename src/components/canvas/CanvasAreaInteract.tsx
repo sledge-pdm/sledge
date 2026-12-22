@@ -4,6 +4,7 @@ import { clipZoom, rotateInCenter, setOffset, zoomTowardWindowPos } from '~/feat
 import { clearCoordinateCache } from '~/features/canvas/transform/CanvasPositionCalculator';
 import { tryRedo, tryUndo } from '~/features/history';
 import { logSystemInfo, logSystemWarn } from '~/features/log';
+import { perfCollector, round2, type PerfOpHandle } from '~/features/perf';
 import { selectionManager } from '~/features/selection/SelectionManager';
 import { interactStore, setInteractStore, toolStore } from '~/stores/EditorStores';
 import { globalConfig } from '~/stores/GlobalStores';
@@ -57,6 +58,67 @@ class CanvasAreaInteract {
 
   // タッチ回転用スナッパ（2本指ジェスチャ中のみ動作）
   private rotationSnapper = new TouchRotationSnapper();
+  private perfViewportOp: PerfOpHandle | null = null;
+  private perfViewportEventCount = 0;
+  private perfWheelOp: PerfOpHandle | null = null;
+  private perfWheelEventCount = 0;
+  private perfWheelTimer: number | undefined;
+
+  private startViewportPerfOp(kind: 'viewport.pan' | 'viewport.pinch', inputType: string) {
+    this.endViewportPerfOp('completed');
+    this.perfViewportEventCount = 0;
+    this.perfViewportOp = perfCollector.beginOp({
+      kind,
+      category: 'viewport',
+      mode: 'continuous',
+      params: {
+        inputType,
+        fromZoom: round2(interactStore.zoom),
+      },
+    });
+  }
+
+  private endViewportPerfOp(status: 'completed' | 'cancelled' = 'completed') {
+    if (!this.perfViewportOp) return;
+    this.perfViewportOp.setParams({
+      eventCount: this.perfViewportEventCount,
+      toZoom: round2(interactStore.zoom),
+    });
+    this.perfViewportOp.end(status);
+    this.perfViewportOp = null;
+    this.perfViewportEventCount = 0;
+  }
+
+  private touchWheelPerfOp(kind: 'viewport.zoom' | 'viewport.rotate', inputType: string) {
+    if (!perfCollector.isCollecting()) return;
+    if (!this.perfWheelOp) {
+      this.perfWheelEventCount = 0;
+      this.perfWheelOp = perfCollector.beginOp({
+        kind,
+        category: 'viewport',
+        mode: 'continuous',
+        params: {
+          inputType,
+          fromZoom: round2(interactStore.zoom),
+        },
+      });
+    }
+    this.perfWheelEventCount++;
+    if (this.perfWheelTimer !== undefined) {
+      window.clearTimeout(this.perfWheelTimer);
+    }
+    this.perfWheelTimer = window.setTimeout(() => {
+      this.perfWheelTimer = undefined;
+      if (!this.perfWheelOp) return;
+      this.perfWheelOp.setParams({
+        eventCount: this.perfWheelEventCount,
+        toZoom: round2(interactStore.zoom),
+      });
+      this.perfWheelOp.end('completed');
+      this.perfWheelOp = null;
+      this.perfWheelEventCount = 0;
+    }, 200);
+  }
 
   private releasePointerCaptureSafely(pointerId: number) {
     if (this.wrapperRef.hasPointerCapture(pointerId)) {
@@ -85,6 +147,7 @@ class CanvasAreaInteract {
     setInteractStore('isDragging', false);
     this.rotationSnapper.onGestureEnd();
     this.resetGestureMetrics();
+    this.endViewportPerfOp('cancelled');
   }
 
   private getTouchPointers(): TrackedPointer[] {
@@ -149,6 +212,11 @@ class CanvasAreaInteract {
     this.lastPointX = e.clientX;
     this.lastPointY = e.clientY;
 
+    if (this.perfViewportOp) {
+      this.perfViewportEventCount++;
+      perfCollector.recordPointerInput(e.timeStamp);
+    }
+
     if (e.pointerType === 'touch') {
       if (this.pointers.size > 0 && this.getTouchPointers().length === 0) {
         this.clearAllPointers('touch-start');
@@ -159,7 +227,9 @@ class CanvasAreaInteract {
       if (touchPointers.length === 1) {
         this.wrapperRef.setPointerCapture(e.pointerId);
         setInteractStore('isDragging', true);
+        this.startViewportPerfOp('viewport.pan', 'touch');
       } else if (touchPointers.length === 2) {
+        this.startViewportPerfOp('viewport.pinch', 'touch');
         for (const [id, pointer] of this.pointers) {
           if (pointer.type === 'touch') {
             this.wrapperRef.setPointerCapture(id);
@@ -199,6 +269,7 @@ class CanvasAreaInteract {
         this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
         this.wrapperRef.setPointerCapture(e.pointerId);
         setInteractStore('isDragging', true);
+        this.startViewportPerfOp('viewport.pan', e.pointerType);
       }
     }
     const end = new Date().getTime();
@@ -224,6 +295,11 @@ class CanvasAreaInteract {
     const prev = this.pointers.get(e.pointerId)!;
     const now = { x: e.clientX, y: e.clientY };
     this.pointers.set(e.pointerId, { x: now.x, y: now.y, type: prev.type });
+
+    if (this.perfViewportOp) {
+      this.perfViewportEventCount++;
+      perfCollector.recordPointerInput(e.timeStamp);
+    }
 
     if (e.pointerType === 'touch') {
       // タッチ
@@ -324,6 +400,7 @@ class CanvasAreaInteract {
     if (this.pointers.size === 0) {
       setInteractStore('isDragging', false);
       this.resetGestureMetrics();
+      this.endViewportPerfOp('completed');
     }
   }
 
@@ -340,6 +417,7 @@ class CanvasAreaInteract {
   private handleWheel(e: WheelEvent) {
     if (isBusy()) return;
     if (e.shiftKey) {
+      this.touchWheelPerfOp('viewport.rotate', 'wheel');
       const amount = globalConfig.editor.rotateDegreePerWheelScroll;
       const mousePos: WindowPos = WindowPos.from({
         x: this.lastPointX,
@@ -354,6 +432,7 @@ class CanvasAreaInteract {
       return;
     }
 
+    this.touchWheelPerfOp('viewport.zoom', 'wheel');
     this.zoom(e.deltaY, 1);
   }
 
@@ -422,6 +501,13 @@ class CanvasAreaInteract {
   }
 
   public removeInteractListeners() {
+    this.endViewportPerfOp('cancelled');
+    if (this.perfWheelTimer !== undefined) {
+      window.clearTimeout(this.perfWheelTimer);
+      this.perfWheelTimer = undefined;
+    }
+    this.perfWheelOp?.end('cancelled');
+    this.perfWheelOp = null;
     this.wrapperRef.removeEventListener('mousedown', this.onMouseDown);
     this.wrapperRef.removeEventListener('pointerdown', this.onPointerDown);
     window.removeEventListener('pointermove', this.onPointerMove);

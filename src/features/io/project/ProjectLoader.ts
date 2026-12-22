@@ -6,6 +6,7 @@ import { addRecentFile } from '~/features/config/RecentFileController';
 import { clearImageBlobUrls } from '~/features/images/blobManager';
 import { addLayer } from '~/features/layer';
 import { logSystemError, logUserError } from '~/features/log/service';
+import { perfCollector } from '~/features/perf';
 import { markProjectSaved } from '~/features/project';
 import { CURRENT_PROJECT_VERSION } from '~/features/project/Consts';
 import { floatingMoveManager } from '~/features/selection/FloatingMoveManager';
@@ -229,20 +230,40 @@ async function loadFromPath(options: PathLoadOption): Promise<InternalLoadResult
 }
 
 async function loadFromPathProject(path: string): Promise<InternalLoadResult> {
+  const perfOp = perfCollector.beginOp({
+    kind: 'io.load',
+    category: 'io',
+    mode: 'oneshot',
+    params: { format: 'sledge' },
+  });
   try {
+    const tDisk0 = perfOp ? performance.now() : 0;
     const raw = await fs.readFile(path);
     const bytes = raw instanceof Uint8Array ? raw : new Uint8Array(raw as ArrayBuffer);
+    if (perfOp) {
+      perfOp.addPhase('diskIo', performance.now() - tDisk0);
+      perfOp.setParam('bytes', bytes.byteLength);
+    }
+    const tDec0 = perfOp ? performance.now() : 0;
     const loaded = await decodeProjectBytes(bytes);
+    if (perfOp) perfOp.addPhase('decode', performance.now() - tDec0);
 
+    const tApply0 = perfOp ? performance.now() : 0;
     resetUiBeforeSwap();
     setIOStore('openAs', 'project');
     applyProjectLocationFromPathOrEmpty(path, 'project');
     applyLoadedProjectToRuntime(loaded);
     setSavedLocation(path);
     markProjectSaved();
+    if (perfOp) {
+      perfOp.addPhase('apply', performance.now() - tApply0);
+      perfOp.setParam('tileCount', project.getStats().tileCount);
+      perfOp.end('completed');
+    }
     requestCanvasRender('loadFromPathProject');
     return { ok: true, path };
   } catch (e) {
+    perfOp?.end('failed');
     logSystemError('Failed to read project.', { label: LOG_LABEL, details: [path, e] });
     logUserError('failed to open project file.', { label: LOG_LABEL, details: [e], persistent: true });
     return {

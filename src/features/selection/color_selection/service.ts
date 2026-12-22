@@ -2,6 +2,7 @@ import type { RGBA } from '@sledge-pdm/engine';
 import { project } from '~/engine';
 import { currentColor } from '~/features/color';
 import { logUserInfo, logUserWarn } from '~/features/log/service';
+import { perfCollector } from '~/features/perf';
 import { selectionManager } from '~/features/selection/SelectionManager';
 import SelectionMask from '~/features/selection/SelectionMask';
 import { getActiveToolCategoryId, setActiveToolCategory } from '~/features/tools/ToolController';
@@ -100,29 +101,49 @@ export function cancelColorSelectionPipette() {
 
 export function applyColorSelection() {
   const { width, height } = project.canvas.size;
-  const buffer = readColorSelectionTargetBuffer(colorSelectionStore.target);
-  if (!buffer || width <= 0 || height <= 0) {
-    logUserWarn('Failed to build color selection source.');
-    return false;
-  }
+  return perfCollector.measureOpSync(
+    {
+      kind: 'selection.color',
+      category: 'selection',
+      mode: 'oneshot',
+      params: {
+        target: colorSelectionStore.target,
+        mode: colorSelectionStore.mode,
+        threshold: colorSelectionStore.threshold,
+      },
+    },
+    (op) => {
+      const tRead0 = op ? performance.now() : 0;
+      const buffer = readColorSelectionTargetBuffer(colorSelectionStore.target);
+      if (op) op.addPhase('readBuffer', performance.now() - tRead0);
+      if (!buffer || width <= 0 || height <= 0) {
+        logUserWarn('Failed to build color selection source.');
+        return false;
+      }
 
-  const mask = selectColorRangeMask(buffer, width, height, colorSelectionStore.targetColor, colorSelectionStore.threshold);
-  const currentMask = project.selection.getBinaryMask();
-  const baseMask = currentMask && currentMask.length === width * height ? currentMask : undefined;
-  const mergedMask = mergeSelectionMasks(baseMask, mask, colorSelectionStore.mode);
-  const hasPixels = hasMaskPixels(mergedMask);
+      const tMask0 = op ? performance.now() : 0;
+      const mask = selectColorRangeMask(buffer, width, height, colorSelectionStore.targetColor, colorSelectionStore.threshold);
+      const currentMask = project.selection.getBinaryMask();
+      const baseMask = currentMask && currentMask.length === width * height ? currentMask : undefined;
+      const mergedMask = mergeSelectionMasks(baseMask, mask, colorSelectionStore.mode);
+      const hasPixels = hasMaskPixels(mergedMask);
+      if (op) op.addPhase('computeMask', performance.now() - tMask0);
 
-  selectionManager.commitBack(hasPixels ? new SelectionMask(width, height, mergedMask) : undefined, {
-    label: 'color selection',
-  });
+      const tCommit0 = op ? performance.now() : 0;
+      selectionManager.commitBack(hasPixels ? new SelectionMask(width, height, mergedMask) : undefined, {
+        label: 'color selection',
+      });
+      if (op) op.addPhase('commit', performance.now() - tCommit0);
 
-  if (hasPixels) {
-    logUserInfo('Color selection applied.');
-  } else {
-    logUserInfo('Color selection cleared.');
-  }
+      if (hasPixels) {
+        logUserInfo('Color selection applied.');
+      } else {
+        logUserInfo('Color selection cleared.');
+      }
 
-  return hasPixels;
+      return hasPixels;
+    }
+  );
 }
 
 export function resetColorSelectionState() {

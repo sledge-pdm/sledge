@@ -5,6 +5,7 @@ import { settleInFlightInteractions } from '~/features/canvas/interactionGuard';
 import { setSavedLocation } from '~/features/config';
 import { addRecentFile } from '~/features/config/RecentFileController';
 import { logSystemError, logSystemInfo, logSystemWarn, logUserError, logUserInfo, logUserSuccess, logUserWarn } from '~/features/log/service';
+import { perfCollector } from '~/features/perf';
 import { markProjectSaved } from '~/features/project';
 import { CURRENT_PROJECT_VERSION } from '~/features/project/Consts';
 import { ioStore, setIOStore } from '~/stores/EditorStores';
@@ -238,13 +239,29 @@ async function saveProjectExclusive(name?: string, existingPath?: string, signal
   if (typeof selectedPath !== 'string') return reportSaveDeclined();
 
   handle?.presentDialog();
+  const perfOp = perfCollector.beginOp({
+    kind: 'io.save',
+    category: 'io',
+    mode: 'oneshot',
+    params: {
+      format: 'sledge-v3',
+      tileCount: project.getStats().tileCount,
+    },
+  });
   try {
     const savedRevision = ioStore.projectRevision;
     const sledgeVersion = await getCurrentVersion();
+    const tPack0 = perfOp ? performance.now() : 0;
     const data = await getPackedCurrentProject({ signal, onProgress: reportSaveProgress });
+    if (perfOp) {
+      perfOp.addPhase('encode', performance.now() - tPack0);
+      perfOp.setParam('bytes', data.byteLength);
+    }
     writeStarted = true;
     reportSaveProgress('write', 0, 1);
+    const tDisk0 = perfOp ? performance.now() : 0;
     await writeProjectFile(selectedPath, data);
+    if (perfOp) perfOp.addPhase('diskIo', performance.now() - tDisk0);
     signal?.throwIfAborted();
     reportSaveProgress('write', 1, 1);
 
@@ -256,10 +273,15 @@ async function saveProjectExclusive(name?: string, existingPath?: string, signal
     const loc = pathToFileLocation(selectedPath);
     if (loc) eventBus.emit('project:saved', { location: loc });
 
+    perfOp?.end('completed');
     logUserSuccess('project saved.', { label: LOG_LABEL, persistent: true });
     return 'saved';
   } catch (error) {
-    if (handleSaveAborted(error, signal, LOG_LABEL)) return 'cancelled';
+    if (handleSaveAborted(error, signal, LOG_LABEL)) {
+      perfOp?.end('cancelled');
+      return 'cancelled';
+    }
+    perfOp?.end('failed');
     return reportSaveFailure(error, { details: [selectedPath] });
   }
 }

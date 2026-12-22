@@ -62,7 +62,7 @@ pub fn run() {
     #[allow(unused_mut)]
     let mut builder = tauri::Builder::default().plugin(tauri_plugin_clipboard_manager::init());
 
-    #[cfg(debug_assertions)]
+    #[cfg(any(debug_assertions, feature = "mcp-bench"))]
     {
         builder = builder.plugin(tauri_plugin_mcp_bridge::init());
     }

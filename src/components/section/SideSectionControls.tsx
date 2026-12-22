@@ -8,6 +8,7 @@ import { fitCanvasInVisibleArea, getMaxZoom, getMinZoom, zoomTowardAreaCenter } 
 import { toggleTabContent } from '~/features/config/TabContentController';
 import { moveTabControl } from '~/features/config/TabControlController';
 import { appearanceStore, interactStore } from '~/stores/EditorStores';
+import { globalConfig } from '~/stores/GlobalStores';
 import { ensureDropLine, getDropCandidates, getDropIndex, hideDropLine, setDraggingCursor, updateDropLine } from '~/utils/dndUtils';
 
 const controlsRoot = css`
@@ -157,8 +158,11 @@ interface Props {
   side: 'leftSide' | 'rightSide';
 }
 
-const isControlVisible = (side: 'leftSide' | 'rightSide', item: SectionControlsItem) =>
-  !isTabControl(item) || appearanceStore[side].controlsVisibility?.[item] !== false;
+const isControlVisible = (side: 'leftSide' | 'rightSide', item: SectionControlsItem) => {
+  if (!isTabControl(item)) return true;
+  if (item === 'performance' && !globalConfig.debug.showPerformanceMonitor) return false;
+  return appearanceStore[side].controlsVisibility?.[item] !== false;
+};
 
 const visibleControlsBySide = (side: 'leftSide' | 'rightSide') => appearanceStore[side].controls.filter((control) => isControlVisible(side, control));
 

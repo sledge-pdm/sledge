@@ -23,6 +23,7 @@ describe('sanitizeAppearanceStore', () => {
           project: true,
           export: true,
           history: true,
+          performance: true,
         },
         content: DEFAULT_TAB_CONTROLS_BY_SIDE.rightSide[0],
         width: SIDE_SECTION_WIDTH_LIMITS.rightSide.min,
@@ -67,6 +68,7 @@ describe('sanitizeAppearanceStore', () => {
       project: true,
       export: true,
       history: true,
+      performance: true,
     });
     expect(sanitized.leftSide.content).toBe(DEFAULT_TAB_CONTROLS_BY_SIDE.leftSide[0]);
     expect(sanitized.rightSide.content).toBe('project');
@@ -79,7 +81,7 @@ describe('sanitizeAppearanceStore', () => {
     });
 
     expect(sanitized.leftSide.controls).toEqual(['editor', 'effects', 'spacer', 'explorer']);
-    expect(sanitized.rightSide.controls).toEqual(['history', 'project', 'export', 'spacer']);
+    expect(sanitized.rightSide.controls).toEqual(['history', 'project', 'export', 'spacer', 'performance']);
   });
 
   it('keeps the stored spacer position and one spacer per side', () => {
@@ -89,7 +91,7 @@ describe('sanitizeAppearanceStore', () => {
     });
 
     expect(sanitized.leftSide.controls).toEqual(['spacer', 'editor', 'effects', 'explorer']);
-    expect(sanitized.rightSide.controls).toEqual(['project', 'spacer', 'export', 'history']);
+    expect(sanitized.rightSide.controls).toEqual(['project', 'spacer', 'export', 'history', 'performance']);
     expect(sanitized.leftSide.controlsVisibility).toEqual({ editor: true, effects: true, explorer: true });
   });
 

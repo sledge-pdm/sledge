@@ -1,33 +1,18 @@
 import { decode as decodeBase64 } from 'base64-arraybuffer';
-import { ErrorTypes, InitialLoadRequest, LoadError, ProjectLoader } from '~/features/io/project/ProjectLoader';
+import { isSledgeProjectFile } from '~/features/io/Extensions';
+import type { InitialLoadRequest } from '~/features/io/project/ProjectLoader';
+import { ErrorTypes, InitialLoadTypes, type LoadError } from '~/features/io/types/LoadError';
 import { EditorStateStore } from '~/stores/EditorStores';
 import { globalConfig } from '~/stores/GlobalStores';
 import { normalizeJoin, normalizePath } from '~/utils/FileUtils';
 import { packr } from '~/utils/msgpackr';
 
-export enum InitialLoadTypes {
-  // Configs
-  GLOBAL_CONFIG,
-  EDITOR_STATE,
-  // Project
-  NEW_PROJECT,
-  NEW_PROJECT_FALLBACK,
-  PATH_PROJECT,
-  PATH_IMAGE_PROJECT,
-  PATH_PROJECT_LAST,
-  PATH_IMAGE_PROJECT_LAST,
-  IMAGE_CLIPBOARD,
-  IMAGE_FILE,
-  // Unknown
-  UNKNOWN,
-}
-
 /**
- * @description Get the type and loader to read from the given query etc.
+ * @description Get the initial load type and request from window globals or saved editor state.
  */
-export async function getInitialLoader(editorState: EditorStateStore): Promise<{
+export async function getInitialLoadRequest(editorState: EditorStateStore): Promise<{
   initialLoadType: InitialLoadTypes;
-  loader?: ProjectLoader<any>;
+  request?: InitialLoadRequest;
   fatalError?: LoadError;
   targetPath?: string;
 }> {
@@ -35,11 +20,11 @@ export async function getInitialLoader(editorState: EditorStateStore): Promise<{
     // @ts-ignore
     const osOpenPath = window.__PATH__;
     if (osOpenPath) {
-      const isProject = ProjectLoader.isProjectPath(osOpenPath);
+      const isProject = isSledgeProjectFile(osOpenPath);
       const normalizedPath = normalizePath(osOpenPath);
       return {
         initialLoadType: isProject ? InitialLoadTypes.PATH_PROJECT : InitialLoadTypes.PATH_IMAGE_PROJECT,
-        loader: ProjectLoader.fromPath({ path: normalizedPath }),
+        request: { type: 'path', option: { path: normalizedPath } },
         targetPath: normalizedPath,
       };
     }
@@ -58,50 +43,53 @@ export async function getInitialLoader(editorState: EditorStateStore): Promise<{
 
     if (request) {
       switch (request.type) {
-        case 'path':
-          const isProject = ProjectLoader.isProjectPath(request.option.path);
+        case 'path': {
+          const isProject = isSledgeProjectFile(request.option.path);
           const normalizedPath = normalizePath(request.option.path);
           return {
             initialLoadType: isProject ? InitialLoadTypes.PATH_PROJECT : InitialLoadTypes.PATH_IMAGE_PROJECT,
-            loader: ProjectLoader.fromPath({ path: normalizedPath }),
+            request: { type: 'path', option: { path: normalizedPath } },
             targetPath: normalizedPath,
           };
+        }
         case 'new':
           return {
             initialLoadType: InitialLoadTypes.NEW_PROJECT,
-            loader: ProjectLoader.fromNew(request.option),
+            request,
           };
         case 'projectObj':
+        case 'image':
           return {
             initialLoadType: InitialLoadTypes.UNKNOWN,
-            loader: ProjectLoader.fromProjectObj(request.option),
+            request,
           };
-        case 'image':
-          return { initialLoadType: InitialLoadTypes.UNKNOWN, loader: ProjectLoader.fromImage(request.option) };
         case 'clipboard':
-          return { initialLoadType: InitialLoadTypes.IMAGE_CLIPBOARD, loader: ProjectLoader.fromClipboard(request.option) };
+          return {
+            initialLoadType: InitialLoadTypes.IMAGE_CLIPBOARD,
+            request,
+          };
       }
     }
 
     const lastLocation = editorState?.lastPath;
     if (globalConfig.default.open === 'last' && lastLocation && lastLocation.path && lastLocation.name) {
       const lastPath = normalizeJoin(lastLocation.path, lastLocation.name);
-      const isProject = ProjectLoader.isProjectPath(lastPath);
+      const isProject = isSledgeProjectFile(lastPath);
       return {
         initialLoadType: isProject ? InitialLoadTypes.PATH_PROJECT_LAST : InitialLoadTypes.PATH_IMAGE_PROJECT_LAST,
-        loader: ProjectLoader.fromPath({ path: lastPath }),
+        request: { type: 'path', option: { path: lastPath } },
         targetPath: lastPath,
       };
     }
 
     return {
       initialLoadType: InitialLoadTypes.NEW_PROJECT_FALLBACK,
-      loader: ProjectLoader.fromNew({ ...globalConfig.default.canvasSize }),
+      request: { type: 'new', option: { ...globalConfig.default.canvasSize } },
     };
   } catch (e) {
     return {
       initialLoadType: InitialLoadTypes.UNKNOWN,
-      loader: undefined,
+      request: undefined,
       fatalError: {
         type: ErrorTypes.UNKNOWN_ERROR,
         detail: `Unknown error while initial project load: ${e}`,

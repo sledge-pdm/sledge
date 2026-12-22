@@ -9,7 +9,7 @@ import ColorHistory from '~/components/section/editor/color/tabs/ColorHistory';
 import RGB from '~/components/section/editor/color/tabs/RGB';
 import SectionItem from '~/components/section/SectionItem';
 import { sectionContent } from '~/components/section/SectionStyles';
-import { currentColor, PaletteType, registerColorChange, setCurrentColor } from '~/features/color';
+import { commitColorChange, currentColor, PaletteType } from '~/features/color';
 import { getActiveToolCategoryId, setActiveToolCategory } from '~/features/tools/ToolController';
 import { accentedButton, flexCol } from '~/styles/styles';
 
@@ -206,8 +206,7 @@ const Color: Component = () => {
                 e.preventDefault();
                 const colorInput = document.getElementById('color-input') as HTMLInputElement;
                 const rgba = hexToRGBA(colorInput.value);
-                registerColorChange(currentColor(), rgba);
-                setCurrentColor(rgba);
+                commitColorChange(rgba);
 
                 setIsColorInput(false);
               }}

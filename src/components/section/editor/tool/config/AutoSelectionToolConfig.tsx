@@ -4,7 +4,7 @@ import { SelectionModeSelector } from '~/components/section/editor/tool/config/c
 import { ToolConfigProps } from '~/components/section/editor/tool/config/common/ToolConfigProps';
 import ToolConfigRow from '~/components/section/editor/tool/config/common/ToolConfigRow';
 import { toolConfigForm } from '~/components/section/editor/tool/config/common/ToolConfigStyles';
-import { AutoSelectionPresetConfig } from '~/features/tools/Tools';
+import { AutoSelectionPresetConfig } from '~/features/tools/ToolTypes';
 
 const AutoSelectionToolConfig: Component<ToolConfigProps<AutoSelectionPresetConfig>> = (props) => {
   return (

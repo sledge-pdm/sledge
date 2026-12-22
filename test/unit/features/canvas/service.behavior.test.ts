@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { project } from '~/engine';
 import { defaultInteractStore } from '~/stores/editor/InteractStore';
 import { interactStore, setInteractStore } from '~/stores/EditorStores';
-import { setProjectStore } from '~/stores/RuntimeProjectStore';
 
 const mocks = vi.hoisted(() => ({
   getMaxTextureSize: vi.fn(),
@@ -26,7 +26,7 @@ vi.mock('~/utils/platform', async (importOriginal) => {
   };
 });
 
-vi.mock('~/features/canvas/transform/CanvasPositionCalculator', () => ({
+vi.mock('~/features/canvas/transform/UnifiedCoordinateTransform', () => ({
   coordinateTransform: {
     clearCache: mocks.clearCache,
     windowToCanvas: vi.fn((pos: { x: number; y: number }) => ({ x: pos.x, y: pos.y })),
@@ -46,7 +46,7 @@ describe('features/canvas/service behavior', () => {
     mocks.clearCache.mockReset();
     mocks.getMaxTextureSize.mockReturnValue(undefined);
 
-    setProjectStore('canvas', 'size', { width: 100, height: 50 });
+    project.io.initNew({ width: 100, height: 50 });
     setInteractStore({
       ...defaultInteractStore,
       zoom: 1,
@@ -85,7 +85,7 @@ describe('features/canvas/service behavior', () => {
     expect(mocks.dialogMessage).not.toHaveBeenCalled();
   });
 
-  it('setZoom/setOffset/setRotation clear cache only when actual value changes', () => {
+  it('setZoom/setOffset/setRotation update interact store only when actual value changes', () => {
     expect(setZoom(1)).toBe(false);
     expect(setZoom(2)).toBe(true);
     expect(setZoom(2)).toBe(false);
@@ -94,7 +94,7 @@ describe('features/canvas/service behavior', () => {
     setRotation(181);
     setRotation(181);
 
-    expect(mocks.clearCache).toHaveBeenCalledTimes(3);
+    expect(mocks.clearCache).not.toHaveBeenCalled();
     expect(interactStore.zoom).toBe(2);
     expect(interactStore.offset).toEqual({ x: 1, y: 2 });
     expect(interactStore.rotation).toBe(-179);

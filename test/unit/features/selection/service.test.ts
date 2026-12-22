@@ -1,15 +1,16 @@
 import { BlendMode } from '@sledge-pdm/engine';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { project } from '~/engine';
-import { historyManager } from '~/features/history';
 import * as imagesService from '~/features/images/service';
 import * as logService from '~/features/log/service';
 import { selectionManager } from '~/features/selection/SelectionManager';
-import SelectionMask from '~/features/selection/SelectionMask';
 import * as selectionService from '~/features/selection/service';
-import { setToolStore } from '~/stores/EditorStores';
-import { projectStore } from '~/stores/RuntimeProjectStore';
-import * as webglService from '~/webgl/service';
+
+const makeMask = (width: number, height: number, points: Array<{ x: number; y: number }>): Uint8Array => {
+  const mask = new Uint8Array(width * height);
+  for (const p of points) mask[p.y * width + p.x] = 1;
+  return mask;
+};
 
 describe('selection service', () => {
   beforeEach(() => {
@@ -26,7 +27,6 @@ describe('selection service', () => {
       { width: 4, height: 3 }
     );
     selectionManager.clearAll();
-    setToolStore('selectionLimitMode', 'inside');
   });
 
   afterEach(() => {
@@ -41,10 +41,11 @@ describe('selection service', () => {
   it('computeMaskBBox returns tight bounding box for selected region', () => {
     const width = 5;
     const height = 4;
-    const mask = new Uint8Array(width * height);
-    mask[1 * width + 2] = 1;
-    mask[2 * width + 4] = 1;
-    mask[3 * width + 3] = 1;
+    const mask = makeMask(width, height, [
+      { x: 2, y: 1 },
+      { x: 4, y: 2 },
+      { x: 3, y: 3 },
+    ]);
 
     expect(selectionService.computeMaskBBox(mask, width, height)).toEqual({
       x: 2,
@@ -54,55 +55,28 @@ describe('selection service', () => {
     });
   });
 
-  it('isDrawingAllowed allows drawing when mode is none and no state check', () => {
-    setToolStore('selectionLimitMode', 'none');
-    expect(selectionService.isDrawingAllowed({ x: 100, y: 100 }, true)).toBe(true);
-  });
-
-  it('isDrawingAllowed respects inside/outside mode when selection exists', () => {
-    project.io.resetWithLayers([{ id: 'layer-1', name: 'Layer 1', visible: true, opacity: 1, blendMode: BlendMode.normal }], {
-      width: 4,
-      height: 4,
-    });
-    const selection = new SelectionMask(4, 4);
-    selection.setFlag({ x: 1, y: 1 }, 1);
-    selectionManager.setBack(selection);
-
-    setToolStore('selectionLimitMode', 'inside');
-    expect(selectionService.isDrawingAllowed({ x: 1, y: 1 })).toBe(true);
-    expect(selectionService.isDrawingAllowed({ x: 0, y: 0 })).toBe(false);
-
-    setToolStore('selectionLimitMode', 'outside');
-    expect(selectionService.isDrawingAllowed({ x: 1, y: 1 })).toBe(false);
-    expect(selectionService.isDrawingAllowed({ x: 0, y: 0 })).toBe(true);
-  });
-
-  it('deleteSelectedArea clears selected pixels and returns updated canvas buffer', () => {
+  it('deleteSelectedArea clears selected pixels on target layer', () => {
     const src = new Uint8ClampedArray(3 * 3 * 4).fill(200);
     project.io.resetWithLayers([{ id: 'layer-1', name: 'Layer 1', visible: true, opacity: 1, blendMode: BlendMode.normal, rgba: src }], {
       width: 3,
       height: 3,
     });
-    const selection = new SelectionMask(3, 3);
-    selection.setFlag({ x: 1, y: 1 }, 1);
-    selectionManager.setBack(selection);
-    vi.spyOn(webglService, 'requestCanvasRender').mockImplementation(() => {});
+    selectionManager.setBack(makeMask(3, 3, [{ x: 1, y: 1 }]));
 
-    const result = selectionService.deleteSelectedArea({ layerId: 'layer-1', noAction: true });
+    selectionService.deleteSelectedArea({ layerId: 'layer-1', noAction: true });
 
-    expect(result).toBeDefined();
+    const after = project.layers.readRgba('layer-1');
     const centerOff = (1 * 3 + 1) * 4;
-    expect([result![centerOff], result![centerOff + 1], result![centerOff + 2], result![centerOff + 3]]).toEqual([0, 0, 0, 0]);
-    expect([result![0], result![1], result![2], result![3]]).toEqual([200, 200, 200, 200]);
+    expect([after[centerOff], after[centerOff + 1], after[centerOff + 2], after[centerOff + 3]]).toEqual([0, 0, 0, 0]);
+    expect([after[0], after[1], after[2], after[3]]).toEqual([200, 200, 200, 200]);
   });
 
-  it('deleteSelectedArea warns and no-ops when selection has no active pixels', () => {
+  it('deleteSelectedArea no-ops when selection has no active pixels', () => {
     const warn = vi.spyOn(logService, 'logUserWarn').mockImplementation(() => {});
-    selectionManager.setBack(new SelectionMask(4, 3));
+    selectionManager.setBack(new Uint8Array(4 * 3));
 
-    const result = selectionService.deleteSelectedArea({ layerId: 'layer-1' });
+    selectionService.deleteSelectedArea({ layerId: 'layer-1' });
 
-    expect(result).toBeUndefined();
     expect(warn).not.toHaveBeenCalled();
   });
 
@@ -112,17 +86,15 @@ describe('selection service', () => {
       height: 1,
     });
     const info = vi.spyOn(logService, 'logUserInfo').mockImplementation(() => {});
-    const mask = new SelectionMask(3, 1);
-    mask.setFlag({ x: 0, y: 0 }, 1);
-    selectionManager.setBack(mask);
+    selectionManager.setBack(makeMask(3, 1, [{ x: 0, y: 0 }]));
     selectionManager.setOffset({ x: 1, y: 0 });
 
     selectionService.invertSelectionArea();
 
     const inverted = selectionManager.getBack()!;
-    expect(inverted.get({ x: 0, y: 0 })).toBe(1);
-    expect(inverted.get({ x: 1, y: 0 })).toBe(0);
-    expect(inverted.get({ x: 2, y: 0 })).toBe(1);
+    expect(inverted[0]).toBe(1);
+    expect(inverted[1]).toBe(0);
+    expect(inverted[2]).toBe(1);
     expect(info).toHaveBeenCalledWith('Selection inverted.');
   });
 
@@ -150,10 +122,12 @@ describe('selection service', () => {
       width: 4,
       height: 3,
     });
-    const mask = new SelectionMask(4, 3);
-    mask.setFlag({ x: 1, y: 0 }, 1);
-    mask.setFlag({ x: 2, y: 1 }, 1);
-    selectionManager.setBack(mask);
+    selectionManager.setBack(
+      makeMask(4, 3, [
+        { x: 1, y: 0 },
+        { x: 2, y: 1 },
+      ])
+    );
 
     const result = selectionService.getCurrentSelectionBuffer();
 
@@ -172,9 +146,7 @@ describe('selection service', () => {
       width: 3,
       height: 3,
     });
-    const mask = new SelectionMask(3, 3);
-    mask.setFlag({ x: 1, y: 1 }, 1);
-    selectionManager.setBack(mask);
+    selectionManager.setBack(makeMask(3, 3, [{ x: 1, y: 1 }]));
 
     vi.spyOn(imagesService, 'createImagePayloadFromRawBuffer').mockResolvedValue({
       id: 'entry-1',
@@ -188,15 +160,15 @@ describe('selection service', () => {
 
     await selectionService.convertSelectionToImage(false);
 
-    expect(projectStore.images.items).toHaveLength(1);
-    expect(projectStore.images.items[0].id).toBe('entry-1');
-    expect(projectStore.images.selectedId).toBe('entry-1');
+    expect(project.images.items).toHaveLength(1);
+    expect(project.images.items[0].id).toBe('entry-1');
+    expect(project.images.selectedId).toBe('entry-1');
     expect(selectionManager.getSelection()).toBeUndefined();
-    expect(historyManager.canUndo()).toBe(true);
+    expect(project.history.canUndo).toBe(true);
 
-    historyManager.undo();
-    expect(projectStore.images.items).toHaveLength(0);
-    expect(selectionManager.getBack()?.get({ x: 1, y: 1 })).toBe(1);
+    project.history.undo();
+    expect(project.images.items).toHaveLength(0);
+    expect(selectionManager.getBack()?.[1 * 3 + 1]).toBe(1);
   });
 
   it('convertSelectionToImage with deleteAfter clears selected pixels atomically and undo restores both', async () => {
@@ -205,9 +177,7 @@ describe('selection service', () => {
       width: 3,
       height: 3,
     });
-    const mask = new SelectionMask(3, 3);
-    mask.setFlag({ x: 1, y: 1 }, 1);
-    selectionManager.setBack(mask);
+    selectionManager.setBack(makeMask(3, 3, [{ x: 1, y: 1 }]));
 
     vi.spyOn(imagesService, 'createImagePayloadFromRawBuffer').mockResolvedValue({
       id: 'entry-2',
@@ -218,19 +188,18 @@ describe('selection service', () => {
       opacity: 1,
       visible: true,
     });
-    vi.spyOn(webglService, 'requestCanvasRender').mockImplementation(() => {});
 
     await selectionService.convertSelectionToImage(true);
 
     const after = project.layers.readRgba('layer-1');
     expect(after[(1 * 3 + 1) * 4 + 3]).toBe(0);
-    expect(projectStore.images.items[0].id).toBe('entry-2');
+    expect(project.images.items[0].id).toBe('entry-2');
 
-    historyManager.undo();
+    project.history.undo();
     const undone = project.layers.readRgba('layer-1');
     expect(undone[(1 * 3 + 1) * 4 + 3]).toBe(20);
-    expect(projectStore.images.items).toHaveLength(0);
-    expect(selectionManager.getBack()?.get({ x: 1, y: 1 })).toBe(1);
+    expect(project.images.items).toHaveLength(0);
+    expect(selectionManager.getBack()?.[1 * 3 + 1]).toBe(1);
   });
 
   it('convertSelectionToImage no-ops when there is no selection buffer', async () => {

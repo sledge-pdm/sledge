@@ -8,7 +8,7 @@ import PenToolConfig from '~/components/section/editor/tool/config/PenToolConfig
 import RectSelectionToolConfig from '~/components/section/editor/tool/config/RectSelectionToolConfig';
 import ToolPresetDropDown from '~/components/section/editor/tool/ToolPresetDropDown';
 import { getCurrentPresetConfig, updateToolPresetConfig } from '~/features/tools/ToolController';
-import { TOOL_CATEGORIES, ToolCategoryId } from '~/features/tools/Tools';
+import { TOOL_CATEGORIES, ToolCategoryId } from '~/features/tools/ToolTypes';
 import { toolStore } from '~/stores/EditorStores';
 import { flexCol } from '~/styles/styles';
 
@@ -25,8 +25,7 @@ interface Props {
 }
 
 const ToolPresetManager: Component<Props> = (props) => {
-  const currentTool = () => toolStore.tools[props.toolId];
-  const presets = () => currentTool()?.presets;
+  const presets = () => toolStore.presets[props.toolId];
   const selectedPreset = () => presets()?.selected;
   const config = () => getCurrentPresetConfig(props.toolId);
 

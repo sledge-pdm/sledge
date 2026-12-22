@@ -1,11 +1,9 @@
 import { css } from '@acab/ecsstatic';
-import { type NamedSnapshot } from '@sledge-pdm/engine';
 import { clsx, FoldBox, Nothing } from '@sledge-pdm/ui';
-import { Component, createMemo, createSignal, For, Show } from 'solid-js';
+import { Component, createMemo, For, Show } from 'solid-js';
 import SectionItem from '~/components/section/SectionItem';
-import { project } from '~/engine';
+import { project, snapshotsRev } from '~/engine';
 import { deleteSnapshot, loadSnapshot, registerCurrentProjectSnapshot } from '~/features/snapshot';
-import { projectStore } from '~/stores/RuntimeProjectStore';
 import { enabledButton, errorButton } from '~/styles/styles';
 import { useTimeAgoText } from '~/utils/TimeUtils';
 import { sectionContent } from '../SectionStyles';
@@ -28,9 +26,10 @@ const snapshotsContainer = css`
 `;
 
 const Snapshots: Component = () => {
-  const [backupBeforeRestore] = createSignal(false);
-
-  const sortedSnapshots = createMemo(() => projectStore.snapshots.toSorted((a, b) => b.createdAt - a.createdAt));
+  const sortedSnapshotIds = createMemo(() => {
+    snapshotsRev();
+    return [...project.snapshots.list].sort((a, b) => b.createdAt - a.createdAt).map((s) => s.id);
+  });
 
   return (
     <SectionItem title='snapshots.'>
@@ -48,24 +47,8 @@ const Snapshots: Component = () => {
         </div>
 
         <div class={snapshotsContainer}>
-          <Show when={projectStore.snapshots.length > 0} fallback={<Nothing>no snapshots.</Nothing>}>
-            <For each={sortedSnapshots()}>
-              {(snapshot) => {
-                return (
-                  <SnapshotItem
-                    snapshot={snapshot}
-                    onRestore={async () => {
-                      await loadSnapshot(snapshot, {
-                        backup: backupBeforeRestore(),
-                      });
-                    }}
-                    onDelete={async () => {
-                      await deleteSnapshot(snapshot);
-                    }}
-                  />
-                );
-              }}
-            </For>
+          <Show when={sortedSnapshotIds().length > 0} fallback={<Nothing>no snapshots.</Nothing>}>
+            <For each={sortedSnapshotIds()}>{(id) => <SnapshotItem snapshotId={id} />}</For>
           </Show>
         </div>
       </div>
@@ -121,71 +104,95 @@ const itemButtonContainer = css`
   gap: 8px;
 `;
 
-const SnapshotItem: Component<{ snapshot: NamedSnapshot; onRestore?: () => void; onDelete?: () => void }> = (props) => {
-  const snapshot = props.snapshot;
-  const thumbnail = snapshot.thumbnail;
+const SnapshotItem: Component<{ snapshotId: string }> = (props) => {
+  const snapshot = createMemo(() => {
+    snapshotsRev();
+    return project.snapshots.get(props.snapshotId);
+  });
 
-  let canvasRef: HTMLCanvasElement;
+  let canvasRef: HTMLCanvasElement | undefined;
 
   const loadThumbnail = () => {
-    if (!canvasRef || !thumbnail) return;
-    const decoded = project.snapshots.getThumbnailRgba(snapshot);
+    const current = project.snapshots.get(props.snapshotId);
+    if (!canvasRef || !current?.thumbnail) return;
+    const decoded = project.snapshots.getThumbnailRgba(current);
     if (!decoded) return;
     const ctx = canvasRef.getContext('2d');
     if (ctx) {
-      const clamped = new Uint8ClampedArray(decoded.rgba.byteLength);
-      clamped.set(decoded.rgba);
-      ctx.putImageData(new ImageData(clamped, decoded.width, decoded.height), 0, 0);
+      ctx.putImageData(new ImageData(decoded.rgba as Uint8ClampedArray<ArrayBuffer>, decoded.width, decoded.height), 0, 0);
       const tr = decoded.height / decoded.width;
       canvasRef.style.height = `${canvasRef.clientWidth * tr}px`;
     }
   };
 
   const unloadThumbnail = () => {
-    if (canvasRef && thumbnail) {
+    const current = project.snapshots.get(props.snapshotId);
+    if (canvasRef && current?.thumbnail) {
       const ctx = canvasRef.getContext('2d');
       if (ctx) {
-        ctx.clearRect(0, 0, thumbnail.width, thumbnail.height);
+        ctx.clearRect(0, 0, current.thumbnail.width, current.thumbnail.height);
       }
     }
   };
 
-  const createdAt = new Date(snapshot.createdAt);
-  const { saveTimeText } = useTimeAgoText(snapshot.createdAt);
+  const initialCreatedAt = project.snapshots.get(props.snapshotId)?.createdAt ?? Date.now();
+  const { saveTimeText } = useTimeAgoText(initialCreatedAt);
 
   return (
-    <FoldBox
-      titleContent={
-        <div class={itemHeader}>
-          <p class={itemName}>{snapshot.name}</p>
-          <p class={agoText}>{saveTimeText()}</p>
-        </div>
-      }
-      onToggle={(opened) => {
-        if (opened) loadThumbnail();
-        else unloadThumbnail();
-      }}
-    >
-      <div class={itemContent}>
-        <p class={itemDescription}>{snapshot.description ?? '[ no description ]'}</p>
-        <p class={itemDescription}>
-          {createdAt.toLocaleDateString()} {createdAt.toLocaleTimeString()}
-        </p>
-        <p class={itemDescription}>
-          {snapshot.canvasSize.width}x{snapshot.canvasSize.height}
-        </p>
-        <Show when={thumbnail}>
-          <canvas id={snapshot.id} class={thumbCanvas} ref={(ref) => (canvasRef = ref)} width={thumbnail!.width} height={thumbnail!.height} />
-        </Show>
+    <Show when={snapshot()}>
+      {(current) => {
+        const createdAt = () => new Date(current().createdAt);
+        return (
+          <FoldBox
+            titleContent={
+              <div class={itemHeader}>
+                <p class={itemName}>{current().name}</p>
+                <p class={agoText}>{saveTimeText()}</p>
+              </div>
+            }
+            onToggle={(opened) => {
+              if (opened) loadThumbnail();
+              else unloadThumbnail();
+            }}
+          >
+            <div class={itemContent}>
+              <p class={itemDescription}>{current().description ?? '[ no description ]'}</p>
+              <p class={itemDescription}>
+                {createdAt().toLocaleDateString()} {createdAt().toLocaleTimeString()}
+              </p>
+              <p class={itemDescription}>
+                {current().canvasSize.width}x{current().canvasSize.height}
+              </p>
+              <Show when={current().thumbnail}>
+                {(thumb) => (
+                  <canvas id={current().id} class={thumbCanvas} ref={(ref) => (canvasRef = ref)} width={thumb().width} height={thumb().height} />
+                )}
+              </Show>
 
-        <div class={itemButtonContainer}>
-          <button onClick={props.onRestore}>restore.</button>
-          <button class={errorButton} onClick={props.onDelete}>
-            delete.
-          </button>
-        </div>
-      </div>
-    </FoldBox>
+              <div class={itemButtonContainer}>
+                <button
+                  onClick={async () => {
+                    const snap = project.snapshots.get(props.snapshotId);
+                    if (snap) await loadSnapshot(snap, { backup: false });
+                  }}
+                >
+                  restore.
+                </button>
+                <button
+                  class={errorButton}
+                  onClick={async () => {
+                    const snap = project.snapshots.get(props.snapshotId);
+                    if (snap) await deleteSnapshot(snap);
+                  }}
+                >
+                  delete.
+                </button>
+              </div>
+            </div>
+          </FoldBox>
+        );
+      }}
+    </Show>
   );
 };
 

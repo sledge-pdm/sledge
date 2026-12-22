@@ -1,10 +1,16 @@
-import { decodeProjectBytes, isLoadedSledgeProject, type LegacyProjectBase, type LoadedSledgeProject, type RawPixelData } from '@sledge-pdm/engine';
+import {
+  decodeLegacyProjectObject,
+  decodeProjectBytes,
+  isLoadedSledgeProject,
+  type LegacyProjectBase,
+  type LoadedSledgeProject,
+  type RawPixelData,
+} from '@sledge-pdm/engine';
 import { clearAllRenderOverlays, project } from '~/engine';
 import { runExclusive, type BusyMode } from '~/features/busy';
-import { setSavedLocation } from '~/features/config';
 import { addRecentFile } from '~/features/config/RecentFileController';
-import { clearImageBlobUrls } from '~/features/images/blobManager';
-import { addLayer } from '~/features/layer';
+import { isSledgeProjectFile } from '~/features/io/Extensions';
+import { ErrorTypes, type LoadError } from '~/features/io/types/LoadError';
 import { logSystemError, logUserError } from '~/features/log/service';
 import { perfCollector } from '~/features/perf';
 import { markProjectSaved } from '~/features/project';
@@ -13,59 +19,47 @@ import { floatingMoveManager } from '~/features/selection/FloatingMoveManager';
 import { selectionManager } from '~/features/selection/SelectionManager';
 import { defaultInteractStore } from '~/stores/editor/InteractStore';
 import { setInteractStore, setIOStore } from '~/stores/EditorStores';
-import { applyLoadedProjectToRuntime, initRuntimeProject } from '~/stores/RuntimeProject';
 import { FileLocation } from '~/types/FileLocation';
 import { loadImageData, loadLocalImage } from '~/utils/DataUtils';
 import { pathToFileLocation } from '~/utils/FileUtils';
 import { fs } from '~/utils/platform';
 import { getCurrentVersion } from '~/utils/VersionUtils';
-import { requestCanvasRender } from '~/webgl/service';
 import { tryGetImageFromClipboard } from '../clipboard/ClipboardUtils';
 import { applyProjectLocation, applyProjectLocationFromPathOrEmpty } from './ProjectLocationManager';
 
-type LoadType = 'new' | 'path' | 'projectObj' | 'image' | 'clipboard';
+export type LoadType = 'new' | 'path' | 'projectObj' | 'image' | 'clipboard';
 
-interface LoadOption {}
-
-interface NewProjectLoadOption extends LoadOption {
+export interface NewProjectLoadOption {
   width: number;
   height: number;
 }
 
-interface PathLoadOption extends LoadOption {
+export interface PathLoadOption {
   path: string;
 }
 
-interface ProjectObjLoadOption extends LoadOption {
+export interface ProjectObjLoadOption {
   project: LegacyProjectBase | Uint8Array | LoadedSledgeProject;
   locationOverride?: FileLocation;
 }
 
-interface ImageLoadOptions extends LoadOption {
+export interface ImageLoadOptions {
   name?: string;
   buffer: RawPixelData;
   width: number;
   height: number;
 }
 
-interface ClipboardLoadOptions extends LoadOption {
+export interface ClipboardLoadOptions {
   name?: string;
 }
 
-export enum ErrorTypes {
-  FILE_NOT_FOUND,
-  INTERNAL_ERROR,
-  FAILED_LOAD_RUNTIME,
-  UNKNOWN_ERROR,
-}
-
-export interface LoadError {
-  type: ErrorTypes;
-  detail: string;
-  stacktrace?: string;
-}
-
-const getErrorStacktrace = (e: unknown): string | undefined => (e instanceof Error ? e.stack : undefined);
+export type InitialLoadRequest =
+  | { type: 'new'; option: NewProjectLoadOption }
+  | { type: 'path'; option: PathLoadOption }
+  | { type: 'projectObj'; option: ProjectObjLoadOption }
+  | { type: 'image'; option: ImageLoadOptions }
+  | { type: 'clipboard'; option: ClipboardLoadOptions };
 
 interface InternalLoadResult {
   ok: boolean;
@@ -73,103 +67,66 @@ interface InternalLoadResult {
   path?: string;
 }
 
-export type InitialLoadRequest =
-  | { type: 'new'; option: { width: number; height: number } }
-  | { type: 'path'; option: { path: string } }
-  | { type: 'projectObj'; option: ProjectObjLoadOption }
-  | { type: 'image'; option: ImageLoadOptions }
-  | { type: 'clipboard'; option: ClipboardLoadOptions };
-
 export interface LoadResult extends InternalLoadResult {
   type: LoadType;
 }
 
 const LOG_LABEL = 'ProjectLoader';
 
-export class ProjectLoader<T extends LoadOption> {
-  constructor(
-    private type: LoadType,
-    private options: T
-  ) {}
+const getErrorStacktrace = (e: unknown): string | undefined => (e instanceof Error ? e.stack : undefined);
 
-  static getRequestFromNew(option: NewProjectLoadOption): InitialLoadRequest {
-    return { type: 'new', option };
-  }
-  static getRequestFromPath(option: PathLoadOption): InitialLoadRequest {
-    return { type: 'path', option };
-  }
-  static getRequestFromProjectObj(option: ProjectObjLoadOption): InitialLoadRequest {
-    return { type: 'projectObj', option };
-  }
-  static getRequestFromImage(option: ImageLoadOptions): InitialLoadRequest {
-    return { type: 'image', option };
-  }
-  static getRequestFromClipboard(option: ClipboardLoadOptions): InitialLoadRequest {
-    return { type: 'clipboard', option };
-  }
+export async function loadProject(request: InitialLoadRequest, options?: { busy?: BusyMode }): Promise<LoadResult> {
+  return (
+    (await runExclusive('projectLoad', () => dispatchLoad(request), {
+      mode: options?.busy ?? 'acquire',
+      onRejected: (): LoadResult => ({
+        ok: false,
+        error: { type: ErrorTypes.INTERNAL_ERROR, detail: 'Another operation is running. Try loading again once it finishes.' },
+        type: request.type,
+      }),
+    })) ?? { ok: false, type: request.type }
+  );
+}
 
-  static fromNew(option: NewProjectLoadOption) {
-    return new ProjectLoader<NewProjectLoadOption>('new', option);
-  }
-  static fromPath(option: PathLoadOption) {
-    return new ProjectLoader<PathLoadOption>('path', option);
-  }
-  static fromProjectObj(option: ProjectObjLoadOption) {
-    return new ProjectLoader<ProjectObjLoadOption>('projectObj', option);
-  }
-  static fromImage(option: ImageLoadOptions) {
-    return new ProjectLoader<ImageLoadOptions>('image', option);
-  }
-  static fromClipboard(option: ClipboardLoadOptions) {
-    return new ProjectLoader<ClipboardLoadOptions>('clipboard', option);
+async function dispatchLoad(request: InitialLoadRequest): Promise<LoadResult> {
+  let result: InternalLoadResult;
+  switch (request.type) {
+    case 'new':
+      result = await loadNewProject(request.option);
+      break;
+    case 'path':
+      result = await loadFromPath(request.option);
+      break;
+    case 'projectObj':
+      result = await loadFromProjectObj(request.option);
+      break;
+    case 'image':
+      result = loadFromImage(request.option);
+      break;
+    case 'clipboard':
+      result = await loadFromClipboard(request.option);
+      break;
   }
 
-  static isProjectPath(path: string) {
-    return path.endsWith('.sledge');
-  }
+  return { ...result, type: request.type };
+}
 
-  public async load(options?: { busy?: BusyMode }): Promise<LoadResult> {
-    return (
-      (await runExclusive('projectLoad', () => this.loadInternal(), {
-        mode: options?.busy ?? 'acquire',
-        onRejected: (): LoadResult => ({
-          ok: false,
-          error: { type: ErrorTypes.INTERNAL_ERROR, detail: 'Another operation is running. Try loading again once it finishes.' },
-          type: this.type,
-        }),
-      })) ?? { ok: false, type: this.type }
-    );
+function applyLoadedProject(loaded: LoadedSledgeProject): void {
+  clearAllRenderOverlays();
+  project.io.load(loaded);
+  if (loaded.legacyHints?.preserveAspectRatio !== undefined) {
+    setInteractStore('imagePreserveAspectRatio', loaded.legacyHints.preserveAspectRatio);
   }
-
-  private async loadInternal(): Promise<LoadResult> {
-    let result: InternalLoadResult;
-    switch (this.type) {
-      case 'new':
-        result = await loadNewProject(this.options as unknown as NewProjectLoadOption);
-        break;
-      case 'path':
-        result = await loadFromPath(this.options as unknown as PathLoadOption);
-        break;
-      case 'projectObj':
-        result = await loadFromProjectObj(this.options as unknown as ProjectObjLoadOption);
-        break;
-      case 'image':
-        result = await loadFromImage(this.options as unknown as ImageLoadOptions);
-        break;
-      case 'clipboard':
-        result = await loadFromClipboard(this.options as unknown as ClipboardLoadOptions);
-        break;
-    }
-
-    return { ...result, type: this.type };
-  }
+  setIOStore('loadProjectVersion', {
+    sledge: loaded.sledgeVersion || '',
+    project: loaded.sourceVersion,
+  });
 }
 
 function resetUiBeforeSwap() {
   floatingMoveManager.cancel();
   clearAllRenderOverlays();
   selectionManager.clearFront();
-  clearImageBlobUrls();
   setInteractStore(structuredClone(defaultInteractStore));
   setIOStore('savedLocation', { name: undefined, path: undefined });
   setIOStore('loadProjectVersion', undefined);
@@ -180,7 +137,6 @@ async function loadNewProject(options: NewProjectLoadOption): Promise<InternalLo
     resetUiBeforeSwap();
     const { width, height } = options;
     const sledgeVersion = await getCurrentVersion();
-    setIOStore('openAs', 'new_project');
     setIOStore('loadProjectVersion', {
       project: CURRENT_PROJECT_VERSION,
       sledge: sledgeVersion,
@@ -188,7 +144,6 @@ async function loadNewProject(options: NewProjectLoadOption): Promise<InternalLo
     applyProjectLocation(undefined, 'new_project');
     project.io.initNew({ width, height }, { sledgeVersion, initialLayerName: 'layer 1' });
     markProjectSaved();
-    requestCanvasRender('loadNewProject');
     return { ok: true };
   } catch (e) {
     return {
@@ -213,7 +168,7 @@ async function loadFromPath(options: PathLoadOption): Promise<InternalLoadResult
   }
 
   if (fileExists) {
-    const result = ProjectLoader.isProjectPath(path) ? await loadFromPathProject(path) : await loadFromPathImage(path);
+    const result = isSledgeProjectFile(path) ? await loadFromPathProject(path) : await loadFromPathImage(path);
     if (result.ok) {
       addRecentFile(pathToFileLocation(path));
     }
@@ -250,17 +205,14 @@ async function loadFromPathProject(path: string): Promise<InternalLoadResult> {
 
     const tApply0 = perfOp ? performance.now() : 0;
     resetUiBeforeSwap();
-    setIOStore('openAs', 'project');
     applyProjectLocationFromPathOrEmpty(path, 'project');
-    applyLoadedProjectToRuntime(loaded);
-    setSavedLocation(path);
+    applyLoadedProject(loaded);
     markProjectSaved();
     if (perfOp) {
       perfOp.addPhase('apply', performance.now() - tApply0);
       perfOp.setParam('tileCount', project.getStats().tileCount);
       perfOp.end('completed');
     }
-    requestCanvasRender('loadFromPathProject');
     return { ok: true, path };
   } catch (e) {
     perfOp?.end('failed');
@@ -282,10 +234,10 @@ async function loadFromPathImage(path: string): Promise<InternalLoadResult> {
   try {
     const bitmap = await loadLocalImage(path);
     const imageData = await loadImageData(bitmap);
+    bitmap.close();
     resetUiBeforeSwap();
-    setIOStore('openAs', 'image');
     const loc = applyProjectLocationFromPathOrEmpty(path, 'image');
-    const result = await applyImageToProject({
+    const result = applyImageToProject({
       name: loc?.name,
       buffer: new Uint8ClampedArray(imageData.data),
       width: imageData.width,
@@ -311,18 +263,13 @@ async function loadFromProjectObj(options: ProjectObjLoadOption): Promise<Intern
         ? await decodeProjectBytes(options.project)
         : isLoadedSledgeProject(options.project)
           ? options.project
-          : undefined;
+          : await decodeLegacyProjectObject(options.project as LegacyProjectBase);
 
     resetUiBeforeSwap();
     setIOStore('openAs', 'project');
-    if (loaded) {
-      applyLoadedProjectToRuntime(loaded);
-    } else {
-      await initRuntimeProject(options.project);
-    }
+    applyLoadedProject(loaded);
     if (options.locationOverride) setIOStore('savedLocation', options.locationOverride);
     markProjectSaved();
-    requestCanvasRender('loadFromProjectObj');
     return { ok: true };
   } catch (e) {
     return {
@@ -332,26 +279,19 @@ async function loadFromProjectObj(options: ProjectObjLoadOption): Promise<Intern
   }
 }
 
-async function applyImageToProject(options: ImageLoadOptions): Promise<InternalLoadResult> {
+function applyImageToProject(options: ImageLoadOptions): InternalLoadResult {
   setIOStore('openAs', 'image');
   const size = { width: options.width, height: options.height };
-  project.io.resetEmpty(size);
-  addLayer(
-    { name: options.name ?? 'layer 1' },
-    {
-      register: false,
-      uniqueName: false,
-      initImage: options.buffer,
-    }
-  );
-  requestCanvasRender('applyImageToProject');
+  project.io.resetWithLayers([{ name: options.name ?? 'layer 1', rgba: options.buffer }], size);
   return { ok: true };
 }
 
-async function loadFromImage(options: ImageLoadOptions): Promise<InternalLoadResult> {
+function loadFromImage(options: ImageLoadOptions): InternalLoadResult {
   try {
     resetUiBeforeSwap();
-    return await applyImageToProject(options);
+    const result = applyImageToProject(options);
+    markProjectSaved();
+    return result;
   } catch (e) {
     return {
       ok: false,
@@ -369,7 +309,7 @@ async function loadFromClipboard(options: ClipboardLoadOptions): Promise<Interna
 
     resetUiBeforeSwap();
     const { width, height, buffer } = imgData;
-    await applyImageToProject({
+    applyImageToProject({
       name: options.name ?? 'clipboard image',
       width,
       height,

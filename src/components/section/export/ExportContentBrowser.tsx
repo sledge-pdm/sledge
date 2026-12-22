@@ -2,12 +2,12 @@ import { css } from '@acab/ecsstatic';
 import { Checkbox, clsx, color, Dropdown, DropdownOption, Slider } from '@sledge-pdm/ui';
 import { Component, createSignal, Show } from 'solid-js';
 import { createStore } from 'solid-js/store';
+import { canvasSize } from '~/engine';
 import { saveEditorStateImmediate } from '~/features/io/editor/save';
 import { CanvasExportOptions, exportImage } from '~/features/io/export/export';
 import { EXPORT_TYPES, ExportableTypes } from '~/features/io/export/types';
 import { logUserError } from '~/features/log';
 import { lastSettingsStore, setLastSettingsStore } from '~/stores/EditorStores';
-import { projectStore } from '~/stores/RuntimeProjectStore';
 import { accentedButton, flexCol } from '~/styles/styles';
 import { FileLocation } from '~/types/FileLocation';
 import { exportFileName } from '~/utils/FileUtils';
@@ -255,7 +255,7 @@ const ExportContentBrowser: Component = () => {
       </div>
 
       <p class={estimatedSize}>
-        estimated: {projectStore.canvas.size.width * finalScale()} x {projectStore.canvas.size.height * finalScale()}
+        estimated: {canvasSize().width * finalScale()} x {canvasSize().height * finalScale()}
       </p>
 
       <div class={exportSection}>

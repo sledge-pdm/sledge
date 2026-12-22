@@ -1,7 +1,6 @@
 import { autoSelectRegionMask, combineSelectionMasks } from '@sledge-pdm/engine';
 import { project } from '~/engine';
 import { selectionManager } from '~/features/selection/SelectionManager';
-import SelectionMask from '~/features/selection/SelectionMask';
 import { SelectionBase } from '~/features/tools/behaviors/selection/SelectionBase';
 import { ToolArgs } from '~/features/tools/behaviors/ToolBehavior';
 import { getPresetOf } from '~/features/tools/ToolController';
@@ -9,6 +8,7 @@ import { SelectionEditMode } from '~/stores/editor/InteractStore';
 
 export class AutoSelection extends SelectionBase {
   protected override perfSelectionKind = 'selection.auto';
+
   protected onStartSelection(args: ToolArgs, mode: SelectionEditMode) {
     this.startPosition = args.position;
 
@@ -22,11 +22,9 @@ export class AutoSelection extends SelectionBase {
     if (!width || !height) return;
 
     const combineMode = mode === 'add' || mode === 'subtract' ? mode : 'replace';
-    const base = combineSelectionMasks(back?.getMask(), mask, combineMode);
+    const base = combineSelectionMasks(back, mask, combineMode);
 
-    const front = new SelectionMask(width, height);
-    front.setMask(base);
-    selectionManager.setFront(front);
+    selectionManager.setFront(base);
   }
 
   protected onMoveSelection(_args: ToolArgs, _mode: SelectionEditMode) {}

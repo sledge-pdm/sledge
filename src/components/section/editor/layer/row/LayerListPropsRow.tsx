@@ -1,6 +1,7 @@
 import { css } from '@acab/ecsstatic';
 import { Dropdown, Slider } from '@sledge-pdm/ui';
 import { Component, createEffect, onCleanup, onMount } from 'solid-js';
+import { activeLayerId } from '~/engine';
 import { activeLayer, blendModeOptions, setLayerProp } from '~/features/layer';
 import { flexRow } from '~/styles/styles';
 
@@ -22,7 +23,7 @@ const LayerListPropsRow: Component = () => {
   };
 
   createEffect(() => {
-    activeLayer()?.id;
+    activeLayerId();
     endOpacityDrag();
   });
 

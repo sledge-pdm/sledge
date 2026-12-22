@@ -13,16 +13,13 @@ export const TOOL_CATEGORIES = {
   MOVE: 'move',
 } as const;
 
-export const TOOLS_ALLOWED_IN_MOVE_MODE: ToolCategoryId[] = [TOOL_CATEGORIES.MOVE];
-
 export type ToolCategoryId = (typeof TOOL_CATEGORIES)[keyof typeof TOOL_CATEGORIES];
 
-export type ToolCategory<TPresetConfig = any> = {
-  id: ToolCategoryId;
-  name: string;
-  iconSrc?: string;
-  behavior: ToolBehavior;
-  presets?: ToolPresets<TPresetConfig>;
+export type ToolCategory = {
+  readonly id: ToolCategoryId;
+  readonly name: string;
+  readonly iconSrc?: string;
+  readonly behavior: ToolBehavior;
 };
 
 export type ToolPresets<TConfig = any> = {

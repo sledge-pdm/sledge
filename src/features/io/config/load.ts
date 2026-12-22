@@ -2,7 +2,7 @@ import { Consts } from '~/Consts';
 import { loadJsonFileWithFallback } from '~/features/io/common/JsonFileLoader';
 import { saveGlobalSettings } from '~/features/io/config/save';
 import { getDefaultSettings, getFallbackedSettings } from '~/features/io/config/set';
-import { ErrorTypes, LoadError } from '~/features/io/project/ProjectLoader';
+import { ErrorTypes, LoadError } from '~/features/io/types/LoadError';
 import { logSystemError, logSystemInfo, logSystemWarn } from '~/features/log/service';
 import { loadConfigToGlobalStore } from '~/stores/GlobalStores';
 import { fs } from '~/utils/platform';

@@ -1,12 +1,11 @@
 import { BlendMode } from '@sledge-pdm/engine';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { project } from '~/engine';
-import { historyManager } from '~/features/history/HistoryManager';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { historyRev, project } from '~/engine';
 import { addLayer, setLayerProp } from '~/features/layer/actions';
 import { isProjectChanged, markProjectSaved } from '~/features/project';
 import { globalConfig, setGlobalConfig } from '~/stores/GlobalStores';
 
-describe('HistoryManager', () => {
+describe('project history integration', () => {
   const initialMax = globalConfig.editor.maxHistoryItemsCount;
 
   beforeEach(() => {
@@ -19,33 +18,32 @@ describe('HistoryManager', () => {
     setGlobalConfig('editor', 'maxHistoryItemsCount', initialMax);
   });
 
-  it('pushes revisions, clears redo stack, and marks project dirty', () => {
-    const listener = vi.fn();
-    const unsub = historyManager.onChange(listener);
+  it('pushes revisions, clears redo stack, advances historyRev, and marks project dirty', () => {
+    const revBefore = historyRev();
 
     addLayer({ name: 'Layer 2' });
 
-    expect(historyManager.getUndoStack()).toHaveLength(1);
-    expect(historyManager.getRedoStack()).toHaveLength(0);
-    expect(historyManager.canUndo()).toBe(true);
+    expect(project.history.getUndoRevisions()).toHaveLength(1);
+    expect(project.history.getRedoRevisions()).toHaveLength(0);
+    expect(project.history.canUndo).toBe(true);
+    expect(project.history.canRedo).toBe(false);
     expect(isProjectChanged()).toBe(true);
-    expect(listener).toHaveBeenCalledWith(expect.objectContaining({ canUndo: true, canRedo: false }));
-    unsub();
+    expect(historyRev()).toBeGreaterThan(revBefore);
   });
 
   it('moves revisions between undo/redo stacks on undo and redo', () => {
     setLayerProp('l1', 'opacity', 0.5);
     expect(project.layers.get('l1')?.opacity).toBe(0.5);
 
-    historyManager.undo();
+    project.history.undo();
     expect(project.layers.get('l1')?.opacity).toBe(1);
-    expect(historyManager.getUndoStack()).toHaveLength(0);
-    expect(historyManager.getRedoStack()).toHaveLength(1);
+    expect(project.history.getUndoRevisions()).toHaveLength(0);
+    expect(project.history.getRedoRevisions()).toHaveLength(1);
 
-    historyManager.redo();
+    project.history.redo();
     expect(project.layers.get('l1')?.opacity).toBe(0.5);
-    expect(historyManager.getUndoStack()).toHaveLength(1);
-    expect(historyManager.getRedoStack()).toHaveLength(0);
+    expect(project.history.getUndoRevisions()).toHaveLength(1);
+    expect(project.history.getRedoRevisions()).toHaveLength(0);
   });
 
   it('trims oldest revision when max history size is reached', () => {
@@ -55,25 +53,25 @@ describe('HistoryManager', () => {
     setLayerProp('l1', 'opacity', 0.6);
     setLayerProp('l1', 'opacity', 0.4);
 
-    expect(historyManager.getUndoStack()).toHaveLength(2);
+    expect(project.history.getUndoRevisions()).toHaveLength(2);
 
-    historyManager.undo();
+    project.history.undo();
     expect(project.layers.get('l1')?.opacity).toBe(0.6);
-    historyManager.undo();
+    project.history.undo();
     expect(project.layers.get('l1')?.opacity).toBe(0.8);
-    expect(historyManager.canUndo()).toBe(false);
+    expect(project.history.canUndo).toBe(false);
   });
 
-  it('clearHistory resets both stacks while preserving current state', () => {
+  it('clear resets both stacks while preserving current state', () => {
     setLayerProp('l1', 'opacity', 0.3);
-    historyManager.undo();
+    project.history.undo();
 
-    historyManager.clearHistory();
+    project.history.clear();
 
-    expect(historyManager.getUndoStack()).toHaveLength(0);
-    expect(historyManager.getRedoStack()).toHaveLength(0);
-    expect(historyManager.canUndo()).toBe(false);
-    expect(historyManager.canRedo()).toBe(false);
+    expect(project.history.getUndoRevisions()).toHaveLength(0);
+    expect(project.history.getRedoRevisions()).toHaveLength(0);
+    expect(project.history.canUndo).toBe(false);
+    expect(project.history.canRedo).toBe(false);
     expect(project.layers.get('l1')?.opacity).toBe(1);
   });
 });

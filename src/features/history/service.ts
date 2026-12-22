@@ -1,19 +1,16 @@
-import { finalizeActiveStroke, hasActiveStroke } from '~/engine';
+import { finalizeActiveStroke, hasActiveStroke, project } from '~/engine';
 import { isBusy } from '~/features/busy';
 import { logUserInfo, logUserWarn } from '~/features/log';
 import { perfCollector } from '~/features/perf';
 import { floatingMoveManager } from '~/features/selection/FloatingMoveManager';
-import { requestCanvasRender } from '~/webgl/service';
-import { historyManager } from './HistoryManager';
 
 export function tryUndo() {
   if (!settleBeforeSteppingHistory()) return;
-  if (historyManager.canUndo()) {
+  if (project.history.canUndo) {
     perfCollector.measureOpSync({ kind: 'history.undo', category: 'history', mode: 'oneshot', params: { steps: 1 } }, (op) => {
       const t0 = op ? performance.now() : 0;
-      historyManager.undo();
+      project.history.undo();
       if (op) op.addPhase('apply', performance.now() - t0);
-      requestCanvasRender('undo');
     });
   } else {
     logUserWarn('Nothing to undo.');
@@ -22,12 +19,11 @@ export function tryUndo() {
 
 export function tryRedo() {
   if (!settleBeforeSteppingHistory()) return;
-  if (historyManager.canRedo()) {
+  if (project.history.canRedo) {
     perfCollector.measureOpSync({ kind: 'history.redo', category: 'history', mode: 'oneshot', params: { steps: 1 } }, (op) => {
       const t0 = op ? performance.now() : 0;
-      historyManager.redo();
+      project.history.redo();
       if (op) op.addPhase('apply', performance.now() - t0);
-      requestCanvasRender('redo');
     });
   } else {
     logUserWarn('Nothing to redo.');
@@ -36,14 +32,11 @@ export function tryRedo() {
 
 export function tryJumpToRevision(targetIndex: number) {
   if (!settleBeforeSteppingHistory()) return;
-  const steps = Math.abs(targetIndex - historyManager.getCursor());
+  const steps = Math.abs(targetIndex - project.history.cursor);
   perfCollector.measureOpSync({ kind: 'history.jump', category: 'history', mode: 'oneshot', params: { steps, targetIndex } }, (op) => {
     const t0 = op ? performance.now() : 0;
-    const jumped = historyManager.jumpToRevision(targetIndex);
+    project.history.jumpTo(targetIndex);
     if (op) op.addPhase('apply', performance.now() - t0);
-    if (jumped) {
-      requestCanvasRender(`jumpRevision:${targetIndex}`);
-    }
   });
 }
 

@@ -1,9 +1,9 @@
 import { fonts } from '@sledge-pdm/ui';
 import { Component, createEffect, createMemo, createSignal, onCleanup, onMount, Show } from 'solid-js';
-import { FrameHandles, FrameRect, OnCanvasFrameInteract } from '~/components/canvas/overlays/OnCanvasFrameInteract';
+import { FrameHandles, FrameRect, normalizeFrameRect, OnCanvasFrameInteract } from '~/components/canvas/overlays/OnCanvasFrameInteract';
+import { canvasSize } from '~/engine';
 import { coordinateTransform } from '~/features/canvas/transform/UnifiedCoordinateTransform';
 import { interactStore, setInteractStore } from '~/stores/EditorStores';
-import { projectStore } from '~/stores/RuntimeProjectStore';
 
 export const CanvasResizeFrame: Component = () => {
   const [rect, setRect] = createSignal<FrameRect | undefined>();
@@ -36,24 +36,14 @@ export const CanvasResizeFrame: Component = () => {
       allowInvert: true,
 
       onChange: (r) => {
-        // should process negative case properly
-        if (r.width < 0) {
-          r.width = Math.abs(r.width);
-          r.x -= r.width; // idk if this works (may need to +1 or -1 but leave this as is)
-        }
-        if (r.height < 0) {
-          r.height = Math.abs(r.height);
-          r.y -= r.height; // idk if this works (may need to +1 or -1 but leave this as is)
-        }
-        setRect(r);
+        setRect(normalizeFrameRect(r).rect);
       },
     });
     interact.setInteractListeners();
   };
 
   onMount(() => {
-    const w = projectStore.canvas.size.width;
-    const h = projectStore.canvas.size.height;
+    const { width: w, height: h } = canvasSize();
     if (w > 0 && h > 0) {
       setRect({ x: 0, y: 0, width: w, height: h, rotation: 0 });
     }
@@ -65,8 +55,7 @@ export const CanvasResizeFrame: Component = () => {
   });
 
   createEffect(() => {
-    const w = projectStore.canvas.size.width;
-    const h = projectStore.canvas.size.height;
+    const { width: w, height: h } = canvasSize();
     if (!rect() && w > 0 && h > 0) {
       setRect({ x: 0, y: 0, width: w, height: h, rotation: 0 });
 

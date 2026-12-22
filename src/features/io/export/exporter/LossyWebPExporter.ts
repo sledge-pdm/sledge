@@ -1,1 +1,0 @@
-export { LossyWebPExporter } from './LossyFormatExporter';

@@ -1,5 +1,4 @@
-import { ErrorTypes, LoadError } from '~/features/io/project/ProjectLoader';
-import { InitialLoadTypes } from '~/routes/editor/load';
+import { ErrorTypes, InitialLoadTypes, LoadError } from '~/features/io/types/LoadError';
 import { revealInFileBrowser } from '~/utils/NativeOpener';
 import { dialog, window as platformWindow } from '~/utils/platform';
 
@@ -51,9 +50,9 @@ const showDialog = async (
     const button = await dialog.message(formatted, {
       kind: 'error',
       title: ERROR_DIALOG_TITLES[errorType],
-      buttons: { ok: BUTTON_OK, open: BUTTON_OPEN_CONTAINING_FOLDER },
+      buttons: { ok: BUTTON_OK, cancel: BUTTON_OPEN_CONTAINING_FOLDER },
     });
-    if (button === 'open') await revealInFileBrowser(options.path);
+    if (button === BUTTON_OPEN_CONTAINING_FOLDER) await revealInFileBrowser(options.path);
     if (options.closeWindowWithOK) await closeCurrentWindow();
     return;
   }
@@ -80,7 +79,7 @@ export async function reportLoadTimeout(path: string): Promise<void> {
 }
 
 export async function reportInitialLoadError(type: InitialLoadTypes, error?: LoadError, fallbackBeforeType?: InitialLoadTypes, targetPath?: string) {
-  const fallbackedError: LoadError = Object.assign(errorFallback, error);
+  const fallbackedError: LoadError = { ...errorFallback, ...error };
   const isFileNotFound = fallbackedError.type === ErrorTypes.FILE_NOT_FOUND;
   const isPathProjectFallback =
     fallbackBeforeType === InitialLoadTypes.PATH_PROJECT ||

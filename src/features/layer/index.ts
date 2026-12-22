@@ -1,14 +1,4 @@
-export {
-  backgroundModeToRgba,
-  blendModeIds,
-  blendModeOptions,
-  createLayer,
-  fallbackLayerProps,
-  getBlendModeId,
-  getBlendModeName,
-  rgbaToBackgroundMode,
-  type BackgroundMode,
-} from './model';
+export { backgroundModeToRgba, blendModeOptions, rgbaToBackgroundMode, type BackgroundMode } from './model';
 
 export {
   activeIndex,

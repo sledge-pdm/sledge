@@ -92,17 +92,6 @@ export const getFileNameWithoutExtension = (fileName?: string): string => {
   return fileName.replace(/\.[^/.]+$/, '');
 };
 
-/**
- * @deprecated use normalizedJoin.
- */
-export const join = (...paths: string[]): string => {
-  const currentPlatform = os.platform();
-  if (currentPlatform === 'windows') {
-    return paths.join('\\');
-  }
-  return paths.join('/');
-};
-
 export const pathToFileLocation = (fullPath: string): FileLocation | undefined => {
   if (!fullPath || !fullPath.trim()) return undefined;
   const normalized = normalizePath(fullPath);
@@ -175,21 +164,9 @@ export function exportFileName(): string {
   return 'new project';
 }
 
-export const getAvailableDriveLetters = async (): Promise<string[] | undefined> => {
-  const platformType = os.platform();
-  if (platformType !== 'windows') {
-    // console.warn('getAvailableDriveLetters is only available on Windows ');
-    return undefined;
-  }
-  if (!core.isTauri()) return undefined;
-
-  return await safeInvoke('get_available_drive_letters');
-};
-
 export const getDefinedDriveLetters = async (): Promise<string[] | undefined> => {
   const platformType = os.platform();
   if (platformType !== 'windows') {
-    // console.warn('getAvailableDriveLetters is only available on Windows ');
     return undefined;
   }
   if (!core.isTauri()) return undefined;

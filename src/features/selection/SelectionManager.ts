@@ -1,17 +1,19 @@
-import { applyMaskOffset, type Size2D, type SparseTileSurface, type Vec2 } from '@sledge-pdm/engine';
+import { applyMaskOffset, computeMaskBounds, hasMaskPixels, type Rect2D, type Size2D, type SparseTileSurface, type Vec2 } from '@sledge-pdm/engine';
+import { createSignal } from 'solid-js';
 import { project } from '~/engine';
-import SelectionMask, { type BoundBox } from './SelectionMask';
 
 export type SelectionUpdateType = 'front' | 'back' | 'both';
 type SelectionListener = (payload: { type: SelectionUpdateType }) => void;
 
 class SelectionManager {
-  private front: SelectionMask | undefined;
+  private front: Uint8Array | undefined;
   private offset: Vec2 = { x: 0, y: 0 };
-  private cachedBack: SelectionMask | undefined;
+  private cachedBack: Uint8Array | undefined;
   private cachedBackSurface: SparseTileSurface | null | undefined;
   private cachedBackSize: Size2D | undefined;
+  private maskVersion = 0;
   private listeners = new Set<SelectionListener>();
+  private readonly selectionSignal = createSignal(0);
 
   constructor() {
     project.subscribe((ev) => {
@@ -19,6 +21,7 @@ class SelectionManager {
         this.front = undefined;
         this.offset = { x: 0, y: 0 };
         this.invalidateBackCache();
+        this.maskVersion++;
         this.emitChange('both');
       }
     });
@@ -30,11 +33,15 @@ class SelectionManager {
     this.cachedBackSize = undefined;
   }
 
-  getFront(): SelectionMask | undefined {
+  getMaskVersion(): number {
+    return this.maskVersion;
+  }
+
+  getFront(): Uint8Array | undefined {
     return this.front;
   }
 
-  getBack(): SelectionMask | undefined {
+  getBack(): Uint8Array | undefined {
     const surface = project.selection.getSurface();
     const size = project.canvas.size;
     if (!surface || size.width <= 0 || size.height <= 0) {
@@ -50,41 +57,39 @@ class SelectionManager {
     const raw = project.selection.getBinaryMask();
     this.cachedBackSurface = surface;
     this.cachedBackSize = size;
-    if (!raw) {
-      this.cachedBack = undefined;
-      return undefined;
-    }
-    const mask = new SelectionMask(size.width, size.height, raw);
-    this.cachedBack = mask.isCleared() ? undefined : mask;
+    this.cachedBack = raw && hasMaskPixels(raw) ? raw : undefined;
     return this.cachedBack;
   }
 
-  setFront(mask: SelectionMask | undefined): void {
+  setFront(mask: Uint8Array | undefined): void {
     this.front = mask;
+    this.maskVersion++;
     this.emitChange('front');
   }
 
-  setBack(mask: SelectionMask | undefined): void {
-    const normalized = mask && !mask.isCleared() ? mask.getMask() : undefined;
+  setBack(mask: Uint8Array | undefined): void {
+    const normalized = mask && hasMaskPixels(mask) ? mask : undefined;
     const rev = project.selection.set(normalized, { register: false, actionKind: 'selection' });
     if (rev === undefined && (this.front !== undefined || this.offset.x !== 0 || this.offset.y !== 0)) {
       this.front = undefined;
-      this.clearOffset();
+      this.offset = { x: 0, y: 0 };
+      this.maskVersion++;
       this.emitChange('both');
     }
   }
 
-  commitBack(mask: SelectionMask | undefined, options?: { label?: string }): void {
+  commitBack(mask: Uint8Array | undefined, options?: { label?: string }): void {
     const hadTransient = this.front !== undefined || this.offset.x !== 0 || this.offset.y !== 0;
     this.front = undefined;
-    this.clearOffset();
-    const normalized = mask && !mask.isCleared() ? mask.getMask() : undefined;
+    this.offset = { x: 0, y: 0 };
+    const normalized = mask && hasMaskPixels(mask) ? mask : undefined;
     const rev = project.selection.set(normalized, {
       register: true,
       label: options?.label,
       actionKind: 'selection',
     });
     if (rev === undefined && hadTransient) {
+      this.maskVersion++;
       this.emitChange('both');
     }
   }
@@ -93,7 +98,7 @@ class SelectionManager {
     this.commitBack(this.front, options);
   }
 
-  getSelection(): SelectionMask | undefined {
+  getSelection(): Uint8Array | undefined {
     return this.front ?? this.getBack();
   }
 
@@ -106,11 +111,6 @@ class SelectionManager {
     this.emitChange(this.front ? 'front' : 'back');
   }
 
-  shiftOffset(delta: Vec2): void {
-    this.offset = { x: this.offset.x + delta.x, y: this.offset.y + delta.y };
-    this.emitChange(this.front ? 'front' : 'back');
-  }
-
   clearOffset(): void {
     this.offset = { x: 0, y: 0 };
   }
@@ -119,74 +119,59 @@ class SelectionManager {
     const back = this.getBack();
     const target = back ?? this.front;
     if (!target) {
-      this.clearOffset();
+      this.offset = { x: 0, y: 0 };
       return;
     }
     if (this.offset.x === 0 && this.offset.y === 0) return;
 
-    const width = target.getWidth();
-    const height = target.getHeight();
-    const newMask = new Uint8Array(applyMaskOffset(target.getMask(), width, height, this.offset.x, this.offset.y));
-    this.clearOffset();
+    const { width, height } = project.canvas.size;
+    const shifted = applyMaskOffset(target, width, height, this.offset.x, this.offset.y);
+    const normalized = hasMaskPixels(shifted) ? shifted : undefined;
+    this.offset = { x: 0, y: 0 };
     if (back) {
-      const rev = project.selection.set(newMask, { register: false, actionKind: 'selection' });
+      const rev = project.selection.set(normalized, { register: false, actionKind: 'selection' });
       if (rev === undefined) {
+        this.maskVersion++;
         this.emitChange('back');
       }
     } else if (this.front) {
-      this.front.setMask(newMask);
+      this.front = normalized;
+      this.maskVersion++;
       this.emitChange('front');
     }
   }
 
-  getBoundBox(): BoundBox | undefined {
-    if (this.front) return this.front.getBoundBox();
-    const bounds = project.selection.getBounds();
-    if (!bounds) return undefined;
-    return {
-      left: bounds.x,
-      top: bounds.y,
-      right: bounds.x + bounds.width - 1,
-      bottom: bounds.y + bounds.height - 1,
-    };
+  getBounds(): Rect2D | undefined {
+    if (this.front) {
+      const { width, height } = project.canvas.size;
+      return computeMaskBounds(this.front, width, height);
+    }
+    return project.selection.getBounds();
   }
 
   hasSelection(): boolean {
-    if (this.front) return !this.front.isCleared();
+    this.selectionSignal[0]();
+    if (this.front) return hasMaskPixels(this.front);
     return project.selection.hasSelection;
   }
 
-  applyFrontToBack(): void {
-    const hadFront = this.front !== undefined;
-    const next = this.front && !this.front.isCleared() ? this.front.getMask() : undefined;
-    this.front = undefined;
-    const rev = project.selection.set(next, { register: false, actionKind: 'selection' });
-    if (rev === undefined && hadFront) {
-      this.emitChange('both');
-    }
-  }
-
   clearFront(): void {
+    const hadFront = this.front !== undefined || this.offset.x !== 0 || this.offset.y !== 0;
     this.front = undefined;
-    this.clearOffset();
-    this.emitChange('front');
-  }
-
-  clearBack(): void {
-    const hadOffset = this.offset.x !== 0 || this.offset.y !== 0;
-    this.clearOffset();
-    const rev = project.selection.set(undefined, { register: false, actionKind: 'selection' });
-    if (rev === undefined && hadOffset) {
-      this.emitChange('back');
+    this.offset = { x: 0, y: 0 };
+    if (hadFront) {
+      this.maskVersion++;
+      this.emitChange('front');
     }
   }
 
   clearAll(): void {
     const hadTransient = this.front !== undefined || this.offset.x !== 0 || this.offset.y !== 0;
     this.front = undefined;
-    this.clearOffset();
+    this.offset = { x: 0, y: 0 };
     const rev = project.selection.set(undefined, { register: false, actionKind: 'selection' });
     if (rev === undefined && hadTransient) {
+      this.maskVersion++;
       this.emitChange('both');
     }
   }
@@ -199,6 +184,7 @@ class SelectionManager {
   }
 
   private emitChange(type: SelectionUpdateType): void {
+    this.selectionSignal[1]((v) => v + 1);
     for (const listener of this.listeners) {
       listener({ type });
     }

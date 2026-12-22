@@ -1,7 +1,7 @@
 import { ProjectSession, type TileStore } from '@sledge-pdm/engine';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { project } from '~/engine';
-import { ProjectLoader } from '~/features/io/project/ProjectLoader';
+import { loadProject } from '~/features/io/project/ProjectLoader';
 import { saveProject } from '~/features/io/project/ProjectSave';
 import { CURRENT_PROJECT_VERSION } from '~/features/project/Consts';
 import { setIOStore } from '~/stores/EditorStores';
@@ -99,7 +99,7 @@ describe('io/project/save interrupted by an undo (e2e)', () => {
     expect(verify.history.timeline).toHaveLength(2);
     expect(verify.history.cursor).toBe(1);
 
-    const result = await ProjectLoader.fromProjectObj({ project: written! }).load();
+    const result = await loadProject({ type: 'projectObj', option: { project: written! } });
     expect(result.ok).toBe(true);
 
     // The save captured the pre-undo state, so reload starts on cleared, undo restores pattern, redo returns to cleared.

@@ -1,10 +1,10 @@
 import { css } from '@acab/ecsstatic';
 import { Nothing } from '@sledge-pdm/ui';
-import { Component, createSignal, onCleanup, onMount, Show } from 'solid-js';
+import { Component, createEffect, createSignal, Show } from 'solid-js';
 import SectionItem from '~/components/section/SectionItem';
+import { lastSavedAt } from '~/engine';
+import { formatBytes } from '~/features/perf';
 import { ioStore } from '~/stores/EditorStores';
-import { FileLocation } from '~/types/FileLocation';
-import { eventBus, Events } from '~/utils/EventBus';
 import { normalizeJoin } from '~/utils/FileUtils';
 import { revealInFileBrowser } from '~/utils/NativeOpener';
 import { FileInfo, fs } from '~/utils/platform';
@@ -33,41 +33,28 @@ const locationValueStyle = css`
 const Project: Component = () => {
   const [savedStat, setSavedStat] = createSignal<FileInfo>();
 
-  const updateStat = async (location: FileLocation) => {
-    if (location.path && location.name) {
-      const path = normalizeJoin(location.path, location.name);
-      const fileStat = await fs.stat(path);
-      setSavedStat(fileStat);
+  createEffect(() => {
+    const dir = ioStore.savedLocation.path;
+    const name = ioStore.savedLocation.name;
+    lastSavedAt();
+    if (!dir || !name) {
+      setSavedStat(undefined);
+      return;
     }
-  };
-
-  const onProjectSaved = (e: Events['project:saved']) => {
-    updateStat(e.location);
-  };
-
-  onMount(async () => {
-    const location = ioStore.savedLocation;
-    await updateStat(location);
-
-    eventBus.on('project:saved', onProjectSaved);
+    let cancelled = false;
+    const fullPath = normalizeJoin(dir, name);
+    void fs
+      .stat(fullPath)
+      .then((fileStat) => {
+        if (!cancelled) setSavedStat(fileStat);
+      })
+      .catch(() => {
+        if (!cancelled) setSavedStat(undefined);
+      });
+    return () => {
+      cancelled = true;
+    };
   });
-
-  onCleanup(() => {
-    eventBus.off('project:saved', onProjectSaved);
-  });
-
-  const toReadableByteStr = (bytes: number): string => {
-    const order = 1024;
-    if (bytes > order ** 3) {
-      return `${(bytes / order ** 3).toFixed(1)} GB`; // GB
-    } else if (bytes > order ** 2) {
-      return `${(bytes / order ** 2).toFixed(1)} MB`; // MB
-    } else if (bytes > order ** 1) {
-      return `${(bytes / order ** 1).toFixed(1)} KB`; // KB
-    } else {
-      return `${bytes.toFixed(1)} Byte`; // < 1KB
-    }
-  };
 
   const openFolderInExplorer = () => {
     const loc = ioStore.savedLocation;
@@ -100,7 +87,7 @@ const Project: Component = () => {
             </Show>
             <p class={locationLabelStyle}>size</p>
             <Show when={savedStat()} fallback={<Nothing>unknown.</Nothing>}>
-              <p>{toReadableByteStr(savedStat()!.size ?? 0)}</p>
+              <p>{formatBytes(savedStat()!.size ?? 0)}</p>
             </Show>
           </div>
         </Show>

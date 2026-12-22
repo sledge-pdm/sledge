@@ -1,13 +1,10 @@
-import { BlendMode } from '@sledge-pdm/engine';
+import { BlendMode, resizeRgbaCpu, toUint8Array } from '@sledge-pdm/engine';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { project } from '~/engine';
 import { changeCanvasSize } from '~/features/canvas/actions';
-import { resizeBufferWithOrigins } from '~/features/canvas/service';
-import { historyManager } from '~/features/history';
 import { selectionManager } from '~/features/selection/SelectionManager';
 import { defaultInteractStore } from '~/stores/editor/InteractStore';
 import { interactStore, setInteractStore } from '~/stores/EditorStores';
-import { projectStore } from '~/stores/RuntimeProjectStore';
 
 const makeLayer = (id: string) => ({
   id,
@@ -39,7 +36,7 @@ describe('features/canvas/actions', () => {
       { width: 8, height: 8 }
     );
     selectionManager.clearAll();
-    historyManager.clearHistory();
+    project.history.clear();
 
     setInteractStore({
       ...defaultInteractStore,
@@ -53,7 +50,7 @@ describe('features/canvas/actions', () => {
     const ok = changeCanvasSize({ width: 0, height: 16 }, {});
 
     expect(ok).toBe(false);
-    expect(projectStore.canvas.size).toEqual({ width: 8, height: 8 });
+    expect(project.canvas.size).toEqual({ width: 8, height: 8 });
   });
 
   it('returns false when size/origin are effectively unchanged', () => {
@@ -74,19 +71,19 @@ describe('features/canvas/actions', () => {
     );
 
     expect(ok).toBe(true);
-    expect(projectStore.canvas.size).toEqual({ width: 10, height: 9 });
+    expect(project.canvas.size).toEqual({ width: 10, height: 9 });
 
-    const expectedL2 = resizeBufferWithOrigins(oldL2, { width: 8, height: 8 }, { width: 10, height: 9 }, { x: 1, y: 2 }, { x: 3, y: 4 });
+    const expectedL2 = resizeRgbaCpu(toUint8Array(oldL2), { width: 8, height: 8 }, { width: 10, height: 9 }, { x: 1, y: 2 }, { x: 3, y: 4 });
     const actualL2 = project.layers.readRgba('l2');
     expect(Array.from(actualL2)).toEqual(Array.from(expectedL2));
 
-    expect(historyManager.canUndo()).toBe(true);
+    expect(project.history.canUndo).toBe(true);
     expect(interactStore.isCanvasSizeFrameMode).toBe(false);
     expect(interactStore.canvasSizeFrameOffset).toEqual({ x: 0, y: 0 });
     expect(interactStore.canvasSizeFrameSize).toEqual({ width: 0, height: 0 });
 
-    historyManager.undo();
-    expect(projectStore.canvas.size).toEqual({ width: 8, height: 8 });
+    project.history.undo();
+    expect(project.canvas.size).toEqual({ width: 8, height: 8 });
     expect(Array.from(project.layers.readRgba('l2'))).toEqual(Array.from(oldL2));
   });
 
@@ -94,6 +91,6 @@ describe('features/canvas/actions', () => {
     const ok = changeCanvasSize({ width: 10, height: 9 }, { register: false });
 
     expect(ok).toBe(true);
-    expect(historyManager.canUndo()).toBe(false);
+    expect(project.history.canUndo).toBe(false);
   });
 });

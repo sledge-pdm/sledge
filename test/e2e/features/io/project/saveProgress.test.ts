@@ -1,14 +1,12 @@
 import { ProjectSession } from '@sledge-pdm/engine';
-import { createEffect, createRoot } from 'solid-js';
+import { createComputed, createEffect, createRoot } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { project } from '~/engine';
-import { runExclusive } from '~/features/busy';
+import { busyStore, runExclusive } from '~/features/busy';
 import { cancelSave, isSaveInProgress, saveProject } from '~/features/io/project/ProjectSave';
 import { isProjectChanged, markProjectChanged } from '~/features/project';
 import { CURRENT_PROJECT_VERSION } from '~/features/project/Consts';
 import { ioStore, logStore, setIOStore } from '~/stores/EditorStores';
-import { projectStore, setProjectStore } from '~/stores/RuntimeProjectStore';
-import { eventBus } from '~/utils/EventBus';
 import { setPlatform } from '~/utils/platform';
 import { TestMockPlatform } from '~/utils/platform/TestMockPlatform';
 import { disposeWebGLCanvas } from '../../../../support/e2e';
@@ -41,7 +39,7 @@ describe('io/project/save progress and cancellation (e2e)', () => {
     setIOStore('savedLocation', { path: 'C:/work', name: 'demo.sledge' });
     setIOStore('loadProjectVersion', { project: CURRENT_PROJECT_VERSION, sledge: '1.0.0' });
     setIOStore('recentFiles', []);
-    setProjectStore('project', 'lastSavedAt', undefined);
+    project.io.setLastSavedAt(undefined);
 
     platform.dialog.save = vi.fn(async () => 'C:/work/demo.sledge') as any;
     platform.dialog.confirm = vi.fn(async () => true) as any;
@@ -60,26 +58,40 @@ describe('io/project/save progress and cancellation (e2e)', () => {
     document.body.innerHTML = '';
   });
 
-  /** what the bottom bar read at each tick. the line is written before the event, so it is this tick's. */
+  /** what the bottom bar read at each tick. the line is written before busyStore.progress, so it is this tick's. */
   const collectBottomBar = () => {
     const seen: string[] = [];
-    const listener = () => {
-      if (seen[seen.length - 1] !== logStore.bottomBarText) seen.push(logStore.bottomBarText);
-    };
-    eventBus.on('project:saveProgress', listener as any);
+    const dispose = createRoot((disposeRoot) => {
+      createComputed(() => {
+        const p = busyStore.progress;
+        if (!p) return;
+        // Track all fields so every progress tick re-runs synchronously.
+        void p.phase;
+        void p.done;
+        void p.total;
+        if (seen[seen.length - 1] !== logStore.bottomBarText) seen.push(logStore.bottomBarText);
+      });
+      return disposeRoot;
+    });
     return {
       seen,
-      stop: () => eventBus.off('project:saveProgress', listener as any),
+      stop: dispose,
     };
   };
 
   const collectProgress = () => {
     const seen: { phase: string; done: number; total: number }[] = [];
-    const listener = (e: { phase: string; done: number; total: number }) => seen.push({ ...e });
-    eventBus.on('project:saveProgress', listener as any);
+    const dispose = createRoot((disposeRoot) => {
+      createComputed(() => {
+        const p = busyStore.progress;
+        if (!p) return;
+        seen.push({ phase: p.phase, done: p.done, total: p.total });
+      });
+      return disposeRoot;
+    });
     return {
       seen,
-      stop: () => eventBus.off('project:saveProgress', listener as any),
+      stop: dispose,
     };
   };
 
@@ -199,7 +211,6 @@ describe('io/project/save progress and cancellation (e2e)', () => {
   });
 
   it('cancels without writing and leaves the project unsaved', async () => {
-    const emit = vi.spyOn(eventBus, 'emit');
     markProjectChanged();
 
     const running = saveProject('demo.sledge', 'C:/work');
@@ -209,8 +220,7 @@ describe('io/project/save progress and cancellation (e2e)', () => {
     expect(result).toBe('cancelled');
     // the write only starts once every buffer is in hand, so a cancel cannot leave a partial file
     expect(platform.fs.writeFile).not.toHaveBeenCalled();
-    expect(emit).toHaveBeenCalledWith('project:saveCancelled', {});
-    expect(emit).not.toHaveBeenCalledWith('project:saveFailed', expect.anything());
+    expect(logStore.bottomBarText).toBe('project save cancelled.');
     // nothing reached the disk, so the changes are still only in the runtime
     expect(isProjectChanged()).toBe(true);
   });
@@ -218,13 +228,15 @@ describe('io/project/save progress and cancellation (e2e)', () => {
   it('gives up before snapshots and pack when cancelled mid-export', async () => {
     markProjectChanged();
     const progress = collectProgress();
-    const cancelOnLayers = (e: { phase: string }) => {
-      if (e.phase === 'layers') cancelSave();
-    };
-    eventBus.on('project:saveProgress', cancelOnLayers as any);
+    const stopCancel = createRoot((disposeRoot) => {
+      createComputed(() => {
+        if (busyStore.progress?.phase === 'layers') cancelSave();
+      });
+      return disposeRoot;
+    });
 
     const result = await saveProject('demo.sledge', 'C:/work');
-    eventBus.off('project:saveProgress', cancelOnLayers as any);
+    stopCancel();
     progress.stop();
 
     expect(result).toBe('cancelled');
@@ -285,9 +297,6 @@ describe('io/project/save progress and cancellation (e2e)', () => {
     platform.fs.writeFile = vi.fn(async () => {
       cancelSave();
     }) as any;
-    const emit = vi.spyOn(eventBus, 'emit');
-    // spyOn hands back the same spy each time in this file, so only this save's emits are in question
-    emit.mockClear();
 
     const result = await saveProject('demo.sledge', 'C:/work');
 
@@ -295,9 +304,9 @@ describe('io/project/save progress and cancellation (e2e)', () => {
     // state that records it, leaving the editor on the old file with the new one already on disk.
     expect(result).toBe('saved');
     expect(platform.fs.rename).toHaveBeenCalled();
-    expect(emit).not.toHaveBeenCalledWith('project:saveCancelled', {});
+    expect(logStore.bottomBarText).toBe('project saved.');
     expect(ioStore.recentFiles.length).toBeGreaterThan(0);
-    expect(projectStore.project.lastSavedAt).toEqual(expect.any(Number));
+    expect(project.io.lastSavedAt).toEqual(expect.any(Number));
     expect(isProjectChanged()).toBe(false);
   });
 });

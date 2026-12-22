@@ -1,12 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { setActiveStrokeFinalizer } from '~/engine';
+import { project, setActiveStrokeFinalizer } from '~/engine';
 import { busyStore, isBusy, runExclusive } from '~/features/busy';
 import { saveProject } from '~/features/io/project/ProjectSave';
 import { markProjectChanged, markProjectSaved } from '~/features/project';
 import { CURRENT_PROJECT_VERSION } from '~/features/project/Consts';
 import { handleCloseRequest } from '~/routes/editor/close';
 import { setIOStore } from '~/stores/EditorStores';
-import { projectStore, setProjectStore } from '~/stores/RuntimeProjectStore';
 import { setPlatform } from '~/utils/platform';
 import { TestMockPlatform } from '~/utils/platform/TestMockPlatform';
 import { disposeWebGLCanvas } from '../../../../support/e2e';
@@ -47,7 +46,7 @@ describe('io/project/save exclusion (e2e)', () => {
     setIOStore('savedLocation', { path: 'C:/work', name: 'demo.sledge' });
     setIOStore('loadProjectVersion', { project: CURRENT_PROJECT_VERSION, sledge: '1.0.0' });
     setIOStore('recentFiles', []);
-    setProjectStore('project', 'lastSavedAt', undefined);
+    project.io.setLastSavedAt(undefined);
     markProjectSaved();
 
     platform.dialog.save = vi.fn(async () => 'C:/work/demo.sledge') as any;
@@ -137,7 +136,7 @@ describe('io/project/save exclusion (e2e)', () => {
       await expect(saving).resolves.toBe('saved');
       // released only after the last store this save writes - lastSavedAt among them
       expect(isBusy()).toBe(false);
-      expect(projectStore.project.lastSavedAt).toEqual(expect.any(Number));
+      expect(project.io.lastSavedAt).toEqual(expect.any(Number));
     });
 
     it('recovers after a write failure, and the next save succeeds', async () => {

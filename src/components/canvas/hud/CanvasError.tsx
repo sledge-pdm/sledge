@@ -1,6 +1,6 @@
 import { css } from '@acab/ecsstatic';
-import { Component, createSignal, onCleanup, onMount, Show } from 'solid-js';
-import { eventBus, Events } from '~/utils/EventBus';
+import { Component, Show } from 'solid-js';
+import { isCanvasRenderPaused, requestCanvasResume } from '~/webgl/service';
 
 const errorLayout = css`
   position: absolute;
@@ -42,21 +42,8 @@ const restartButton = css`
 `;
 
 const CanvasError: Component = () => {
-  const [isPaused, setIsPaused] = createSignal(false);
-
-  const handleRenderPaused = (e: Events['webgl:renderPaused']) => {
-    setIsPaused(true);
-  };
-
-  onMount(() => {
-    eventBus.on('webgl:renderPaused', handleRenderPaused);
-  });
-  onCleanup(() => {
-    eventBus.off('webgl:renderPaused', handleRenderPaused);
-  });
-
   return (
-    <Show when={isPaused()}>
+    <Show when={isCanvasRenderPaused()}>
       <div class={errorLayout}>
         <div class={errorOverlayContent}>
           <p class={oops}>OOPS!</p>
@@ -64,8 +51,7 @@ const CanvasError: Component = () => {
           <button
             class={restartButton}
             onClick={() => {
-              setIsPaused(false);
-              eventBus.emit('webgl:requestResume', {});
+              requestCanvasResume();
             }}
           >
             Resume Rendering

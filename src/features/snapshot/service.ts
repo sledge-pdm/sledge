@@ -1,32 +1,41 @@
 import { type NamedSnapshot, type Size2D } from '@sledge-pdm/engine';
 import { project } from '~/engine';
 import { runExclusive, type BusyMode } from '~/features/busy';
-import { canvasThumbnailGenerator } from '~/features/canvas/CanvasThumbnailGenerator';
 import { settleInFlightInteractions } from '~/features/canvas/interactionGuard';
-import { logSystemError } from '~/features/log/service';
-import { projectStore } from '~/stores/RuntimeProjectStore';
+import { logSystemError, logSystemWarn } from '~/features/log/service';
 import { dialog } from '~/utils/platform';
 import { calcThumbnailSize } from '~/utils/ThumbnailUtils';
-import { requestCanvasRender } from '~/webgl/service';
+import { canvasRenderer } from '~/webgl/CanvasRenderer';
 
-export async function createCurrentProjectSnapshot(name?: string): Promise<NamedSnapshot> {
+function renderCurrentThumbnail(): { rgba: Uint8Array; size: Size2D } | undefined {
   try {
-    const canvasSize: Size2D = { ...projectStore.canvas.size };
+    const canvasSize: Size2D = project.canvas.size;
     const thumbSize = calcThumbnailSize(canvasSize.width, canvasSize.height);
-    const thumbnailImageData = canvasThumbnailGenerator.generateCanvasThumbnail(thumbSize.width, thumbSize.height);
+    const includeBackground = canvasRenderer ? canvasRenderer.getIncludeBackground() : true;
+    const rendered = project.canvas.renderThumbnailRgba(thumbSize, { includeBackground });
+    if (!rendered) return undefined;
+    return {
+      rgba: new Uint8Array(rendered.rgba.buffer, rendered.rgba.byteOffset, rendered.rgba.byteLength),
+      size: { width: rendered.width, height: rendered.height },
+    };
+  } catch (error) {
+    logSystemWarn('Snapshot thumbnail generation failed.', { label: 'Snapshot', details: [error] });
+    return undefined;
+  }
+}
 
-    const thumbnailRgba = thumbnailImageData
-      ? new Uint8Array(thumbnailImageData.data.buffer, thumbnailImageData.data.byteOffset, thumbnailImageData.data.byteLength)
-      : undefined;
+export function createCurrentProjectSnapshot(name?: string): NamedSnapshot {
+  try {
+    const thumbnail = renderCurrentThumbnail();
 
     return project.snapshots.create({
       name,
-      thumbnailRgba,
-      thumbnailSize: thumbnailImageData ? { width: thumbnailImageData.width, height: thumbnailImageData.height } : undefined,
+      thumbnailRgba: thumbnail?.rgba,
+      thumbnailSize: thumbnail?.size,
     });
   } catch (error) {
     logSystemError('Failed to create snapshot.', { label: 'Snapshot', details: [error] });
-    throw new Error('スナップショットの作成に失敗しました');
+    throw new Error('Failed to create snapshot.');
   }
 }
 
@@ -35,7 +44,7 @@ export async function registerCurrentProjectSnapshot(name?: string, options?: { 
     'snapshotCreate',
     async () => {
       settleInFlightInteractions();
-      return await createCurrentProjectSnapshot(name);
+      return createCurrentProjectSnapshot(name);
     },
     { mode: options?.busy ?? 'acquire' }
   );
@@ -82,15 +91,7 @@ export async function loadSnapshot(
       let backupThumbnail: { rgba: Uint8Array; size: Size2D } | undefined;
       if (option?.backup) {
         handle.presentDialog();
-        const canvasSize: Size2D = { ...projectStore.canvas.size };
-        const thumbSize = calcThumbnailSize(canvasSize.width, canvasSize.height);
-        const img = canvasThumbnailGenerator.generateCanvasThumbnail(thumbSize.width, thumbSize.height);
-        if (img) {
-          backupThumbnail = {
-            rgba: new Uint8Array(img.data.buffer, img.data.byteOffset, img.data.byteLength),
-            size: { width: img.width, height: img.height },
-          };
-        }
+        backupThumbnail = renderCurrentThumbnail();
       } else {
         const confirmResult = await dialog.confirm(
           `Sure to load snapshot "${snapshot.name}"?
@@ -111,7 +112,6 @@ This will NOT backup your current state (unless you did manually backup.)`,
         backup: option?.backup,
         backupThumbnail,
       });
-      requestCanvasRender('snapshot loaded');
     },
     { deferDialog: true }
   );

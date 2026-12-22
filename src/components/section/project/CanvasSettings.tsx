@@ -6,10 +6,10 @@ import { logSystemInfo } from '~/features/log/service';
 import { Button, color, Dropdown, Icon } from '@sledge-pdm/ui';
 import SectionItem from '~/components/section/SectionItem';
 import { Consts } from '~/Consts';
+import { canvasSize, project } from '~/engine';
 import { canvasSizePresets, canvasSizePresetsDropdownOptions } from '~/features/canvas';
 import { selectionManager } from '~/features/selection/SelectionManager';
 import { interactStore, setInteractStore } from '~/stores/EditorStores';
-import { projectStore } from '~/stores/RuntimeProjectStore';
 import { sectionContent } from '../SectionStyles';
 
 const canvasContentStyle = css`
@@ -74,21 +74,6 @@ const canvasSizeButtonStyle = css`
   margin-left: auto;
 `;
 
-const defaultButtonContainerStyle = css`
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  margin-top: 8px;
-  align-items: end;
-  gap: 4px;
-`;
-
-const defaultInfoStyle = css`
-  font-family: ZFB08;
-  font-size: 8px;
-  opacity: 0.65;
-`;
-
 const actionsContainer = css`
   display: flex;
   flex-direction: column;
@@ -120,9 +105,9 @@ const CanvasSettings: Component = () => {
   const [sizePreset, setSizePreset] = createSignal<string>('undefined');
 
   createEffect(() => {
-    projectStore.canvas.size;
+    const size = canvasSize();
 
-    logSystemInfo('CanvasSettings: canvas changed', { label: 'CanvasSettings', details: [projectStore.canvas.size], debugOnly: true });
+    logSystemInfo('CanvasSettings: canvas changed', { label: 'CanvasSettings', details: [size], debugOnly: true });
     updateButtonState();
     updateCurrentPreset();
   });
@@ -132,18 +117,19 @@ const CanvasSettings: Component = () => {
       setIsChangable(false);
       return;
     }
-    const changable =
-      Number(widthInputRef.value) !== projectStore.canvas.size.width || Number(heightInputRef.value) !== projectStore.canvas.size.height;
+    const size = project.canvas.size;
+    const changable = Number(widthInputRef.value) !== size.width || Number(heightInputRef.value) !== size.height;
     setIsChangable(changable);
   };
 
   const updateCurrentPreset = () => {
-    const cw = widthInputRef ? Number(widthInputRef.value) : projectStore.canvas.size.width;
-    const ch = heightInputRef ? Number(heightInputRef.value) : projectStore.canvas.size.height;
-    const matchedPreset = Object.entries(canvasSizePresets).find(([key, c]) => c?.width === cw && c?.height === ch);
+    const size = project.canvas.size;
+    const cw = widthInputRef ? Number(widthInputRef.value) : size.width;
+    const ch = heightInputRef ? Number(heightInputRef.value) : size.height;
+    const matchedPreset = Object.entries(canvasSizePresets).find(([, c]) => c?.width === cw && c?.height === ch);
 
     if (matchedPreset) {
-      const [key, canvas] = matchedPreset;
+      const [, canvas] = matchedPreset;
       setSizePreset(JSON.stringify(canvas));
     } else {
       setSizePreset('undefined'); // custom
@@ -152,7 +138,7 @@ const CanvasSettings: Component = () => {
 
   const handlePresetChange = (value: string) => {
     if (value === 'undefined') {
-      const canvas = projectStore.canvas.size;
+      const canvas = project.canvas.size;
       widthInputRef.value = canvas.width.toString();
       heightInputRef.value = canvas.height.toString();
       setSizePreset('undefined');
@@ -211,7 +197,7 @@ const CanvasSettings: Component = () => {
               class={canvasSizeInputStyle}
               type='number'
               name='width'
-              value={projectStore.canvas.size.width}
+              value={canvasSize().width}
               min={Consts.minCanvasWidth}
               max={Consts.maxCanvasWidth}
               onInput={() => {
@@ -231,7 +217,7 @@ const CanvasSettings: Component = () => {
               class={canvasSizeInputStyle}
               type='number'
               name='height'
-              value={projectStore.canvas.size.height}
+              value={canvasSize().height}
               min={Consts.minCanvasHeight}
               max={Consts.maxCanvasHeight}
               onInput={() => {
@@ -256,17 +242,6 @@ const CanvasSettings: Component = () => {
             apply
           </button>
         </div>
-        {/* <div class={defaultButtonContainerStyle}>
-          <Button
-            onClick={async () => {
-              setGlobalConfig('default', 'canvasSize', projectStore.canvas.canvas);
-              await saveGlobalSettings(true);
-            }}
-          >
-            Set as Default.
-          </Button>
-          <p class={defaultInfoStyle}>current: {`${globalConfig.default.canvasSize.width} x ${globalConfig.default.canvasSize.height}`}</p>
-        </div> */}
         <div class={actionsContainer}>
           <Button onClick={() => centeringCanvas()}>Center Canvas.</Button>
 

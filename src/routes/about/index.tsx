@@ -1,8 +1,7 @@
 import { css } from '@acab/ecsstatic';
 import { createSignal, onMount } from 'solid-js';
 import { loadGlobalConfig } from '~/features/io/config/load';
-import { ErrorTypes } from '~/features/io/project/ProjectLoader';
-import { InitialLoadTypes } from '~/routes/editor/load';
+import { ErrorTypes, InitialLoadTypes } from '~/features/io/types/LoadError';
 import { reportInitialLoadError } from '~/routes/editor/loadError';
 import { pageRoot } from '~/styles/styles';
 import { getCurrentVersion } from '~/utils/VersionUtils';

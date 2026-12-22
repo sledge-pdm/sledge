@@ -2,10 +2,9 @@ import { css } from '@acab/ecsstatic';
 import { color } from '@sledge-pdm/ui';
 import { Component } from 'solid-js';
 import LayerListIconButton from '~/components/section/editor/layer/row/LayerListIconButton';
-import { project } from '~/engine';
+import { layerIds, layerSelectionEnabled, project } from '~/engine';
 import { addLayer, findLayerById, toggleLayerVisibility } from '~/features/layer';
 import { clearLayersFromUser, duplicateLayers, getSelectedLayers, mergeToBelowLayer, removeLayersFromUser } from '~/features/layer/service';
-import { projectStore } from '~/stores/RuntimeProjectStore';
 import { errorButton, flexRow } from '~/styles/styles';
 
 const iconsContainer = css`
@@ -23,19 +22,21 @@ const addRemoveContainer = css`
   gap: 8px;
 `;
 
-interface Props {
-  onUpdate?: (type: 'add' | 'remove') => void;
-}
-
-const LayerListButtonsRow: Component<Props> = (props) => {
+const LayerListButtonsRow: Component = () => {
   const targets = () => getSelectedLayers();
   const targetCount = () => targets().length;
   const targetLayerId = () => targets()[0];
   const areTargetsVisible = () => targets().every((id) => findLayerById(id)?.visible);
   const visibilityIcon = () => (areTargetsVisible() ? '/assets/icons/layer/visible_9.png' : '/assets/icons/layer/invisible_9.png');
   const visibilityTitle = () => (areTargetsVisible() ? 'hide selected layer(s).' : 'show selected layer(s).');
-  const isBottomLayerTarget = () => projectStore.layers.layers.findIndex((l) => l.id === targetLayerId()) === projectStore.layers.layers.length - 1;
-  const isRemoveDisabled = () => projectStore.layers.layers.length <= 1 || projectStore.layers.layers.length === targetCount();
+  const isBottomLayerTarget = () => {
+    const ids = layerIds();
+    return ids.indexOf(targetLayerId()) === ids.length - 1;
+  };
+  const isRemoveDisabled = () => {
+    const count = layerIds().length;
+    return count <= 1 || count === targetCount();
+  };
 
   return (
     <div class={flexRow}>
@@ -73,10 +74,9 @@ const LayerListButtonsRow: Component<Props> = (props) => {
         <LayerListIconButton
           iconSrc={'/assets/icons/layer/selection_mode_9.png'}
           title={'toggle layer selection mode.'}
-          // disabled={appearanceStore.selectionEnabled}
-          iconColor={projectStore.layers.state.selectionEnabled ? color.enabled : color.onBackground}
-          onClick={async () => {
-            project.layers.setSelected(!projectStore.layers.state.selectionEnabled, new Set());
+          iconColor={layerSelectionEnabled() ? color.enabled : color.onBackground}
+          onClick={() => {
+            project.layers.setSelected(!project.layers.selectionEnabled, new Set());
           }}
         />
       </div>
@@ -84,7 +84,6 @@ const LayerListButtonsRow: Component<Props> = (props) => {
         <button
           onClick={() => {
             addLayer({ name: 'layer 1' });
-            props.onUpdate?.('add');
           }}
         >
           + ADD.
@@ -94,7 +93,6 @@ const LayerListButtonsRow: Component<Props> = (props) => {
           disabled={isRemoveDisabled()}
           onClick={async () => {
             await removeLayersFromUser();
-            props.onUpdate?.('remove');
           }}
         >
           - REMOVE.

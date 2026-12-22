@@ -1,22 +1,22 @@
 import { css } from '@acab/ecsstatic';
 import { Vec2 } from '@sledge-pdm/engine';
 import { Checkbox, clsx, color, Dropdown, DropdownOption, fonts, Icon, MenuList, MenuListOption, Slider } from '@sledge-pdm/ui';
-import { Component, createEffect, createMemo, createSignal, onCleanup, onMount, Show } from 'solid-js';
+import { Component, createEffect, createMemo, createSignal, onMount, Show } from 'solid-js';
 import { createStore } from 'solid-js/store';
+import { canvasSize } from '~/engine';
 import { saveEditorStateImmediate } from '~/features/io/editor/save';
 import { CanvasExportOptions, exportImage } from '~/features/io/export/export';
 import { EXPORT_TYPES, ExportableTypes } from '~/features/io/export/types';
 import { allLayers } from '~/features/layer';
 import { logUserError } from '~/features/log';
 import { lastSettingsStore, setLastSettingsStore } from '~/stores/EditorStores';
-import { projectStore } from '~/stores/RuntimeProjectStore';
 import { accentedButton, flexCol } from '~/styles/styles';
 import { FileLocation } from '~/types/FileLocation';
-import { eventBus, Events } from '~/utils/EventBus';
 import { exportDir, exportFileName, normalizeJoin, normalizePath } from '~/utils/FileUtils';
 import { revealInFileBrowser } from '~/utils/NativeOpener';
 import { dialog, fs } from '~/utils/platform';
 import { sectionContent, sectionSubCaption, sectionSubContent } from '../SectionStyles';
+import { getRequestedExportPath } from './Export';
 
 const qualityField = css`
   display: flex;
@@ -186,17 +186,20 @@ const ExportContent: Component = () => {
     | undefined
   >(undefined);
 
-  const handleRequestExportPath = (e: Events['export:requestExportPath']) => {
-    setSettings('folderPath', e.newPath);
-  };
+  let hasRequestedPath = false;
 
-  onMount(async () => {
-    setSettings('folderPath', await exportDir());
-    eventBus.on('export:requestExportPath', handleRequestExportPath);
+  createEffect(() => {
+    const req = getRequestedExportPath();
+    if (!req) return;
+    hasRequestedPath = true;
+    setSettings('folderPath', req.path);
   });
 
-  onCleanup(() => {
-    eventBus.off('export:requestExportPath', handleRequestExportPath);
+  onMount(async () => {
+    const dir = await exportDir();
+    if (!hasRequestedPath) {
+      setSettings('folderPath', dir);
+    }
   });
 
   const openDirSelectionDialog = async () => {
@@ -456,7 +459,7 @@ const ExportContent: Component = () => {
       </div>
 
       <p class={estimatedSize}>
-        estimated: {projectStore.canvas.size.width * finalScale()} x {projectStore.canvas.size.height * finalScale()}
+        estimated: {canvasSize().width * finalScale()} x {canvasSize().height * finalScale()}
       </p>
 
       <div class={exportSection}>

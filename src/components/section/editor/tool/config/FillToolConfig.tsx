@@ -4,7 +4,7 @@ import { ToolConfigProps } from '~/components/section/editor/tool/config/common/
 import ToolConfigRow from '~/components/section/editor/tool/config/common/ToolConfigRow';
 import { toolConfigForm } from '~/components/section/editor/tool/config/common/ToolConfigStyles';
 import { selectionManager } from '~/features/selection/SelectionManager';
-import { FillPresetConfig } from '~/features/tools/Tools';
+import { FillPresetConfig } from '~/features/tools/ToolTypes';
 
 const FillToolConfig: Component<ToolConfigProps<FillPresetConfig>> = (props) => {
   return (

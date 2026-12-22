@@ -7,7 +7,7 @@ import {
   loadGlobalConfig,
 } from '~/features/io/config/load';
 import { getDefaultSettings, getFallbackedSettings } from '~/features/io/config/set';
-import { ErrorTypes } from '~/features/io/project/ProjectLoader';
+import { ErrorTypes } from '~/features/io/types/LoadError';
 import { globalConfig, setGlobalConfig } from '~/stores/GlobalStores';
 import { setPlatform } from '~/utils/platform';
 import { TestMockPlatform } from '~/utils/platform/TestMockPlatform';

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { project } from '~/engine';
-import { clearImageBlobUrls, getImageBlobUrl, removeImageBlobUrl } from '~/features/images/blobManager';
+import { clearImageBlobUrls, getImageBlobUrl } from '~/features/images/blobManager';
 
 const addSampleImage = (id: string, bytes: Uint8Array) => {
   project.images.add(
@@ -21,7 +21,7 @@ describe('images blobManager', () => {
     clearImageBlobUrls();
   });
 
-  it('caches blob url per image id and reuses existing value', () => {
+  it('caches blob url per blobId and reuses existing value', () => {
     const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:cached');
     const revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
     try {
@@ -40,18 +40,20 @@ describe('images blobManager', () => {
     }
   });
 
-  it('removeImageBlobUrl revokes existing url and allows regeneration', () => {
+  it('revokes cached url automatically when image is removed from project', () => {
     const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockReturnValueOnce('blob:first').mockReturnValueOnce('blob:second');
     const revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
     try {
       addSampleImage('e1', new Uint8Array([7, 8, 9]));
       const first = getImageBlobUrl('e1');
-      removeImageBlobUrl('e1');
-      const second = getImageBlobUrl('e1');
-
       expect(first).toBe('blob:first');
-      expect(second).toBe('blob:second');
+
+      project.images.remove('e1', { register: false });
       expect(revokeObjectURL).toHaveBeenCalledWith('blob:first');
+      expect(getImageBlobUrl('e1')).toBeUndefined();
+
+      addSampleImage('e1', new Uint8Array([7, 8, 9]));
+      expect(getImageBlobUrl('e1')).toBe('blob:second');
     } finally {
       createObjectURL.mockRestore();
       revokeObjectURL.mockRestore();

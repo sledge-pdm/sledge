@@ -40,7 +40,6 @@ const descriptionStyle = css`
 `;
 
 const HistoryItemRow: Component<{
-  undo?: boolean;
   action: HistoryEntry;
   index?: Accessor<number> | number;
   isCurrent?: boolean;

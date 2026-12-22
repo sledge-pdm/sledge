@@ -12,26 +12,22 @@ export abstract class SelectionBase implements ToolBehavior {
   protected startPosition: Vec2 = { x: 0, y: 0 };
   protected startOffset: Vec2 = { x: 0, y: 0 }; // 移動開始時のオフセット
   protected perfSelectionKind = 'selection.generic';
+  private activeMode: SelectionEditMode | undefined = undefined;
+  private movePrevMode: SelectionEditMode | undefined = undefined;
   private perfOp: PerfOpHandle | null = null;
   private perfMoveCount = 0;
 
   protected getMode(e?: PointerEvent): SelectionEditMode {
-    const isShiftPressed = e?.shiftKey;
-    const isAltPressed = e?.altKey;
-    const isCtrlPressed = e?.ctrlKey;
-
     let mode: SelectionEditMode = interactStore.selectionEditMode;
-    if (isShiftPressed) mode = 'add';
-    if (isAltPressed) mode = 'subtract';
-    if (isCtrlPressed) mode = 'move';
-
+    if (e?.shiftKey) mode = 'add';
+    if (e?.altKey) mode = 'subtract';
+    if (e?.ctrlKey) mode = 'move';
     return mode;
   }
 
-  movePrevMode: SelectionEditMode | undefined = undefined;
-
   onStart(args: ToolArgs): ToolResult {
     const mode = this.getMode(args.event);
+    this.activeMode = mode;
 
     this.perfOp?.end('cancelled');
     this.perfMoveCount = 0;
@@ -47,13 +43,11 @@ export abstract class SelectionBase implements ToolBehavior {
 
     const t0 = this.perfOp ? performance.now() : 0;
     if (mode === 'move') {
-      // 移動モード開始
       this.startPosition = args.position;
       this.startOffset = selectionManager.getOffset();
       this.movePrevMode = interactStore.selectionEditMode;
       setInteractStore('selectionEditMode', 'move');
     } else {
-      // ツール固有の選択開始処理
       this.onStartSelection(args, mode);
     }
     if (this.perfOp) this.perfOp.addPhase('start', performance.now() - t0);
@@ -64,16 +58,14 @@ export abstract class SelectionBase implements ToolBehavior {
   }
 
   onMove(args: ToolArgs): ToolResult {
-    const mode = this.getMode(args.event);
+    const mode = this.activeMode ?? this.getMode(args.event);
     const t0 = this.perfOp ? performance.now() : 0;
 
     if (mode === 'move') {
-      // 移動中のオフセットを反映
       const dx = args.position.x - this.startPosition.x;
       const dy = args.position.y - this.startPosition.y;
       selectionManager.setOffset({ x: this.startOffset.x + dx, y: this.startOffset.y + dy });
     } else {
-      // ツール固有の選択更新処理
       this.onMoveSelection(args, mode);
     }
 
@@ -88,22 +80,19 @@ export abstract class SelectionBase implements ToolBehavior {
   }
 
   onEnd(args: ToolArgs): ToolResult {
-    const mode = this.getMode(args.event);
+    const mode = this.activeMode ?? this.getMode(args.event);
+    this.activeMode = undefined;
     let message: string | undefined;
     const t0 = this.perfOp ? performance.now() : 0;
 
     if (mode === 'move') {
-      if (this.movePrevMode) setInteractStore('selectionEditMode', this.movePrevMode);
-      // 移動確定
-      selectionManager.commitOffset();
-      if (!selectionManager.hasSelection()) {
-        selectionManager.clearAll();
-        message = 'Selection cleared.';
-      } else {
-        message = 'Selection moved.';
+      if (this.movePrevMode) {
+        setInteractStore('selectionEditMode', this.movePrevMode);
+        this.movePrevMode = undefined;
       }
+      selectionManager.commitOffset();
+      message = selectionManager.hasSelection() ? 'Selection moved.' : 'Selection cleared.';
     } else {
-      // ツール固有の確定処理
       this.onEndSelection(args, mode);
       switch (mode) {
         case 'add':
@@ -135,14 +124,16 @@ export abstract class SelectionBase implements ToolBehavior {
   }
 
   onCancel(args: ToolArgs): ToolResult {
-    const mode = this.getMode(args.event);
+    const mode = this.activeMode ?? this.getMode(args.event);
+    this.activeMode = undefined;
 
     if (mode === 'move') {
-      if (this.movePrevMode) setInteractStore('selectionEditMode', this.movePrevMode);
-      // 位置を元に戻す
+      if (this.movePrevMode) {
+        setInteractStore('selectionEditMode', this.movePrevMode);
+        this.movePrevMode = undefined;
+      }
       selectionManager.setOffset(this.startOffset);
     } else {
-      // ツール固有のキャンセル処理
       this.onCancelSelection(args, mode);
     }
 

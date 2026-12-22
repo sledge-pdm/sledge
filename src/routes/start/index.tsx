@@ -3,9 +3,8 @@ import ScrollFadeContainer from '~/components/global/common/ScrollFadeContainer'
 import RecentFileList from '~/components/global/RecentFileList';
 import ThemeToggle from '~/components/global/ThemeToggle';
 import { loadGlobalConfig } from '~/features/io/config/load';
-import { ErrorTypes } from '~/features/io/project/ProjectLoader';
+import { ErrorTypes, InitialLoadTypes } from '~/features/io/types/LoadError';
 import { openExistingProject, openNewProject, openProjectWithExplorer } from '~/features/io/window';
-import { InitialLoadTypes } from '~/routes/editor/load';
 import { reportInitialLoadError } from '~/routes/editor/loadError';
 import { ioStore } from '~/stores/EditorStores';
 import { openWindow, showMainWindow } from '~/utils/WindowUtils';

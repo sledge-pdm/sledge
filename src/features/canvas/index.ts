@@ -1,4 +1,4 @@
-export type { CanvasRenderingMode, ImageRenderingAttribute } from './model.ts';
+export type { CanvasRenderingMode } from './model';
 
 export { canvasSizePresets, canvasSizePresetsDropdownOptions } from './model';
 

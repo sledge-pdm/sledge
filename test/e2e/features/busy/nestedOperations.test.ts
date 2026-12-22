@@ -1,14 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { project } from '~/engine';
 import { busyStore, currentBusyOperation, isBusy, runExclusive } from '~/features/busy';
-import { historyManager, tryRedo, tryUndo } from '~/features/history';
+import { tryRedo, tryUndo } from '~/features/history';
 import { clipboardCopy, clipboardCut } from '~/features/io/clipboard/ClipboardActions';
 import { CURRENT_PROJECT_VERSION } from '~/features/project/Consts';
 import { selectionManager } from '~/features/selection/SelectionManager';
-import SelectionMask from '~/features/selection/SelectionMask';
 import { loadSnapshot, registerCurrentProjectSnapshot } from '~/features/snapshot';
 import { setInteractStore, setIOStore } from '~/stores/EditorStores';
-import { projectStore } from '~/stores/RuntimeProjectStore';
 import { setPlatform } from '~/utils/platform';
 import { TestMockPlatform } from '~/utils/platform/TestMockPlatform';
 import { disposeWebGLCanvas } from '../../../support/e2e';
@@ -41,7 +39,7 @@ describe('features/busy nested operations (e2e)', () => {
 
     document.body.innerHTML = '';
     setupWebGL();
-    historyManager.clearHistory();
+    project.history.clear();
     selectionManager.clearAll();
     setInteractStore('placementPosition', { x: 0, y: 0 });
 
@@ -63,7 +61,7 @@ describe('features/busy nested operations (e2e)', () => {
 
   const selectAll = () => {
     const mask = new Uint8Array(SIZE * SIZE).fill(1);
-    selectionManager.setBack(new SelectionMask(SIZE, SIZE, mask));
+    selectionManager.setBack(mask);
   };
 
   it('carries the copy inside a cut through to the delete', async () => {
@@ -105,14 +103,14 @@ describe('features/busy nested operations (e2e)', () => {
   it('carries the backup inside a snapshot restore through to the load', async () => {
     const restored = await registerCurrentProjectSnapshot('restore me');
     expect(restored).toBeDefined();
-    const restoreTarget = projectStore.snapshots[0];
+    const restoreTarget = project.snapshots.list[0];
 
     await loadSnapshot(restoreTarget, { backup: true });
 
     // the backup, the read and the load all ran inside one period: two snapshots now, the backup and the
     // one that was restored - and the window was given back
-    expect(projectStore.snapshots.length).toBeGreaterThanOrEqual(2);
-    expect(projectStore.snapshots.some((s) => s.name.startsWith('backup: '))).toBe(true);
+    expect(project.snapshots.list.length).toBeGreaterThanOrEqual(2);
+    expect(project.snapshots.list.some((s) => s.name.startsWith('backup: '))).toBe(true);
     expect(isBusy()).toBe(false);
     expect(busyStore.operation).toBeUndefined();
   });
@@ -142,8 +140,8 @@ describe('features/busy nested operations (e2e)', () => {
 
   it('turns down a snapshot restore that arrives while something else is running', async () => {
     await registerCurrentProjectSnapshot('restore me');
-    const target = projectStore.snapshots[0];
-    const snapshotCountBefore = projectStore.snapshots.length;
+    const target = project.snapshots.list[0];
+    const snapshotCountBefore = project.snapshots.list.length;
 
     let release: (() => void) | undefined;
     const gate = new Promise<void>((resolve) => (release = resolve));
@@ -151,7 +149,7 @@ describe('features/busy nested operations (e2e)', () => {
 
     await loadSnapshot(target, { backup: true });
     // nothing happened: no backup was taken, so the project it would have backed up is untouched
-    expect(projectStore.snapshots).toHaveLength(snapshotCountBefore);
+    expect(project.snapshots.list).toHaveLength(snapshotCountBefore);
 
     release!();
     await running;

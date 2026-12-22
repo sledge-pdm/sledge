@@ -1,7 +1,6 @@
 import { VERBOSE_LOG_ENABLED } from '~/Consts';
 import { isBusy } from '~/features/busy';
 import { clipZoom, rotateInCenter, setOffset, zoomTowardWindowPos } from '~/features/canvas';
-import { clearCoordinateCache } from '~/features/canvas/transform/CanvasPositionCalculator';
 import { tryRedo, tryUndo } from '~/features/history';
 import { logSystemInfo, logSystemWarn } from '~/features/log';
 import { perfCollector, round2, type PerfOpHandle } from '~/features/perf';
@@ -48,13 +47,11 @@ class CanvasAreaInteract {
   private lastPointX: number = 0;
   private lastPointY: number = 0;
 
-  private lastDist: number = 0;
-  private lastAngle: number = 0;
-
   private lastAppliedDist = 0; // distance at last applied frame
   private lastAppliedAngle = 0; // angle (radian) at last applied frame
   private lastAppliedMidX = 0; // midpoint (screen) at last applied frame
   private lastAppliedMidY = 0;
+  private lastCursor: 'auto' | 'default' | 'move' | undefined;
 
   // タッチ回転用スナッパ（2本指ジェスチャ中のみ動作）
   private rotationSnapper = new TouchRotationSnapper();
@@ -129,8 +126,6 @@ class CanvasAreaInteract {
   }
 
   private resetGestureMetrics() {
-    this.lastDist = 0;
-    this.lastAngle = 0;
     this.lastAppliedDist = 0;
     this.lastAppliedAngle = 0;
     this.lastAppliedMidX = 0;
@@ -155,6 +150,8 @@ class CanvasAreaInteract {
   }
 
   public updateCursor = (cursor: 'auto' | 'default' | 'move') => {
+    if (this.lastCursor === cursor) return;
+    this.lastCursor = cursor;
     this.canvasStack.style.cursor = cursor;
     this.wrapperRef.style.cursor = cursor;
   };
@@ -165,9 +162,7 @@ class CanvasAreaInteract {
   ) {
     // UAジェスチャ（パン/ズーム/長押し右クリック等）を無効化
     this.wrapperRef.style.touchAction = 'none';
-    (this.wrapperRef.style as any).msTouchAction = 'none';
     this.canvasStack.style.touchAction = 'none';
-    (this.canvasStack.style as any).msTouchAction = 'none';
   }
 
   static isDragKey(e: PointerEvent): boolean {
@@ -191,23 +186,11 @@ class CanvasAreaInteract {
     return false;
   }
 
-  private handleMouseDown(e: MouseEvent) {
-    // the side buttons are undo/redo, which rewrite the very layers a running operation is reading.
-    if (isBusy()) return;
-    if (e.button === 3) {
-      e.preventDefault();
-      tryUndo();
-    } else if (e.button === 4) {
-      e.preventDefault();
-      tryRedo();
-    }
-  }
-
   private handlePointerDown(e: PointerEvent) {
     // no new gesture starts while an operation holds the window. move and up are left alone below, so a
     // gesture that was already under way still gets to end and release its pointers.
     if (isBusy()) return;
-    const start = new Date().getTime();
+    const start = VERBOSE_LOG_ENABLED ? performance.now() : 0;
     logDebug(`handlePointerDown start`);
     this.lastPointX = e.clientX;
     this.lastPointY = e.clientY;
@@ -238,14 +221,14 @@ class CanvasAreaInteract {
         this.wrapperRef.setPointerCapture(e.pointerId);
         // ピンチズームの開始時に距離を記録
         const [p0, p1] = touchPointers;
-        this.lastDist = Math.hypot(p1.x - p0.x, p1.y - p0.y);
-        this.lastAngle = Math.atan2(p1.y - p0.y, p1.x - p0.x);
+        const initDist = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+        const initAngle = Math.atan2(p1.y - p0.y, p1.x - p0.x);
         // 回転スナップ状態初期化
         this.rotationSnapper.onGestureStart(interactStore.rotation);
 
         // Initialize applied state for RAF-based updates
-        this.lastAppliedDist = this.lastDist;
-        this.lastAppliedAngle = this.lastAngle;
+        this.lastAppliedDist = initDist;
+        this.lastAppliedAngle = initAngle;
         this.lastAppliedMidX = (p0.x + p1.x) / 2;
         this.lastAppliedMidY = (p0.y + p1.y) / 2;
       }
@@ -272,12 +255,13 @@ class CanvasAreaInteract {
         this.startViewportPerfOp('viewport.pan', e.pointerType);
       }
     }
-    const end = new Date().getTime();
-    logDebug(`handlePointerDown executed in ${end - start} ms`);
+    if (VERBOSE_LOG_ENABLED) {
+      logDebug(`handlePointerDown executed in ${performance.now() - start} ms`);
+    }
   }
 
   private handlePointerMove(e: PointerEvent) {
-    const start = new Date().getTime();
+    const start = VERBOSE_LOG_ENABLED ? performance.now() : 0;
     logDebug(`handlePointerMove start`);
     this.lastPointX = e.clientX;
     this.lastPointY = e.clientY;
@@ -312,8 +296,6 @@ class CanvasAreaInteract {
           x: interactStore.offset.x + dx,
           y: interactStore.offset.y + dy,
         });
-        // キャッシュをクリア（状態変更のため）
-        clearCoordinateCache();
       } else if (touchPointers.length === 2) {
         // 2本指: 統一座標系を使用した最適化
         const [p0, p1] = touchPointers;
@@ -358,9 +340,6 @@ class CanvasAreaInteract {
         this.lastAppliedAngle = angleNew;
         this.lastAppliedMidX = midX;
         this.lastAppliedMidY = midY;
-
-        // 大きな変更時はキャッシュクリア
-        clearCoordinateCache();
       }
     } else {
       // タッチ以外
@@ -373,7 +352,6 @@ class CanvasAreaInteract {
             x: interactStore.offset.x + dx,
             y: interactStore.offset.y + dy,
           });
-          clearCoordinateCache();
           this.updateCursor('move');
         } else {
           this.updateCursor('auto');
@@ -382,8 +360,9 @@ class CanvasAreaInteract {
         this.updateCursor('auto');
       }
     }
-    const end = new Date().getTime();
-    logDebug(`handlePointerMove executed in ${end - start} ms`);
+    if (VERBOSE_LOG_ENABLED) {
+      logDebug(`handlePointerMove executed in ${performance.now() - start} ms`);
+    }
   }
 
   private handlePointerUp(e: PointerEvent) {
@@ -428,7 +407,6 @@ class CanvasAreaInteract {
       } else {
         rotateInCenter(mousePos, interactStore.rotation - amount);
       }
-      clearCoordinateCache();
       return;
     }
 
@@ -439,19 +417,12 @@ class CanvasAreaInteract {
   private zoom(deltaY: number, multiply: number): boolean {
     const delta = (deltaY > 0 ? -interactStore.wheelZoomStep : interactStore.wheelZoomStep) * multiply;
 
-    const zoomOld = interactStore.zoom;
     let zoomNew = interactStore.zoom + interactStore.zoom * delta;
     zoomNew = clipZoom(zoomNew);
 
     // 統一座標系を使用：zoomTowardWindowPosで一括処理
     const mouseWindowPos = WindowPos.from({ x: this.lastPointX, y: this.lastPointY });
-    const zoomed = zoomTowardWindowPos(mouseWindowPos, zoomNew);
-
-    if (zoomed) {
-      clearCoordinateCache();
-    }
-
-    return zoomed;
+    return zoomTowardWindowPos(mouseWindowPos, zoomNew);
   }
 
   private KEY_ZOOM_MULT = 1.3;
@@ -470,11 +441,6 @@ class CanvasAreaInteract {
     }
   }
 
-  private handleKeyUp(e: KeyboardEvent) {
-    // キーアップ処理は現状不要
-  }
-
-  private onMouseDown = this.handleMouseDown.bind(this);
   private onPointerDown = this.handlePointerDown.bind(this);
   private onPointerMove = this.handlePointerMove.bind(this);
   private onPointerUp = this.handlePointerUp.bind(this);
@@ -482,21 +448,17 @@ class CanvasAreaInteract {
   private onLostPointerCapture = this.handleLostPointerCapture.bind(this);
   private onWheel = this.handleWheel.bind(this);
   private onKeyDown = this.handleKeyDown.bind(this);
-  private onKeyUp = this.handleKeyUp.bind(this);
 
   public setInteractListeners() {
     this.removeInteractListeners();
-    this.wrapperRef.addEventListener('mousedown', this.onMouseDown);
     this.wrapperRef.addEventListener('pointerdown', this.onPointerDown);
     window.addEventListener('pointermove', this.onPointerMove);
     window.addEventListener('pointerup', this.onPointerUp);
     window.addEventListener('pointercancel', this.onPointerCancel);
-    this.wrapperRef.addEventListener('pointercancel', this.onPointerCancel);
     this.wrapperRef.addEventListener('lostpointercapture', this.onLostPointerCapture);
     this.wrapperRef.addEventListener('wheel', this.onWheel);
     // keyboard
     window.addEventListener('keydown', this.onKeyDown);
-    window.addEventListener('keyup', this.onKeyUp);
     logDebug('setInteractListeners done');
   }
 
@@ -508,16 +470,13 @@ class CanvasAreaInteract {
     }
     this.perfWheelOp?.end('cancelled');
     this.perfWheelOp = null;
-    this.wrapperRef.removeEventListener('mousedown', this.onMouseDown);
     this.wrapperRef.removeEventListener('pointerdown', this.onPointerDown);
     window.removeEventListener('pointermove', this.onPointerMove);
     window.removeEventListener('pointerup', this.onPointerUp);
     window.removeEventListener('pointercancel', this.onPointerCancel);
-    this.wrapperRef.removeEventListener('pointercancel', this.onPointerCancel);
     this.wrapperRef.removeEventListener('lostpointercapture', this.onLostPointerCapture);
     this.wrapperRef.removeEventListener('wheel', this.onWheel);
     window.removeEventListener('keydown', this.onKeyDown);
-    window.removeEventListener('keyup', this.onKeyUp);
   }
 }
 

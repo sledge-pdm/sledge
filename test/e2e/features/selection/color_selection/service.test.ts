@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { project } from '~/engine';
-import { historyManager } from '~/features/history';
 import {
   applyColorSelection,
   resetColorSelectionState,
@@ -10,7 +9,6 @@ import {
   setColorSelectionThreshold,
 } from '~/features/selection/color_selection';
 import { selectionManager } from '~/features/selection/SelectionManager';
-import SelectionMask from '~/features/selection/SelectionMask';
 import { disposeCanvasRenderer, initCanvasRenderer } from '~/webgl/CanvasRenderer';
 import { buildLayer, registerLayers, resetStore, setupWebGL } from '../../history/helpers';
 
@@ -20,7 +18,7 @@ describe('color selection service (e2e)', () => {
   beforeEach(() => {
     document.body.innerHTML = '';
     canvas = setupWebGL();
-    historyManager.clearHistory();
+    project.history.clear();
     selectionManager.clearAll();
     resetColorSelectionState();
   });
@@ -28,7 +26,7 @@ describe('color selection service (e2e)', () => {
   afterEach(() => {
     resetColorSelectionState();
     selectionManager.clearAll();
-    historyManager.clearHistory();
+    project.history.clear();
     disposeCanvasRenderer();
     canvas.remove();
   });
@@ -44,7 +42,7 @@ describe('color selection service (e2e)', () => {
 
     const matched = applyColorSelection();
     expect(matched).toBe(true);
-    expect(Array.from(selectionManager.getBack()!.getMask())).toEqual([0, 1]);
+    expect(Array.from(selectionManager.getBack()!)).toEqual([0, 1]);
 
     setColorSelectionTargetColor([0, 255, 0, 255]);
     const cleared = applyColorSelection();
@@ -73,7 +71,7 @@ describe('color selection service (e2e)', () => {
 
     setColorSelectionTarget('canvas');
     expect(applyColorSelection()).toBe(true);
-    expect(Array.from(selectionManager.getBack()!.getMask())).toEqual([1]);
+    expect(Array.from(selectionManager.getBack()!)).toEqual([1]);
   });
 
   it('adds matched pixels onto the existing selection', () => {
@@ -81,7 +79,7 @@ describe('color selection service (e2e)', () => {
     resetStore([layer], { width: 2, height: 1 });
     registerLayers([layer], 2, 1, new Uint8ClampedArray([0, 0, 255, 255, 255, 0, 0, 255]));
 
-    selectionManager.setBack(new SelectionMask(2, 1, new Uint8Array([1, 0])));
+    selectionManager.setBack(new Uint8Array([1, 0]));
 
     setColorSelectionTarget('layer');
     setColorSelectionMode('add');
@@ -89,7 +87,7 @@ describe('color selection service (e2e)', () => {
     setColorSelectionTargetColor([255, 0, 0, 255]);
 
     expect(applyColorSelection()).toBe(true);
-    expect(Array.from(selectionManager.getBack()!.getMask())).toEqual([1, 1]);
+    expect(Array.from(selectionManager.getBack()!)).toEqual([1, 1]);
   });
 
   it('subtracts matched pixels from the existing selection', () => {
@@ -97,7 +95,7 @@ describe('color selection service (e2e)', () => {
     resetStore([layer], { width: 2, height: 1 });
     registerLayers([layer], 2, 1, new Uint8ClampedArray([0, 0, 255, 255, 255, 0, 0, 255]));
 
-    selectionManager.setBack(new SelectionMask(2, 1, new Uint8Array([1, 1])));
+    selectionManager.setBack(new Uint8Array([1, 1]));
 
     setColorSelectionTarget('layer');
     setColorSelectionMode('subtract');
@@ -105,6 +103,6 @@ describe('color selection service (e2e)', () => {
     setColorSelectionTargetColor([255, 0, 0, 255]);
 
     expect(applyColorSelection()).toBe(true);
-    expect(Array.from(selectionManager.getBack()!.getMask())).toEqual([1, 0]);
+    expect(Array.from(selectionManager.getBack()!)).toEqual([1, 0]);
   });
 });

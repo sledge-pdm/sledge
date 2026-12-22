@@ -1,5 +1,5 @@
+import { hasMaskPixels, selectColorRangeMask } from '@sledge-pdm/engine';
 import { describe, expect, it } from 'vitest';
-import { hasMaskPixels, selectColorRangeMask } from '~/features/selection/color_selection';
 
 describe('color selection mask', () => {
   it('matches exact RGBA when threshold is zero', () => {

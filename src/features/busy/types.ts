@@ -1,7 +1,4 @@
-import type { SaveProgressPhase } from '~/utils/EventBus';
-
-/**
- * @description operations that hold the window for themselves. each one either writes the project file or
+/** @description operations that hold the window for themselves. each one either writes the project file or
  *   rebuilds the runtime, so it requires the state it reads to stay fixed for its whole run.
  */
 export type BusyOperationId =
@@ -21,7 +18,7 @@ export type BusyOperationId =
 /** @description how far the running operation has got. absent while an operation has nothing to count. */
 export interface BusyProgress {
   /** @description saves name their stretch; everything else has a single one. */
-  phase: SaveProgressPhase | string;
+  phase: string;
   done: number;
   total: number;
 }

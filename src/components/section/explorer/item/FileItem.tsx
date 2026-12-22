@@ -2,7 +2,7 @@ import { css } from '@acab/ecsstatic';
 import { color, Icon, MenuListOption } from '@sledge-pdm/ui';
 import { Component, createMemo, Show } from 'solid-js';
 import { isBusy } from '~/features/busy';
-import { createImagePayloadFromLocalFile, insertImage, selectImage } from '~/features/images';
+import { addImagesFromLocal, selectImage } from '~/features/images';
 import { getFileExtensionInfo, isImportableFile, isOpenableFile } from '~/features/io/Extensions';
 import { openExistingProject } from '~/features/io/window';
 import { FileLocation } from '~/types/FileLocation';
@@ -79,46 +79,40 @@ const FileItem: Component<{
   // do show context menu after called if false returned
   onClick?: (entry: DirEntry) => boolean;
 }> = (props) => {
-  const { entry, location, title, isMe, isPartOfMe, config, onClick } = props;
-
   const contextMenuOptions = createMemo<MenuListOption[]>(() => {
     const opts: MenuListOption[] = [
-      { type: 'label', label: entry.name },
+      { type: 'label', label: props.entry.name },
       {
         type: 'item',
         icon: '/assets/icons/files/folder.png',
         label: 'show in explorer',
         onSelect: async () => {
-          if (!location.path || !location.name) return;
-          await revealInFileBrowser(normalizeJoin(location.path, location.name));
+          if (!props.location.path || !props.location.name) return;
+          await revealInFileBrowser(normalizeJoin(props.location.path, props.location.name));
         },
       },
     ];
 
-    if (entry.isDirectory) {
-      // no option
-    }
-    if (entry.isFile) {
-      if (isImportableFile(entry.name))
+    if (props.entry.isFile) {
+      if (isImportableFile(props.entry.name))
         opts.push({
           type: 'item',
           label: 'import to project',
           icon: '/assets/icons/files/image.png',
           onSelect: async () => {
-            if (!location.path || !location.name) return;
-            const payload = await createImagePayloadFromLocalFile(normalizeJoin(location.path, location.name));
-            const { item } = insertImage(payload);
-            selectImage(item.id);
+            if (!props.location.path || !props.location.name) return;
+            const added = await addImagesFromLocal(normalizeJoin(props.location.path, props.location.name));
+            if (added[0]) selectImage(added[0].id);
           },
         });
 
-      if (isOpenableFile(entry.name))
+      if (isOpenableFile(props.entry.name))
         opts.push({
           type: 'item',
           icon: '/assets/icons/files/file_sledge.png',
           label: 'open in new window',
           onSelect: async () => {
-            await openExistingProject(location);
+            await openExistingProject(props.location);
           },
         });
     }
@@ -128,14 +122,14 @@ const FileItem: Component<{
 
   return (
     <div
-      title={title ?? entry.name}
+      title={props.title ?? props.entry.name}
       class={fileItemContainer}
       style={{
-        width: config.twoColumns ? '50%' : '100%',
-        'pointer-events': isMe ? 'none' : 'auto',
+        width: props.config.twoColumns ? '50%' : '100%',
+        'pointer-events': props.isMe ? 'none' : 'auto',
       }}
       onClick={(e) => {
-        const consumed = onClick?.(entry);
+        const consumed = props.onClick?.(props.entry);
         if (!consumed) {
           showContextMenu(contextMenuOptions(), e);
         }
@@ -150,19 +144,23 @@ const FileItem: Component<{
       }}
     >
       <div class={iconContainer}>
-        <Icon src={getIconForName(entry.name, entry.isDirectory)} base={8} color={isMe || isPartOfMe ? color.active : undefined} />
+        <Icon
+          src={getIconForName(props.entry.name, props.entry.isDirectory)}
+          base={8}
+          color={props.isMe || props.isPartOfMe ? color.active : undefined}
+        />
       </div>
       <p
         class={fileName}
         style={{
-          opacity: entry.isDirectory ? 0.8 : undefined,
-          'text-decoration': entry.isDirectory ? 'underline' : 'none',
-          color: isMe || isPartOfMe ? color.active : undefined,
+          opacity: props.entry.isDirectory ? 0.8 : undefined,
+          'text-decoration': props.entry.isDirectory ? 'underline' : 'none',
+          color: props.isMe || props.isPartOfMe ? color.active : undefined,
         }}
       >
-        {entry.name}
+        {props.entry.name}
       </p>
-      <Show when={isMe}>
+      <Show when={props.isMe}>
         <p class={openIndicator}>(opened)</p>
       </Show>
     </div>

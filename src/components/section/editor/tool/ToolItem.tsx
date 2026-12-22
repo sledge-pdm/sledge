@@ -1,9 +1,8 @@
 import { css } from '@acab/ecsstatic';
 import { clsx, color, Icon } from '@sledge-pdm/ui';
 import { Component, Show } from 'solid-js';
-import { setActiveToolCategory } from '~/features/tools/ToolController';
-import { ToolCategoryId } from '~/features/tools/Tools';
-import { toolStore } from '~/stores/EditorStores';
+import { getToolCategory, setActiveToolCategory } from '~/features/tools/ToolController';
+import { ToolCategoryId } from '~/features/tools/ToolTypes';
 
 const itemRoot = css`
   display: flex;
@@ -46,7 +45,7 @@ interface Props {
 }
 
 const ToolItem: Component<Props> = (props: Props) => {
-  const category = toolStore.tools[props.categoryId];
+  const category = getToolCategory(props.categoryId);
 
   return (
     <div class={clsx(itemRoot, props.isInUse ? itemRootInUse : undefined)} onClick={() => setActiveToolCategory(category.id)}>

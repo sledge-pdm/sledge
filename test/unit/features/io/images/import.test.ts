@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { openImageImportDialog } from '~/features/io/images/import';
+import { openImageImportDialog } from '~/features/images/importActions';
+import { IMPORTABLE_FILE_EXTENSIONS } from '~/features/io/Extensions';
 import { setIOStore, setLastSettingsStore } from '~/stores/EditorStores';
 import { setPlatform } from '~/utils/platform';
 import { TestMockPlatform } from '~/utils/platform/TestMockPlatform';
 
-describe('io/images/import', () => {
+describe('images/importActions openImageImportDialog', () => {
   let platform: TestMockPlatform;
 
   beforeEach(() => {
@@ -29,7 +30,7 @@ describe('io/images/import', () => {
     expect(open).toHaveBeenCalledTimes(1);
     expect(open).toHaveBeenCalledWith(
       expect.objectContaining({
-        filters: [{ name: 'image files', extensions: ['png', 'jpg', 'webp', 'gif'] }],
+        filters: [{ name: 'image files', extensions: [...IMPORTABLE_FILE_EXTENSIONS] }],
       })
     );
   });

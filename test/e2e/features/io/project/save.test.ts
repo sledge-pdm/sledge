@@ -6,8 +6,7 @@ import { saveThumbnailExternal } from '~/features/io/project/ProjectThumbnail';
 import { isProjectChanged, markProjectChanged } from '~/features/project';
 import { CURRENT_PROJECT_VERSION } from '~/features/project/Consts';
 import { registerCurrentProjectSnapshot } from '~/features/snapshot';
-import { ioStore, setIOStore } from '~/stores/EditorStores';
-import { eventBus } from '~/utils/EventBus';
+import { ioStore, logStore, setIOStore } from '~/stores/EditorStores';
 import { setPlatform } from '~/utils/platform';
 import { TestMockPlatform } from '~/utils/platform/TestMockPlatform';
 import { buildLayer } from '../../history/helpers';
@@ -46,14 +45,13 @@ describe('io/project/save (e2e)', () => {
     vi.restoreAllMocks();
   });
 
-  it('reports the cancellation and emits cancel event when save dialog is cancelled', async () => {
-    const emit = vi.spyOn(eventBus, 'emit');
+  it('reports the cancellation when save dialog is cancelled', async () => {
     platform.dialog.save = vi.fn(async () => null) as any;
 
     const result = await saveProject('new project.sledge');
 
     expect(result).toBe('cancelled');
-    expect(emit).toHaveBeenCalledWith('project:saveCancelled', {});
+    expect(logStore.bottomBarText).toBe('project save cancelled.');
   });
 
   it('aborts overwrite when outdated project confirmation is rejected', async () => {
@@ -70,7 +68,6 @@ describe('io/project/save (e2e)', () => {
   });
 
   it('writes project and updates state when save succeeds', async () => {
-    const emit = vi.spyOn(eventBus, 'emit');
     setIOStore('openAs', 'project');
     setIOStore('savedLocation', { path: 'C:/work', name: 'demo.sledge' });
     setIOStore('loadProjectVersion', { project: CURRENT_PROJECT_VERSION, sledge: '1.0.0' });
@@ -88,17 +85,14 @@ describe('io/project/save (e2e)', () => {
     expect(ioStore.openAs).toBe('project');
     expect(ioStore.savedLocation).toEqual({ path: 'C:/work', name: 'demo.sledge' });
     expect(isProjectChanged()).toBe(false);
+    expect(project.io.lastSavedAt).toEqual(expect.any(Number));
     expect(ioStore.loadProjectVersion).toEqual({
       sledge: '1.2.3',
       project: CURRENT_PROJECT_VERSION,
     });
-    expect(emit).toHaveBeenCalledWith('project:saved', {
-      location: { path: 'C:/work', name: 'demo.sledge' },
-    });
   });
 
-  it('reports the failure and emits failure event when file write fails', async () => {
-    const emit = vi.spyOn(eventBus, 'emit');
+  it('reports the failure when file write fails', async () => {
     platform.fs.writeFile = vi.fn(async () => {
       throw new Error('disk full');
     }) as any;
@@ -106,13 +100,10 @@ describe('io/project/save (e2e)', () => {
     const result = await saveProject('demo.sledge', 'C:/work');
 
     expect(result).toBe('failed');
-    expect(emit).toHaveBeenCalledWith('project:saveFailed', {
-      error: expect.any(Error),
-    });
+    expect(logStore.bottomBarText).toBe('project save failed.');
   });
 
   it('cleans up the temp file and fails when the rename does not go through', async () => {
-    const emit = vi.spyOn(eventBus, 'emit');
     platform.fs.rename = vi.fn(async () => {
       throw new Error('rename failed');
     }) as any;
@@ -122,9 +113,7 @@ describe('io/project/save (e2e)', () => {
     expect(result).toBe('failed');
     // the existing .sledge is still whatever it was, so the half-written temp file must not be left around
     expect(platform.fs.remove).toHaveBeenCalledWith('C:/work/demo.sledge.saving');
-    expect(emit).toHaveBeenCalledWith('project:saveFailed', {
-      error: expect.any(Error),
-    });
+    expect(logStore.bottomBarText).toBe('project save failed.');
   });
 
   it('stays unsaved when a change lands while the save is running', async () => {

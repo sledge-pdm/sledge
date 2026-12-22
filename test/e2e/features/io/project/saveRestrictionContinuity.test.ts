@@ -3,7 +3,6 @@ import { busyStore, isBusy } from '~/features/busy';
 import { saveProject } from '~/features/io/project/ProjectSave';
 import { CURRENT_PROJECT_VERSION } from '~/features/project/Consts';
 import { setIOStore } from '~/stores/EditorStores';
-import { setProjectStore } from '~/stores/RuntimeProjectStore';
 import { setPlatform } from '~/utils/platform';
 import { TestMockPlatform } from '~/utils/platform/TestMockPlatform';
 import { disposeWebGLCanvas } from '../../../../support/e2e';
@@ -57,7 +56,6 @@ describe('io/project/save restriction continuity (e2e)', () => {
     setIOStore('savedLocation', { path: 'C:/work', name: 'demo.sledge' });
     setIOStore('loadProjectVersion', { project: CURRENT_PROJECT_VERSION, sledge: '1.0.0' });
     setIOStore('recentFiles', []);
-    setProjectStore('snapshots', []);
 
     // every boundary the save yields at reports what the restriction looked like from inside it
     platform.dialog.save = vi.fn(async () => {

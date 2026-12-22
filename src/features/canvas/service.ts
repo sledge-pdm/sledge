@@ -1,8 +1,8 @@
-import { Size2D, Vec2 } from '@sledge-pdm/engine';
+import { Size2D } from '@sledge-pdm/engine';
 import { Consts } from '~/Consts';
-import { coordinateTransform } from '~/features/canvas/transform/CanvasPositionCalculator';
+import { project } from '~/engine';
+import { coordinateTransform } from '~/features/canvas/transform/UnifiedCoordinateTransform';
 import { interactStore, setInteractStore } from '~/stores/EditorStores';
-import { projectStore } from '~/stores/RuntimeProjectStore';
 import { WindowPos } from '~/types/CoordinateTypes';
 import { dialog } from '~/utils/platform';
 import { canvasRenderer } from '~/webgl/CanvasRenderer';
@@ -20,27 +20,17 @@ export function isValidCanvasSize(size: Size2D): boolean {
     const safeSideLength = theoreticalMaxSideLength - Consts.webGLTextureSizeLimitMargin;
     const bufferSizeLimit = safeSideLength * safeSideLength * 4; // width * height * 4 bytes (RGBA)
 
-    // console.log(`WebGL limit analysis:`);
-    // console.log(`  MAX_TEXTURE_SIZE: ${maxTextureSize}`);
-    // console.log(`  Theoretical max side: ${theoreticalMaxSideLength.toFixed(2)} pixels`);
-    // console.log(`  Safe side length: ${safeSideLength.toFixed(2)} pixels`);
-    // console.log(`  Buffer size limit: ${(bufferSizeLimit / 1024 / 1024).toFixed(2)} MB`);
-
     const requestedBufferSize = size.width * size.height * 4; // RGBA bytes
 
     if (requestedBufferSize > bufferSizeLimit) {
       const maxSidePixels = Math.floor(safeSideLength);
       dialog.message(
-        `Canvas size exceeds WebGL limitations.
+        `Canvas size exceeds WebGL drawing buffer limitations.
 
 Requested: ${size.width}×${size.height} (${(requestedBufferSize / 1024 / 1024).toFixed(2)} MB)
 Maximum: ${maxSidePixels}×${maxSidePixels} (${(bufferSizeLimit / 1024 / 1024).toFixed(2)} MB)
 
-This limitation is caused by WebGL drawing buffer memory constraints:
-• Drawing buffer limited to 1/8 of MAX_TEXTURE_SIZE²
-• Your GPU's MAX_TEXTURE_SIZE: ${maxTextureSize}
-
-For larger canvases, consider using multiple smaller images or wait for tiled rendering support.`,
+• Your GPU's MAX_TEXTURE_SIZE: ${maxTextureSize}`,
         {
           kind: 'warning',
           title: 'Canvas Size Limitation',
@@ -61,62 +51,6 @@ export function getMaxZoom() {
 }
 export function clipZoom(zoom: number) {
   return Math.max(getMinZoom(), Math.min(getMaxZoom(), zoom));
-}
-
-export function resizeBufferWithOrigins(
-  buffer: Uint8ClampedArray,
-  oldSize: Size2D,
-  newSize: Size2D,
-  srcOrigin: Vec2,
-  destOrigin: Vec2
-): Uint8ClampedArray {
-  const oldW = Math.floor(oldSize.width);
-  const oldH = Math.floor(oldSize.height);
-  const newW = Math.floor(newSize.width);
-  const newH = Math.floor(newSize.height);
-  if (oldW <= 0 || oldH <= 0 || newW <= 0 || newH <= 0) {
-    return new Uint8ClampedArray(0);
-  }
-
-  const srcX = Math.floor(srcOrigin.x);
-  const srcY = Math.floor(srcOrigin.y);
-  const destX = Math.floor(destOrigin.x);
-  const destY = Math.floor(destOrigin.y);
-
-  const validDxMin = destX - srcX;
-  const validDxMax = destX - srcX + oldW;
-  const validDyMin = destY - srcY;
-  const validDyMax = destY - srcY + oldH;
-
-  const copyLeft = Math.max(0, validDxMin);
-  const copyTop = Math.max(0, validDyMin);
-  const copyRight = Math.min(newW, validDxMax);
-  const copyBottom = Math.min(newH, validDyMax);
-
-  const out = new Uint8ClampedArray(newW * newH * 4);
-  if (copyLeft >= copyRight || copyTop >= copyBottom) {
-    return out;
-  }
-
-  const rowCopyWidth = copyRight - copyLeft;
-  const rowBytes = rowCopyWidth * 4;
-  for (let dy = copyTop; dy < copyBottom; dy++) {
-    const sy = dy - destY + srcY;
-    if (sy < 0 || sy >= oldH) continue;
-    const sxFirst = copyLeft - destX + srcX;
-    if (sxFirst < 0 || sxFirst + rowCopyWidth > oldW) continue;
-    const srcIndex = (sy * oldW + sxFirst) * 4;
-    const dstIndex = (dy * newW + copyLeft) * 4;
-    out.set(buffer.subarray(srcIndex, srcIndex + rowBytes), dstIndex);
-  }
-
-  return out;
-}
-
-export function toLayerOrigin(origin: Vec2, height: number): Vec2 {
-  const x = Math.floor(origin.x);
-  const y = Math.floor(origin.y);
-  return { x, y: height - 1 - y };
 }
 
 const referenceLengthRatio = 0.85;
@@ -143,8 +77,7 @@ const referenceLength = () => {
 
 export const getReferencedZoom = (length?: number) => {
   if (length === undefined) {
-    const width = projectStore.canvas.size.width;
-    const height = projectStore.canvas.size.height;
+    const { width, height } = project.canvas.size;
     length = width > height ? width : height;
   }
 
@@ -152,8 +85,8 @@ export const getReferencedZoom = (length?: number) => {
 };
 
 export const fitCanvasInVisibleArea = (width?: number, height?: number) => {
-  width = width ?? projectStore.canvas.size.width;
-  height = height ?? projectStore.canvas.size.height;
+  width = width ?? project.canvas.size.width;
+  height = height ?? project.canvas.size.height;
   if (!width || !height) return;
 
   // the zoom reference (x1.00 and the zoom limits) comes from the unrotated canvas,
@@ -178,7 +111,7 @@ export const fitCanvasInVisibleArea = (width?: number, height?: number) => {
 // moves the canvas to the middle of the area between the side sections, leaving zoom and rotation alone.
 // the view rotates around the canvas center, so the canvas stays centered at any rotation.
 export const centeringCanvas = () => {
-  const canvasSize = projectStore.canvas.size;
+  const { width: canvasW, height: canvasH } = project.canvas.size;
   const sectionBetweenArea = document.getElementById('sections-between-area');
   if (!sectionBetweenArea) return;
   const areaBound = sectionBetweenArea.getBoundingClientRect();
@@ -191,8 +124,8 @@ export const centeringCanvas = () => {
     y: bottomBarEl ? bottomBarEl.scrollHeight : 0,
   });
   setInteractStore('offsetOrigin', {
-    x: areaBound.x + areaBound.width / 2 - (canvasSize.width * zoom) / 2,
-    y: areaBound.height / 2 - (canvasSize.height * zoom) / 2,
+    x: areaBound.x + areaBound.width / 2 - (canvasW * zoom) / 2,
+    y: areaBound.height / 2 - (canvasH * zoom) / 2,
   });
 };
 
@@ -201,7 +134,6 @@ export const setZoom = (zoom: number): boolean => {
   zoom = clipZoom(zoom);
   if (zoom !== interactStore.zoom) {
     setInteractStore('zoom', zoom);
-    coordinateTransform.clearCache();
     return true;
   }
   return false;
@@ -210,7 +142,6 @@ export const setZoom = (zoom: number): boolean => {
 export const setOffset = (offset: { x: number; y: number }) => {
   if (offset.x !== interactStore.offset.x || offset.y !== interactStore.offset.y) {
     setInteractStore('offset', offset);
-    coordinateTransform.clearCache();
   }
 };
 
@@ -229,7 +160,6 @@ export const setRotation = (rotation: number) => {
   const r = normalizeRotation(rotation);
   if (r !== interactStore.rotation) {
     setInteractStore('rotation', r);
-    coordinateTransform.clearCache();
   }
 };
 
@@ -299,21 +229,17 @@ export function rotateInCenter(centerWindowPosition: WindowPos, rotation: number
 
 export const toggleVerticalFlip = () => {
   setInteractStore('verticalFlipped', (v) => !v);
-  coordinateTransform.clearCache();
 };
 
 export const setVerticalFlip = (flipped: boolean) => {
   setInteractStore('verticalFlipped', flipped);
-  coordinateTransform.clearCache();
 };
 
 export const toggleHorizontalFlip = () => {
   setInteractStore('horizontalFlipped', (v) => !v);
-  coordinateTransform.clearCache();
 };
 export const setHorizontalFlip = (flipped: boolean) => {
   setInteractStore('horizontalFlipped', flipped);
-  coordinateTransform.clearCache();
 };
 
 export const resetOrientation = () => {

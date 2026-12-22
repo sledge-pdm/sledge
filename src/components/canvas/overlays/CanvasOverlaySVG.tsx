@@ -1,7 +1,7 @@
-import { maskToSvgPath, RGBAToHex } from '@sledge-pdm/engine';
+import { maskToSvgPath } from '@sledge-pdm/engine';
 import { color } from '@sledge-pdm/ui';
-import createRAF, { targetFPS } from '@solid-primitives/raf';
-import { Component, createEffect, createSignal, For, JSX, onCleanup, onMount, Show } from 'solid-js';
+import { Component, createEffect, createMemo, createSignal, JSX, onCleanup, onMount, Show } from 'solid-js';
+import { canvasSize, project } from '~/engine';
 import { perfCollector } from '~/features/perf';
 import { floatingMoveManager } from '~/features/selection/FloatingMoveManager';
 import { selectionManager, SelectionUpdateType } from '~/features/selection/SelectionManager';
@@ -9,19 +9,18 @@ import {
   getActiveToolCategoryId,
   getCurrentPresetConfig,
   getPresetOf,
+  getSelectedPresetName,
   getToolCategory,
   isToolAllowedInCurrentLayer,
 } from '~/features/tools/ToolController';
-import { LassoSelectionPresetConfig, TOOL_CATEGORIES } from '~/features/tools/Tools';
+import { DEFAULT_PRESET, LassoSelectionPresetConfig, TOOL_CATEGORIES } from '~/features/tools/ToolTypes';
 import { previewMaskManager, PreviewShape } from '~/features/tools/behaviors/draw/PreviewMaskManager';
-import { LassoDisplayMode, LassoSelection } from '~/features/tools/behaviors/selection/lasso/LassoSelection';
+import { getLassoOutlineRev, LassoDisplayMode, LassoSelection } from '~/features/tools/behaviors/selection/lasso/LassoSelection';
 import rawAreaPattern from '~/patterns/SelectionAreaPattern.svg?raw';
-import { interactStore, logStore, toolStore } from '~/stores/EditorStores';
+import { interactStore, toolStore } from '~/stores/EditorStores';
 import { globalConfig } from '~/stores/GlobalStores';
-import { projectStore } from '~/stores/RuntimeProjectStore';
 import '~/styles/selection_animations.css';
 import { PathCmdList } from '~/types/PathCommand';
-import { eventBus, Events } from '~/utils/EventBus';
 
 // raw SVG 文字列から最初の <path .../> だけを抽出（self-closing想定）。失敗時は全体を返す。
 const extractFirstPath = (svg: string) => {
@@ -32,8 +31,8 @@ const areaPatternPath = extractFirstPath(rawAreaPattern);
 
 const CanvasOverlaySVG: Component = () => {
   // 論理キャンバスサイズ (ズーム非適用)
-  const logicalWidth = () => projectStore.canvas.size.width;
-  const logicalHeight = () => projectStore.canvas.size.height;
+  const logicalWidth = () => canvasSize().width;
+  const logicalHeight = () => canvasSize().height;
 
   const [penOutlinePath, setPenOutlinePath] = createSignal('');
   const [penOutlineTransform, setPenOutlineTransform] = createSignal('');
@@ -42,98 +41,138 @@ const CanvasOverlaySVG: Component = () => {
   const [cachedPreview, setCachedPreview] = createSignal<PreviewShape | undefined>(undefined);
   const borderDash = 6;
   const [selectionPath, setSelectionPath] = createSignal<PathCmdList>(new PathCmdList([]));
+  const [selectionOffset, setSelectionOffset] = createSignal({ x: 0, y: 0 });
   const [floatingAreaPath, setFloatingAreaPath] = createSignal<PathCmdList>(new PathCmdList([]));
-  const [selectionChanged, setSelectionChanged] = createSignal(false);
-  const [floatingAreaChanged, setFloatingAreaChanged] = createSignal(false);
-  const [_, startRenderLoop, stopRenderLoop] = createRAF(
-    targetFPS(() => {
-      if (selectionChanged()) {
+  const [floatingOffset, setFloatingOffset] = createSignal({ x: 0, y: 0 });
+
+  let cachedSelectionVersion = -1;
+  let cachedSelectionSizeKey = '';
+  let cachedFloatingMaskRef: Uint8Array | undefined;
+  let cachedFloatingSizeKey = '';
+
+  let selectionDirty = false;
+  let floatingAreaDirty = false;
+  let overlayRafId = 0;
+
+  const scheduleOverlayUpdate = () => {
+    if (overlayRafId !== 0) return;
+    overlayRafId = requestAnimationFrame(() => {
+      overlayRafId = 0;
+      if (selectionDirty) {
+        selectionDirty = false;
         updateSelectionOutline();
-        setSelectionChanged(false);
       }
-      if (floatingAreaChanged()) {
+      if (floatingAreaDirty) {
+        floatingAreaDirty = false;
         updateFloatingAreaOutline();
-        setFloatingAreaChanged(false);
       }
-    }, 60)
-  );
+    });
+  };
 
   const [lassoDisplayMode, setLassoDisplayMode] = createSignal<LassoDisplayMode>('fill');
   const [lassoFillMode, setLassoFillMode] = createSignal<'nonzero' | 'evenodd'>('nonzero');
   const [lassoOutlinePath, setLassoOutlinePath] = createSignal('');
 
   const [patternOffset, setPatternOffset] = createSignal(0);
-  const updatePatternOffset = () => {
-    setPatternOffset((prev) => (prev + 0.3) % 16);
-  };
+  const hasAnimatedOverlay = createMemo(() => selectionPath().getList().length > 0 || floatingAreaPath().getList().length > 0);
+
+  createEffect(() => {
+    if (!hasAnimatedOverlay()) return;
+    const id = setInterval(() => {
+      setPatternOffset((prev) => (prev + 0.3) % 16);
+    }, 30);
+    onCleanup(() => clearInterval(id));
+  });
 
   const onSelectionUpdate = (_e: { type: SelectionUpdateType }) => {
-    setSelectionChanged(true);
+    selectionDirty = true;
+    scheduleOverlayUpdate();
   };
   const updateSelectionOutline = () => {
-    const { width, height } = projectStore.canvas.size;
-    const mask = selectionManager.getSelection()?.getMask();
+    const { width, height } = project.canvas.size;
+    const mask = selectionManager.getSelection();
     const offset = selectionManager.getOffset();
+    setSelectionOffset({ x: offset.x, y: offset.y });
     if (!mask) {
+      cachedSelectionVersion = -1;
+      cachedSelectionSizeKey = '';
       setSelectionPath(new PathCmdList([]));
       return;
     }
-    const pathString = maskToSvgPath(mask, width, height, offset.x, offset.y);
+    const version = selectionManager.getMaskVersion();
+    const sizeKey = `${width}x${height}`;
+    if (version === cachedSelectionVersion && sizeKey === cachedSelectionSizeKey) {
+      return;
+    }
+    cachedSelectionVersion = version;
+    cachedSelectionSizeKey = sizeKey;
+    const pathString = maskToSvgPath(mask, width, height, 0, 0);
     setSelectionPath(PathCmdList.parse(pathString));
   };
 
   const onFloatingAreaUpdate = () => {
-    setFloatingAreaChanged(true);
+    floatingAreaDirty = true;
+    scheduleOverlayUpdate();
   };
   const updateFloatingAreaOutline = () => {
-    const { width, height } = projectStore.canvas.size;
-    const mask = floatingMoveManager.getFloatingArea()?.getMask();
+    const { width, height } = project.canvas.size;
+    const mask = floatingMoveManager.getFloatingMask();
     const offset = floatingMoveManager.getOffset() ?? { x: 0, y: 0 };
+    setFloatingOffset({ x: offset.x, y: offset.y });
     if (!mask) {
+      cachedFloatingMaskRef = undefined;
+      cachedFloatingSizeKey = '';
       setFloatingAreaPath(new PathCmdList([]));
       return;
     }
-    const pathString = maskToSvgPath(mask, width, height, offset.x, offset.y);
+    const sizeKey = `${width}x${height}`;
+    if (mask === cachedFloatingMaskRef && sizeKey === cachedFloatingSizeKey) {
+      return;
+    }
+    cachedFloatingMaskRef = mask;
+    cachedFloatingSizeKey = sizeKey;
+    const pathString = maskToSvgPath(mask, width, height, 0, 0);
     setFloatingAreaPath(PathCmdList.parse(pathString));
   };
 
-  const handleLassoUpdate = ((e: Events['selection:updateLassoOutline']) => {
-    if (toolStore.activeToolCategory === TOOL_CATEGORIES.LASSO_SELECTION) {
-      const lassoTool = getToolCategory(TOOL_CATEGORIES.LASSO_SELECTION).behavior as LassoSelection;
-      const preset = getPresetOf(
-        TOOL_CATEGORIES.LASSO_SELECTION,
-        toolStore.tools.lassoSelection.presets?.selected ?? 'default'
-      ) as LassoSelectionPresetConfig;
-      const displayMode = lassoTool.getDisplayMode(preset);
-      const lassoFillMode = preset.fillMode;
-      setLassoFillMode(lassoFillMode ?? 'nonzero');
-      setLassoDisplayMode(displayMode);
-      if (displayMode === 'fill') return;
-      const path = lassoTool.getPath();
-      setLassoOutlinePath(path.toString());
+  createEffect(() => {
+    getLassoOutlineRev();
+    if (toolStore.activeToolCategory !== TOOL_CATEGORIES.LASSO_SELECTION) {
+      setLassoOutlinePath('');
+      return;
     }
-  }) as (e: Events['selection:updateLassoOutline']) => void;
+    const lassoTool = getToolCategory(TOOL_CATEGORIES.LASSO_SELECTION).behavior as LassoSelection;
+    const preset = getPresetOf(
+      TOOL_CATEGORIES.LASSO_SELECTION,
+      getSelectedPresetName(TOOL_CATEGORIES.LASSO_SELECTION) ?? DEFAULT_PRESET
+    ) as LassoSelectionPresetConfig;
+    const displayMode = lassoTool.getDisplayMode(preset);
+    setLassoFillMode(preset.fillMode ?? 'nonzero');
+    setLassoDisplayMode(displayMode);
+    if (displayMode === 'fill') {
+      setLassoOutlinePath('');
+      return;
+    }
+    setLassoOutlinePath(lassoTool.getPath());
+  });
 
-  let selectionUnsubscribe: () => void | undefined;
-  let floatingMoveUnsubscribe: () => void | undefined;
-  let updatePatternInterval: NodeJS.Timeout | undefined;
+  let selectionUnsubscribe: (() => void) | undefined;
+  let floatingMoveUnsubscribe: (() => void) | undefined;
 
   onMount(() => {
-    startRenderLoop();
     selectionUnsubscribe = selectionManager.subscribe(onSelectionUpdate);
     floatingMoveUnsubscribe = floatingMoveManager.subscribe(onFloatingAreaUpdate);
-    eventBus.on('selection:updateLassoOutline', handleLassoUpdate);
-    setSelectionChanged(true);
-
-    updatePatternInterval = setInterval(updatePatternOffset, 30);
+    selectionDirty = true;
+    scheduleOverlayUpdate();
   });
 
   onCleanup(() => {
     selectionUnsubscribe?.();
     floatingMoveUnsubscribe?.();
-    eventBus.off('selection:updateLassoOutline', handleLassoUpdate);
-    stopRenderLoop();
-    clearInterval(updatePatternInterval);
+    if (overlayRafId !== 0) {
+      cancelAnimationFrame(overlayRafId);
+      overlayRafId = 0;
+    }
   });
 
   createEffect(() => {
@@ -144,11 +183,7 @@ const CanvasOverlaySVG: Component = () => {
 
     const preview = previewMaskManager.get(shape, size);
     setCachedPreview(preview);
-    if (!preview) {
-      setCachedLocalPath(undefined);
-      return;
-    }
-    setCachedLocalPath(PathCmdList.parse(preview.svgPath));
+    setCachedLocalPath(preview?.pathCmds);
   });
 
   // Rebuild pen outline path string only when brush shape/size or zoom changes
@@ -252,12 +287,6 @@ const CanvasOverlaySVG: Component = () => {
                 <g innerHTML={areaPatternPath} />
               </pattern>
             </defs>
-            <defs>
-              <pattern id='area-pattern' x={0} y={0} width='32' height='32' patternUnits='userSpaceOnUse' patternContentUnits='userSpaceOnUse'>
-                <rect x={0} y={0} width='32' height='32' fill={color.selectionFill} />
-                <g innerHTML={areaPatternPath} />
-              </pattern>
-            </defs>
 
             <path
               d={lassoOutlinePath()}
@@ -284,21 +313,6 @@ const CanvasOverlaySVG: Component = () => {
               pointer-events='none'
             />
 
-            {/* Debug points */}
-            <For each={logStore.canvasDebugPoints}>
-              {(p) => (
-                <circle
-                  r={3}
-                  cx={p.x * interactStore.zoom}
-                  cy={p.y * interactStore.zoom}
-                  fill={`#${RGBAToHex(p.color)}`}
-                  stroke='none'
-                  vector-effect='non-scaling-stroke'
-                  pointer-events='none'
-                />
-              )}
-            </For>
-
             {/* ペン形状と選択範囲はリサイズ中は表示しない */}
             <Show when={interactStore.isCanvasSizeFrameMode === false}>
               {/* Pen hover preview */}
@@ -320,6 +334,7 @@ const CanvasOverlaySVG: Component = () => {
               <path
                 id='selection-outline'
                 d={selectionPath().toString(interactStore.zoom)}
+                transform={`translate(${selectionOffset().x * interactStore.zoom} ${selectionOffset().y * interactStore.zoom})`}
                 fill='url(#area-pattern-animate)'
                 fill-rule='evenodd'
                 clip-rule='evenodd'
@@ -335,6 +350,7 @@ const CanvasOverlaySVG: Component = () => {
               <path
                 id='floating-area-outline'
                 d={floatingAreaPath().toString(interactStore.zoom)}
+                transform={`translate(${floatingOffset().x * interactStore.zoom} ${floatingOffset().y * interactStore.zoom})`}
                 fill='url(#area-pattern-animate)'
                 fill-rule='evenodd'
                 clip-rule='evenodd'

@@ -1,14 +1,17 @@
 import { fillLassoSelection } from '@sledge-pdm/engine';
+import { createSignal } from 'solid-js';
+import { project } from '~/engine';
 import { logSystemWarn } from '~/features/log/service';
 import { selectionManager } from '~/features/selection/SelectionManager';
-import SelectionMask from '~/features/selection/SelectionMask';
 import { SelectionBase } from '~/features/tools/behaviors/selection/SelectionBase';
 import { ToolArgs } from '~/features/tools/behaviors/ToolBehavior';
 import { getPresetOf } from '~/features/tools/ToolController';
 import { LassoSelectionPresetConfig, TOOL_CATEGORIES } from '~/features/tools/ToolTypes';
 import { SelectionEditMode } from '~/stores/editor/InteractStore';
-import { projectStore } from '~/stores/RuntimeProjectStore';
-import { eventBus } from '~/utils/EventBus';
+
+const [lassoOutlineRev, setLassoOutlineRev] = createSignal(0);
+export const getLassoOutlineRev = lassoOutlineRev;
+const notifyLassoOutlineUpdated = () => setLassoOutlineRev((v) => v + 1);
 
 export type LassoDisplayMode = 'fill' | 'outline';
 export class LassoSelection extends SelectionBase {
@@ -26,12 +29,14 @@ export class LassoSelection extends SelectionBase {
   private points: number[] = [];
   private lastUpdateTime = 0;
   private baseMaskSnapshot: Uint8Array | undefined;
+  private scratchMask: Uint8Array | undefined;
   private canvasWidth = 0;
   private canvasHeight = 0;
   private readonly UPDATE_INTERVAL = 16; // 60fps相当
 
-  getDisplayMode(preset: LassoSelectionPresetConfig): LassoDisplayMode {
-    if (projectStore.canvas.size.width * projectStore.canvas.size.height <= 1024 * 1024) return 'fill';
+  getDisplayMode(_preset?: LassoSelectionPresetConfig): LassoDisplayMode {
+    const { width, height } = project.canvas.size;
+    if (width * height <= 1024 * 1024) return 'fill';
 
     return 'outline';
   }
@@ -47,7 +52,6 @@ export class LassoSelection extends SelectionBase {
     for (let i = 2; i < this.points.length; i += 2) {
       path += ` L ${this.points[i]} ${this.points[i + 1]}`;
     }
-    // ポリゴンを閉じる
     if (this.points.length >= 6) {
       path += ' Z';
     }
@@ -73,7 +77,6 @@ export class LassoSelection extends SelectionBase {
       maxY = Math.max(maxY, y);
     }
 
-    // パディングを追加してバウンディングボックスを拡張
     const x = Math.floor(minX) - padding;
     const y = Math.floor(minY) - padding;
     const width = Math.ceil(maxX) - Math.floor(minX) + padding * 2;
@@ -87,13 +90,11 @@ export class LassoSelection extends SelectionBase {
 
     const bbox = this.calculateBoundingBox(this.points);
 
-    // バウンディングボックスをキャンバス範囲内に制限
     const clampedX = Math.max(0, Math.min(bbox.x, canvasW - 1));
     const clampedY = Math.max(0, Math.min(bbox.y, canvasH - 1));
     const clampedWidth = Math.min(bbox.width, canvasW - clampedX);
     const clampedHeight = Math.min(bbox.height, canvasH - clampedY);
 
-    // 新しいバウンディングボックスまたはサイズが変わった場合はマスクを再作成
     if (
       this.previewFragment.x !== clampedX ||
       this.previewFragment.y !== clampedY ||
@@ -108,68 +109,62 @@ export class LassoSelection extends SelectionBase {
         height: clampedHeight,
       };
     } else {
-      // 同じサイズの場合はクリアのみ
       this.previewFragment.partialMask.fill(0);
     }
 
-    // 座標をローカル座標系に変換
-    const localPoints = [];
+    const localPoints = new Float32Array(this.points.length);
     for (let i = 0; i < this.points.length; i += 2) {
-      localPoints.push(this.points[i] - clampedX, this.points[i + 1] - clampedY);
+      localPoints[i] = this.points[i] - clampedX;
+      localPoints[i + 1] = this.points[i + 1] - clampedY;
     }
 
     try {
-      fillLassoSelection(this.previewFragment.partialMask, clampedWidth, clampedHeight, new Float32Array(localPoints), mode);
+      fillLassoSelection(this.previewFragment.partialMask, clampedWidth, clampedHeight, localPoints, mode);
     } catch (error) {
       logSystemWarn('Lasso selection fill call failed.', { label: 'LassoSelection', details: [error] });
     }
   }
 
   private applyPreviewToFront(mode: SelectionEditMode) {
-    if (!this.previewFragment) return;
+    if (!this.previewFragment || !this.scratchMask) return;
     if (this.canvasWidth === 0 || this.canvasHeight === 0) return;
 
-    let base: Uint8Array;
-    if (mode === 'replace') {
-      base = new Uint8Array(this.canvasWidth * this.canvasHeight);
+    const mask = this.scratchMask;
+    if (mode !== 'replace' && this.baseMaskSnapshot) {
+      mask.set(this.baseMaskSnapshot);
     } else {
-      base = new Uint8Array(this.canvasWidth * this.canvasHeight);
-      if (this.baseMaskSnapshot) base.set(this.baseMaskSnapshot);
+      mask.fill(0);
     }
 
     const { partialMask, x, y, width, height } = this.previewFragment;
+    const writeValue: 0 | 1 = mode === 'subtract' ? 0 : 1;
     for (let py = 0; py < height; py++) {
       const dstRow = (y + py) * this.canvasWidth + x;
       const srcRow = py * width;
       for (let px = 0; px < width; px++) {
-        if (partialMask[srcRow + px] === 0) continue;
-        const idx = dstRow + px;
-        if (mode === 'subtract') {
-          base[idx] = 0;
-        } else {
-          base[idx] = 1;
+        if (partialMask[srcRow + px] !== 0) {
+          mask[dstRow + px] = writeValue;
         }
       }
     }
 
-    const front = new SelectionMask(this.canvasWidth, this.canvasHeight);
-    front.setMask(base);
-    selectionManager.setFront(front);
+    selectionManager.setFront(mask);
   }
 
   protected onStartSelection(args: ToolArgs, mode: SelectionEditMode) {
     this.startPosition = args.position;
-    const back = selectionManager.getBack();
-    this.canvasWidth = back?.getWidth() ?? projectStore.canvas.size.width ?? 0;
-    this.canvasHeight = back?.getHeight() ?? projectStore.canvas.size.height ?? 0;
-    this.baseMaskSnapshot = back ? new Uint8Array(back.getMask()) : undefined;
-    if (this.canvasWidth === 0 || this.canvasHeight === 0) return;
+    const { width, height } = project.canvas.size;
+    this.canvasWidth = width;
+    this.canvasHeight = height;
+    if (width === 0 || height === 0) return;
 
-    // 座標追跡を初期化
+    const back = selectionManager.getBack();
+    this.baseMaskSnapshot = back && back.length === width * height ? new Uint8Array(back) : undefined;
+    this.scratchMask = new Uint8Array(width * height);
+
     this.points = [args.position.x, args.position.y];
     this.lastUpdateTime = performance.now();
 
-    // 初期状態では1点のみなので、小さな初期バウンディングボックスを作成
     this.previewFragment = {
       partialMask: new Uint8Array(1),
       x: Math.floor(args.position.x),
@@ -183,26 +178,23 @@ export class LassoSelection extends SelectionBase {
     if (displayMode === 'fill') {
       this.applyPreviewToFront(mode);
     } else {
-      eventBus.emit('selection:updateLassoOutline', {});
+      notifyLassoOutlineUpdated();
     }
   }
 
   protected onMoveSelection(args: ToolArgs, mode: SelectionEditMode) {
     if (!this.previewFragment) return;
 
-    // フレームレート制限による最適化
     const currentTime = performance.now();
     if (currentTime - this.lastUpdateTime < this.UPDATE_INTERVAL) {
       return;
     }
     this.lastUpdateTime = currentTime;
 
-    // 新しい点を追加（距離チェックによる間引き）
     const lastX = this.points[this.points.length - 2];
     const lastY = this.points[this.points.length - 1];
-    const distance = Math.sqrt(Math.pow(args.position.x - lastX, 2) + Math.pow(args.position.y - lastY, 2));
+    const distance = Math.hypot(args.position.x - lastX, args.position.y - lastY);
 
-    // 最小距離フィルタ（1ピクセル未満の移動は無視）
     if (distance >= 1.0) {
       this.points.push(args.position.x, args.position.y);
     }
@@ -211,54 +203,53 @@ export class LassoSelection extends SelectionBase {
     const displayMode = this.getDisplayMode(preset);
     const fillMode = preset.fillMode ?? 'nonzero';
     if (displayMode === 'fill') {
-      // 最低3点必要（線分を作るため）
       if (this.points.length >= 6) {
-        this.updatePartialMask(projectStore.canvas.size.width, projectStore.canvas.size.height, fillMode);
+        const { width, height } = project.canvas.size;
+        this.updatePartialMask(width, height, fillMode);
       }
 
       this.applyPreviewToFront(mode);
     } else {
-      eventBus.emit('selection:updateLassoOutline', {});
+      notifyLassoOutlineUpdated();
     }
   }
 
   protected onEndSelection(args: ToolArgs, mode: SelectionEditMode) {
     if (!this.previewFragment) return;
 
-    // 最終的なマスクを生成（ポリゴンを閉じるため）
     if (this.points.length >= 6) {
-      // 最後の点が開始点と異なる場合は開始点を追加してポリゴンを閉じる
       const startX = this.points[0];
       const startY = this.points[1];
       const lastX = this.points[this.points.length - 2];
       const lastY = this.points[this.points.length - 1];
 
-      const distance = Math.sqrt(Math.pow(startX - lastX, 2) + Math.pow(startY - lastY, 2));
-
+      const distance = Math.hypot(startX - lastX, startY - lastY);
       if (distance > 2.0) {
         this.points.push(startX, startY);
       }
 
       const preset = getPresetOf(TOOL_CATEGORIES.LASSO_SELECTION, args.presetName ?? 'default') as LassoSelectionPresetConfig;
       const fillMode = preset.fillMode ?? 'nonzero';
-      // 最終マスクを生成
-      this.updatePartialMask(projectStore.canvas.size.width, projectStore.canvas.size.height, fillMode);
+      const { width, height } = project.canvas.size;
+      this.updatePartialMask(width, height, fillMode);
     }
 
     this.points = [];
-    eventBus.emit('selection:updateLassoOutline', {});
+    notifyLassoOutlineUpdated();
 
     this.applyPreviewToFront(mode);
     selectionManager.commitFrontToBack({ label: 'selection change' });
     this.baseMaskSnapshot = undefined;
+    this.scratchMask = undefined;
     this.previewFragment = undefined;
   }
 
-  protected onCancelSelection(_args: ToolArgs, mode: SelectionEditMode) {
-    // 座標をクリア
+  protected onCancelSelection(_args: ToolArgs, _mode: SelectionEditMode) {
     this.points = [];
+    notifyLassoOutlineUpdated();
     selectionManager.clearFront();
     this.baseMaskSnapshot = undefined;
+    this.scratchMask = undefined;
     this.previewFragment = undefined;
   }
 }

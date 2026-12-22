@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { getActiveStroke, project } from '~/engine';
-import { historyManager } from '~/features/history';
-import { setToolStore, toolStore } from '~/stores/EditorStores';
+import { PenTool } from '~/features/tools/behaviors/draw/pen/PenTool';
+import { TOOL_CATEGORIES } from '~/features/tools/ToolTypes';
+import { setToolStore } from '~/stores/EditorStores';
 import { setGlobalConfig } from '~/stores/GlobalStores';
 import { disposeWebGLCanvas } from '../../../../../../support/e2e';
 import { buildLayer, registerLayers, resetStore, setupWebGL } from '../../../../history/helpers';
@@ -31,13 +32,13 @@ describe('EraserTool (e2e)', () => {
     document.body.innerHTML = '';
     canvas = setupWebGL();
     resetStore([buildLayer('layer-1')], { width: 5, height: 5 });
-    historyManager.clearHistory();
+    project.history.clear();
     setGlobalConfig('editor', 'useRawMove', false);
-    setToolStore('tools', 'eraser', 'presets', 'options', 'default', { size: 1, shape: 'circle' });
+    setToolStore('presets', 'eraser', 'options', 'default', { size: 1, shape: 'circle' });
   });
 
   afterEach(() => {
-    historyManager.clearHistory();
+    project.history.clear();
     disposeWebGLCanvas();
     canvas.remove();
   });
@@ -51,12 +52,7 @@ describe('EraserTool (e2e)', () => {
       filled[i * 4 + 3] = 255;
     }
     registerLayers([buildLayer('layer-1')], 5, 5, filled);
-    const ToolCtor = toolStore.tools.eraser.behavior.constructor as new () => {
-      onStart: (args: any) => { shouldUpdate: boolean };
-      onMove: (args: any) => { shouldUpdate: boolean };
-      onEnd: (args: any) => { shouldUpdate: boolean };
-    };
-    const tool = new ToolCtor();
+    const tool = new PenTool(TOOL_CATEGORIES.ERASER, true);
     const before = countOpaquePixels('layer-1', 5, 5);
 
     const start = tool.onStart(args(1, 1));
@@ -68,7 +64,7 @@ describe('EraserTool (e2e)', () => {
     expect(move).toEqual({ shouldUpdate: true });
     expect(end).toEqual({ shouldUpdate: true });
     expect(after).toBeLessThan(before);
-    expect(historyManager.canUndo()).toBe(true);
+    expect(project.history.canUndo).toBe(true);
   });
 
   it('supports raw move drawing path when useRawMove is enabled', () => {
@@ -78,13 +74,7 @@ describe('EraserTool (e2e)', () => {
     }
     registerLayers([buildLayer('layer-1')], 5, 5, filled);
     setGlobalConfig('editor', 'useRawMove', true);
-    const ToolCtor = toolStore.tools.eraser.behavior.constructor as new () => {
-      onStart: (args: any) => { shouldUpdate: boolean };
-      onMove: (args: any) => { shouldUpdate: boolean };
-      onRawMove: (args: any) => { shouldUpdate: boolean };
-      onEnd: (args: any) => { shouldUpdate: boolean };
-    };
-    const tool = new ToolCtor();
+    const tool = new PenTool(TOOL_CATEGORIES.ERASER, true);
     const before = countOpaquePixels('layer-1', 5, 5);
 
     const start = tool.onStart(args(1, 1));
@@ -104,13 +94,9 @@ describe('EraserTool (e2e)', () => {
     const filled = new Uint8ClampedArray(5 * 5 * 4);
     filled.fill(255);
     registerLayers([buildLayer('layer-1')], 5, 5, filled);
-    historyManager.clearHistory();
+    project.history.clear();
 
-    const ToolCtor = toolStore.tools.eraser.behavior.constructor as new () => {
-      onStart: (args: any) => { shouldUpdate: boolean };
-      onCancel: (args: any) => { shouldUpdate: boolean };
-    };
-    const tool = new ToolCtor();
+    const tool = new PenTool(TOOL_CATEGORIES.ERASER, true);
 
     tool.onStart(args(2, 2));
     expect(getActiveStroke()?.kind).toBe('stroke');
@@ -120,6 +106,6 @@ describe('EraserTool (e2e)', () => {
     expect(canceled).toEqual({ shouldUpdate: true });
     expect(getActiveStroke()).toBeNull();
     expect(countOpaquePixels('layer-1', 5, 5)).toBe(5 * 5);
-    expect(historyManager.canUndo()).toBe(false);
+    expect(project.history.canUndo).toBe(false);
   });
 });

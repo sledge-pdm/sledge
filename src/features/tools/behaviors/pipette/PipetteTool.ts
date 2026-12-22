@@ -1,6 +1,6 @@
 import { isTransparent, RGBA, RGBAToHex, transparent } from '@sledge-pdm/engine';
 import { project } from '~/engine';
-import { currentColor, registerColorChange, setCurrentColor } from '~/features/color';
+import { commitColorChange } from '~/features/color';
 import { logUserInfo } from '~/features/log/service';
 import {
   completeColorSelectionPipette,
@@ -57,8 +57,7 @@ export class PipetteTool implements ToolBehavior {
 
     if (!isTransparent(this.color)) {
       const sampledColor: RGBA = [this.color[0], this.color[1], this.color[2], this.color[3]];
-      registerColorChange(currentColor(), sampledColor);
-      setCurrentColor(sampledColor);
+      commitColorChange(sampledColor);
       const includeAlpha = sampledColor[3] !== 255;
       const hex = RGBAToHex(sampledColor, { excludeAlpha: !includeAlpha });
       logUserInfo(`Pipette #${hex}`);

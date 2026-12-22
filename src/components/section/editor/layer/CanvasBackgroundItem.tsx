@@ -1,8 +1,8 @@
 import { rgbaEqual, RGBAToHex } from '@sledge-pdm/engine';
 import { color, ColorBox, Dropdown, spacing, text } from '@sledge-pdm/ui';
 import { batch, Component, createEffect, createMemo, createSignal, untrack } from 'solid-js';
+import { canvasBackground } from '~/engine';
 import { backgroundModeToRgba, rgbaToBackgroundMode, setCanvasBackground, type BackgroundMode } from '~/features/layer';
-import { projectStore } from '~/stores/RuntimeProjectStore';
 import { flexRow } from '~/styles/styles';
 
 const backgroundModeOptions = [
@@ -14,7 +14,7 @@ const backgroundModeOptions = [
 
 const CanvasBackgroundItem: Component = () => {
   let colorInput: HTMLInputElement | undefined;
-  const background = () => projectStore.canvas.background;
+  const background = () => canvasBackground();
   const [customSelected, setCustomSelected] = createSignal(false);
   const [customColor, setCustomColor] = createSignal('#FFFFFF');
 

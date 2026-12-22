@@ -14,22 +14,15 @@ export const getPaletteColor = (type: PaletteType) => {
 };
 
 export const setCurrentColor = (color: RGBA) => {
-  const result = setColorStore('palettes', colorStore.currentPalette, color);
-  return result;
+  return setColorStore('palettes', colorStore.currentPalette, color);
 };
+
 export const setPaletteColor = (palette: PaletteType, color: RGBA) => {
   return setColorStore('palettes', palette, color);
 };
 
 export const selectPalette = (palette: PaletteType) => {
   return setColorStore('currentPalette', palette);
-};
-
-export const getCurrentSwatch = () => {
-  return colorStore.swatches.find((swatch) => swatch.name === colorStore.currentSwatchName);
-};
-export const setCurrentSwatch = (swatchName: string) => {
-  return setColorStore('currentSwatchName', swatchName);
 };
 
 export const getColorHistory = () => {

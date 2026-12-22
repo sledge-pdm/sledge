@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { project } from '~/engine';
 import { selectionManager } from '~/features/selection/SelectionManager';
-import SelectionMask from '~/features/selection/SelectionMask';
 
 describe('SelectionManager', () => {
   beforeEach(() => {
@@ -27,23 +26,22 @@ describe('SelectionManager', () => {
 
     selectionManager.commitOffset();
 
-    const moved = selectionManager.getBack();
-    const raw = moved?.getMask();
+    const raw = selectionManager.getBack();
     expect(raw?.[0 * 3 + 2]).toBe(1);
     expect(project.selection.getBinaryMask()?.[0 * 3 + 2]).toBe(1);
     expect(selectionManager.getOffset()).toEqual({ x: 0, y: 0 });
   });
 
-  it('applyFrontToBack commits preview selection to project.selection', () => {
+  it('commitFrontToBack commits preview selection to project.selection', () => {
     project.io.initNew({ width: 3, height: 3 });
     const front = buildMask(3, 3, [{ x: 2, y: 2 }]);
     selectionManager.setFront(front);
 
-    selectionManager.applyFrontToBack();
+    selectionManager.commitFrontToBack({ label: 'select' });
 
     expect(selectionManager.getFront()).toBeUndefined();
-    expect(selectionManager.getBack()?.getMask()).toEqual(front.getMask());
-    expect(selectionManager.getBoundBox()).toEqual({ left: 2, top: 2, right: 2, bottom: 2 });
+    expect(selectionManager.getBack()).toEqual(front);
+    expect(selectionManager.getBounds()).toEqual({ x: 2, y: 2, width: 1, height: 1 });
   });
 
   it('reflects direct project.selection mutations and history undo/redo as single source of truth', () => {
@@ -52,18 +50,18 @@ describe('SelectionManager', () => {
     project.selection.set(mask, { register: true, label: 'select' });
 
     expect(selectionManager.hasSelection()).toBe(true);
-    expect(selectionManager.getBoundBox()).toEqual({ left: 2, top: 1, right: 2, bottom: 1 });
+    expect(selectionManager.getBounds()).toEqual({ x: 2, y: 1, width: 1, height: 1 });
 
     project.selection.invert({ register: true });
-    expect(selectionManager.getBack()?.get({ x: 2, y: 1 })).toBe(0);
-    expect(selectionManager.getBack()?.get({ x: 0, y: 0 })).toBe(1);
+    expect(selectionManager.getBack()?.[1 * 4 + 2]).toBe(0);
+    expect(selectionManager.getBack()?.[0]).toBe(1);
 
     project.history.undo();
-    expect(selectionManager.getBack()?.get({ x: 2, y: 1 })).toBe(1);
-    expect(selectionManager.getBack()?.get({ x: 0, y: 0 })).toBe(0);
+    expect(selectionManager.getBack()?.[1 * 4 + 2]).toBe(1);
+    expect(selectionManager.getBack()?.[0]).toBe(0);
   });
 
-  it('clearFront, clearBack and clearAll clear selection state', () => {
+  it('clearFront and clearAll clear selection state', () => {
     project.io.initNew({ width: 2, height: 2 });
     const back = buildMask(2, 2, [{ x: 0, y: 0 }]);
     const front = buildMask(2, 2, [{ x: 1, y: 1 }]);
@@ -73,24 +71,20 @@ describe('SelectionManager', () => {
 
     selectionManager.clearFront();
     expect(selectionManager.getFront()).toBeUndefined();
-    expect(selectionManager.getBack()?.getMask()).toEqual(back.getMask());
+    expect(selectionManager.getBack()).toEqual(back);
     expect(selectionManager.getOffset()).toEqual({ x: 0, y: 0 });
 
-    selectionManager.clearBack();
-    expect(selectionManager.getBack()).toBeUndefined();
-    expect(project.selection.hasSelection).toBe(false);
-
-    selectionManager.setBack(back);
     selectionManager.clearAll();
     expect(selectionManager.getBack()).toBeUndefined();
     expect(selectionManager.getFront()).toBeUndefined();
+    expect(project.selection.hasSelection).toBe(false);
   });
 });
 
-function buildMask(width: number, height: number, points: Array<{ x: number; y: number }>) {
-  const mask = new SelectionMask(width, height);
+function buildMask(width: number, height: number, points: Array<{ x: number; y: number }>): Uint8Array {
+  const mask = new Uint8Array(width * height);
   for (const p of points) {
-    mask.setFlag(p, 1);
+    mask[p.y * width + p.x] = 1;
   }
   return mask;
 }

@@ -6,48 +6,38 @@ const root = css`
   position: fixed;
   top: 0;
   left: 0;
-  margin-top: -5.5px;
-  margin-left: -5.5px;
-  width: 11px;
-  height: 11px;
   touch-action: none;
   pointer-events: none;
 `;
 
-const horizontalBar = css`
+const bar = css`
   display: block;
   position: absolute;
-  width: 11px;
-  height: 1px;
-  top: 5.5px;
-  left: 0.5px;
-  backdrop-filter: invert();
-`;
-
-const verticalBar = css`
-  display: block;
-  position: absolute;
-  width: 1px;
-  height: 11px;
-  top: 0.5px;
-  left: 5.5px;
   backdrop-filter: invert();
 `;
 
 interface Props {
   mousePos: Vec2;
+  size?: number;
 }
 
-const CrossCursor: Component<Props> = (props: Props) => {
+const CrossCursor: Component<Props> = (props) => {
+  const size = () => props.size ?? 11;
+  const half = () => size() / 2;
+
   return (
     <div
       class={root}
       style={{
+        'margin-top': `-${half()}px`,
+        'margin-left': `-${half()}px`,
+        width: `${size()}px`,
+        height: `${size()}px`,
         translate: `${props.mousePos.x}px ${props.mousePos.y}px`,
       }}
     >
-      <div class={horizontalBar} />
-      <div class={verticalBar} />
+      <div class={bar} style={{ width: `${size()}px`, height: '1px', top: `${half()}px`, left: '0.5px' }} />
+      <div class={bar} style={{ width: '1px', height: `${size()}px`, top: '0.5px', left: `${half()}px` }} />
     </div>
   );
 };

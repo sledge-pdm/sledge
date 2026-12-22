@@ -1,7 +1,7 @@
-export { hideImage, insertImage, removeImage, showImage, updateImage, type UpdateImageOptions } from './actions';
-export { clearImageBlobUrls, getImageBlobUrl, removeImageBlobUrl } from './blobManager';
+export { insertImage, removeImage, updateImage, type UpdateImageOptions } from './actions';
+export { clearImageBlobUrls, getImageBlobUrl } from './blobManager';
 export { buildImageContextMenu, type BuildImageContextMenuOptions } from './contextMenu';
-export { addImagesFromFiles, addImagesFromLocal, addImagesFromRawBuffer, importImagesFromDialog } from './importActions';
+export { addImagesFromFiles, addImagesFromLocal, importImagesFromDialog, openImageImportDialog } from './importActions';
 export {
   cloneImageItem,
   createImagePayloadFromFile,

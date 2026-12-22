@@ -1,10 +1,8 @@
 import { BlendMode } from '@sledge-pdm/engine';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { project } from '~/engine';
-import { historyManager } from '~/features/history';
 import { clearLayersFromUser, removeLayersFromUser, setActiveLayerId } from '~/features/layer/service';
 import { setGlobalConfig } from '~/stores/GlobalStores';
-import { projectStore } from '~/stores/RuntimeProjectStore';
 import { setPlatform } from '~/utils/platform';
 import { TestMockPlatform } from '~/utils/platform/TestMockPlatform';
 
@@ -30,7 +28,7 @@ describe('layer service user operations', () => {
     setGlobalConfig('editor', 'requireConfirmBeforeLayerRemove', true);
     setGlobalConfig('editor', 'requireConfirmBeforeLayerClear', true);
 
-    historyManager.clearHistory();
+    project.history.clear();
   });
 
   it('removeLayersFromUser does nothing when no target exists', async () => {
@@ -38,7 +36,7 @@ describe('layer service user operations', () => {
 
     await removeLayersFromUser([]);
 
-    expect(projectStore.layers.layers.map((item) => item.id)).toEqual(['l1', 'l2', 'l3']);
+    expect(project.layers.list.map((item) => item.id)).toEqual(['l1', 'l2', 'l3']);
   });
 
   it('removeLayersFromUser rejects removing all layers', async () => {
@@ -46,7 +44,7 @@ describe('layer service user operations', () => {
 
     await removeLayersFromUser();
 
-    expect(projectStore.layers.layers.map((item) => item.id)).toEqual(['l1', 'l2', 'l3']);
+    expect(project.layers.list.map((item) => item.id)).toEqual(['l1', 'l2', 'l3']);
   });
 
   it('removeLayersFromUser respects confirmation result and leaves selection when cancelled', async () => {
@@ -55,9 +53,9 @@ describe('layer service user operations', () => {
 
     await removeLayersFromUser();
 
-    expect(projectStore.layers.layers.map((item) => item.id)).toEqual(['l1', 'l2', 'l3']);
-    expect(projectStore.layers.state.selectionEnabled).toBe(true);
-    expect(Array.from(projectStore.layers.state.selected)).toEqual(['l1', 'l2']);
+    expect(project.layers.list.map((item) => item.id)).toEqual(['l1', 'l2', 'l3']);
+    expect(project.layers.selectionEnabled).toBe(true);
+    expect(Array.from(project.layers.selectedIds)).toEqual(['l1', 'l2']);
   });
 
   it('removeLayersFromUser removes targets and resets selection', async () => {
@@ -66,9 +64,9 @@ describe('layer service user operations', () => {
 
     await removeLayersFromUser();
 
-    expect(projectStore.layers.layers.map((item) => item.id)).toEqual(['l3']);
-    expect(projectStore.layers.state.selectionEnabled).toBe(false);
-    expect(Array.from(projectStore.layers.state.selected)).toEqual([]);
+    expect(project.layers.list.map((item) => item.id)).toEqual(['l3']);
+    expect(project.layers.selectionEnabled).toBe(false);
+    expect(Array.from(project.layers.selectedIds)).toEqual([]);
   });
 
   it('clearLayersFromUser keeps state when confirmation is cancelled', async () => {
@@ -77,20 +75,20 @@ describe('layer service user operations', () => {
 
     await clearLayersFromUser();
 
-    expect(projectStore.layers.layers.map((item) => item.id)).toEqual(['l1', 'l2', 'l3']);
-    expect(projectStore.layers.state.selectionEnabled).toBe(true);
-    expect(Array.from(projectStore.layers.state.selected)).toEqual(['l1', 'l2']);
+    expect(project.layers.list.map((item) => item.id)).toEqual(['l1', 'l2', 'l3']);
+    expect(project.layers.selectionEnabled).toBe(true);
+    expect(Array.from(project.layers.selectedIds)).toEqual(['l1', 'l2']);
   });
 
   it('setActiveLayerId blocks switching to hidden layer', () => {
     setActiveLayerId('l3');
 
-    expect(projectStore.layers.state.activeLayerId).toBe('l1');
+    expect(project.layers.activeId).toBe('l1');
   });
 
   it('setActiveLayerId switches to visible layer', () => {
     setActiveLayerId('l2');
 
-    expect(projectStore.layers.state.activeLayerId).toBe('l2');
+    expect(project.layers.activeId).toBe('l2');
   });
 });

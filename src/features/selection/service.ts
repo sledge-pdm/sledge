@@ -1,44 +1,19 @@
-import { Vec2 } from '@sledge-pdm/engine';
+import { type Rect2D, type Vec2 } from '@sledge-pdm/engine';
 import { project } from '~/engine';
-import { activeLayer } from '~/features/layer';
 import { logUserInfo } from '~/features/log/service';
 import { floatingMoveManager } from '~/features/selection/FloatingMoveManager';
 import { selectionManager } from '~/features/selection/SelectionManager';
-import { toolStore } from '~/stores/EditorStores';
-import { projectStore } from '~/stores/RuntimeProjectStore';
-import { requestCanvasRender } from '~/webgl/service';
-import { computeMaskBBox, extractSelectionBufferFromMask } from './selectionBuffer';
-
-export function isDrawingAllowed(pos: Vec2, checkState?: boolean): boolean {
-  const limitMode = toolStore.selectionLimitMode;
-  if (checkState) {
-    if (limitMode === 'none') {
-      return true;
-    }
-    if (!selectionManager.hasSelection()) {
-      return true;
-    }
-  }
-  const isInSelection = isPositionWithinSelection(pos);
-  if (limitMode === 'inside') {
-    return isInSelection;
-  } else if (limitMode === 'outside') {
-    return !isInSelection;
-  }
-
-  return true;
-}
+import { computeMaskBBox, extractSelectionBufferFromLayer } from './selectionBuffer';
 
 export function isPositionWithinSelection(pos: Vec2): boolean {
   const selection = selectionManager.getSelection();
-  const offset = selectionManager.getOffset();
   if (!selection) return false;
-  return (
-    selection.get({
-      x: Math.floor(pos.x - offset.x),
-      y: Math.floor(pos.y - offset.y),
-    }) !== 0
-  );
+  const { width, height } = project.canvas.size;
+  const offset = selectionManager.getOffset();
+  const x = Math.floor(pos.x - offset.x);
+  const y = Math.floor(pos.y - offset.y);
+  if (x < 0 || y < 0 || x >= width || y >= height) return false;
+  return selection[y * width + x] !== 0;
 }
 
 export function cancelSelection() {
@@ -48,8 +23,6 @@ export function cancelSelection() {
     floatingMoveManager.cancel();
   }
   selectionManager.clearAll();
-
-  requestCanvasRender('selection cancelled');
 
   if (wasMoving || hadSelection) {
     logUserInfo('Selection cancelled.');
@@ -68,8 +41,6 @@ export function cancelMove() {
   const wasMoving = floatingMoveManager.isMoving();
   floatingMoveManager.cancel();
 
-  requestCanvasRender('move cancelled');
-
   if (wasMoving) {
     logUserInfo('Selection move cancelled.');
   }
@@ -78,19 +49,17 @@ export function cancelMove() {
 export function getCurrentSelectionBuffer():
   | {
       buffer: Uint8ClampedArray;
-      bbox: { x: number; y: number; width: number; height: number };
+      bbox: Rect2D;
     }
   | undefined {
-  const width = projectStore.canvas.size.width;
-  const height = projectStore.canvas.size.height;
   selectionManager.commitOffset();
-  const mask = selectionManager.getSelection()?.getMask();
-  if (!mask) return;
+  const mask = selectionManager.getSelection();
+  if (!mask) return undefined;
 
-  const active = activeLayer();
-  if (!active) return;
-  const sourceBuffer = project.layers.readRgba(active.id);
-  return extractSelectionBufferFromMask(sourceBuffer, mask, width, height);
+  const active = project.layers.getActive() ?? project.layers.list[0];
+  if (!active) return undefined;
+  const bounds = selectionManager.getFront() ? undefined : project.selection.getBounds();
+  return extractSelectionBufferFromLayer(active.id, mask, bounds);
 }
 
 export { convertSelectionToImage, deleteSelectedArea, invertSelectionArea } from './actions';

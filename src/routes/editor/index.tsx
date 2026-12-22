@@ -17,10 +17,11 @@ import { loadEditorState } from '~/features/io/editor/load';
 import { saveEditorStateImmediate } from '~/features/io/editor/save';
 import { isImportableFile, isSledgeProjectFile } from '~/features/io/Extensions';
 import KeyListener from '~/features/io/KeyListener';
-import { ErrorTypes, ProjectLoader } from '~/features/io/project/ProjectLoader';
+import { loadProject } from '~/features/io/project/ProjectLoader';
+import { ErrorTypes, InitialLoadTypes } from '~/features/io/types/LoadError';
 import { logUserWarn } from '~/features/log/service';
 import { handleCloseRequest } from '~/routes/editor/close';
-import { getInitialLoader, InitialLoadTypes } from '~/routes/editor/load';
+import { getInitialLoadRequest } from '~/routes/editor/load';
 import { reportInitialLoadError, reportLoadTimeout } from '~/routes/editor/loadError';
 import { appearanceStore, EditorStateStore, ioStore, setIOStore } from '~/stores/EditorStores';
 import { globalConfig } from '~/stores/GlobalStores';
@@ -28,7 +29,7 @@ import { flexCol, pageRoot } from '~/styles/styles';
 import { pathToFileLocation } from '~/utils/FileUtils';
 import { window as platformWindow, UnlistenFn } from '~/utils/platform';
 import { safeInvoke } from '~/utils/TauriUtils';
-import { isFirstStartup, showMainWindow } from '~/utils/WindowUtils';
+import { showMainWindow } from '~/utils/WindowUtils';
 import { disposeCanvasRenderer } from '~/webgl/CanvasRenderer';
 
 const mainContainer = css`
@@ -53,9 +54,13 @@ const mainContent = css`
 const STARTUP_LOAD = { busy: 'skip' } as const;
 
 export default function Editor() {
-  const isFirst = isFirstStartup();
+  let unlisten: UnlistenFn | undefined;
+  let cleanedUp = false;
 
-  let unlisten: UnlistenFn;
+  const stopCloseListener = () => {
+    unlisten?.();
+    unlisten = undefined;
+  };
 
   // throwable
   const loadConfigs = async (): Promise<EditorStateStore> => {
@@ -75,12 +80,12 @@ export default function Editor() {
   };
 
   // Not throwable / return if loading itself was OK or not
-  const loadProject = async (editorState: EditorStateStore): Promise<boolean> => {
-    const { initialLoadType, loader, fatalError, targetPath } = await getInitialLoader(editorState);
+  const loadInitialProject = async (editorState: EditorStateStore): Promise<boolean> => {
+    const { initialLoadType, request, fatalError, targetPath } = await getInitialLoadRequest(editorState);
 
     if (targetPath) setIOStore('loadingTargetPath', pathToFileLocation(targetPath));
 
-    if (!loader) {
+    if (!request) {
       await reportInitialLoadError(initialLoadType, fatalError, undefined, targetPath);
     } else {
       // For path-based loads, pre-check accessibility with a 5s timeout before
@@ -98,12 +103,12 @@ export default function Editor() {
             await saveEditorStateImmediate(['lastPath']);
           }
           await reportLoadTimeout(targetPath);
-          const fallbackResult = await ProjectLoader.fromNew({ ...globalConfig.default.canvasSize }).load(STARTUP_LOAD);
+          const fallbackResult = await loadProject({ type: 'new', option: { ...globalConfig.default.canvasSize } }, STARTUP_LOAD);
           return fallbackResult.ok;
         }
       }
 
-      const result = await loader.load(STARTUP_LOAD);
+      const result = await loadProject(request, STARTUP_LOAD);
       if (result.ok) {
         return true;
       } else {
@@ -115,7 +120,7 @@ export default function Editor() {
             await saveEditorStateImmediate(['lastPath']);
           case InitialLoadTypes.PATH_PROJECT:
           case InitialLoadTypes.PATH_IMAGE_PROJECT:
-            const fallbackResult = await ProjectLoader.fromNew({ ...globalConfig.default.canvasSize }).load(STARTUP_LOAD);
+            const fallbackResult = await loadProject({ type: 'new', option: { ...globalConfig.default.canvasSize } }, STARTUP_LOAD);
             if (fallbackResult.ok) {
               await reportInitialLoadError(initialLoadType, result.error, undefined, targetPath);
               return true;
@@ -134,7 +139,12 @@ export default function Editor() {
   };
 
   onMount(async () => {
-    unlisten = await platformWindow.getCurrentWindow().onCloseRequested(handleCloseRequest);
+    const fn = await platformWindow.getCurrentWindow().onCloseRequested(handleCloseRequest);
+    if (cleanedUp) {
+      fn();
+      return;
+    }
+    unlisten = fn;
     setIOStore('isInInitialLoading', true);
     await showMainWindow();
 
@@ -142,7 +152,7 @@ export default function Editor() {
     try {
       editorState = await loadConfigs();
     } catch (e) {
-      unlisten();
+      stopCloseListener();
       await reportInitialLoadError(InitialLoadTypes.UNKNOWN, {
         type: ErrorTypes.UNKNOWN_ERROR,
         detail: `Unknown error while initial config load.\n${e}`,
@@ -151,12 +161,12 @@ export default function Editor() {
       return;
     }
     try {
-      const isOK = await loadProject(editorState);
+      const isOK = await loadInitialProject(editorState);
       if (isOK) {
         fitCanvasInVisibleArea();
       }
     } catch (e) {
-      unlisten();
+      stopCloseListener();
       await reportInitialLoadError(InitialLoadTypes.UNKNOWN, {
         type: ErrorTypes.UNKNOWN_ERROR,
         detail: `Unknown error while initial project load.\n${e}`,
@@ -170,7 +180,8 @@ export default function Editor() {
   });
 
   onCleanup(() => {
-    unlisten();
+    cleanedUp = true;
+    stopCloseListener();
     disposeCanvasRenderer();
     if (import.meta.hot) {
       window.location.reload();
@@ -201,7 +212,7 @@ export default function Editor() {
 
     const filesWithPath = imageFiles.filter((file) => Boolean((file as { path?: string }).path));
     if (filesWithPath.length > 0) {
-      addImagesFromLocal(filesWithPath.map((file) => (file as { path?: string }).path!).filter(Boolean));
+      await addImagesFromLocal(filesWithPath.map((file) => (file as { path?: string }).path!).filter(Boolean));
     }
 
     const filesWithoutPath = imageFiles.filter((file) => !(file as { path?: string }).path);

@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { project } from '~/engine';
-import { ErrorTypes, ProjectLoader } from '~/features/io/project/ProjectLoader';
+import { loadProject } from '~/features/io/project/ProjectLoader';
+import { ErrorTypes } from '~/features/io/types/LoadError';
 import { isProjectChanged, markProjectChanged } from '~/features/project';
 import { CURRENT_PROJECT_VERSION } from '~/features/project/Consts';
 import { ioStore, setIOStore } from '~/stores/EditorStores';
-import { projectStore } from '~/stores/RuntimeProjectStore';
 import { setPlatform } from '~/utils/platform';
 import { TestMockPlatform } from '~/utils/platform/TestMockPlatform';
 
@@ -27,7 +27,7 @@ describe('io/project/ProjectLoader (e2e)', () => {
   });
 
   it('fromNew initializes project metadata', async () => {
-    const result = await ProjectLoader.fromNew({ width: 32, height: 24 }).load();
+    const result = await loadProject({ type: 'new', option: { width: 32, height: 24 } });
 
     expect(result).toEqual({ ok: true, type: 'new' });
     expect(ioStore.openAs).toBe('new_project');
@@ -36,14 +36,14 @@ describe('io/project/ProjectLoader (e2e)', () => {
       sledge: '1.0.0',
     });
     expect(isProjectChanged()).toBe(false);
-    expect(projectStore.canvas.size).toEqual({ width: 32, height: 24 });
-    expect(projectStore.layers.layers).toHaveLength(1);
+    expect(project.canvas.size).toEqual({ width: 32, height: 24 });
+    expect(project.layers.list).toHaveLength(1);
   });
 
   it('fromPath returns FILE_NOT_FOUND when target path does not exist', async () => {
     platform.fs.exists = vi.fn(async () => false) as any;
 
-    const result = await ProjectLoader.fromPath({ path: 'C:/work/missing.sledge' }).load();
+    const result = await loadProject({ type: 'path', option: { path: 'C:/work/missing.sledge' } });
 
     expect(result.ok).toBe(false);
     expect(result.type).toBe('path');
@@ -56,7 +56,7 @@ describe('io/project/ProjectLoader (e2e)', () => {
       throw new Error('clipboard read failed');
     }) as any;
 
-    const result = await ProjectLoader.fromClipboard({ name: 'clip' }).load();
+    const result = await loadProject({ type: 'clipboard', option: { name: 'clip' } });
 
     expect(result.ok).toBe(false);
     expect(result.type).toBe('clipboard');

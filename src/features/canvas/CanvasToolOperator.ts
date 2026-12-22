@@ -4,8 +4,13 @@ import { currentColor } from '~/features/color';
 import { findLayerById } from '~/features/layer';
 import { logSystemInfo, logUserError } from '~/features/log/service';
 import { ToolArgs, ToolResult } from '~/features/tools/behaviors/ToolBehavior';
-import { getPrevActiveToolCategoryId, isToolAllowedInCurrentLayer, setActiveToolCategory } from '~/features/tools/ToolController';
-import { ToolCategory } from '~/features/tools/Tools';
+import {
+  getPrevActiveToolCategoryId,
+  getSelectedPresetName,
+  isToolAllowedInCurrentLayer,
+  setActiveToolCategory,
+} from '~/features/tools/ToolController';
+import { ToolCategory } from '~/features/tools/ToolTypes';
 import { interactStore, setInteractStore } from '~/stores/EditorStores';
 import { requestCanvasRender } from '~/webgl/service';
 
@@ -40,18 +45,13 @@ export default class CanvasToolOperator {
 
     if (!toolCategory.behavior.allowRightClick && originalEvent.buttons === 2) return false;
 
-    // This won't suppress all draw actions on inactive layers.
-    // It's due to prevent showing warn in every click out of canvas.
-    if (!isToolAllowedInCurrentLayer(toolCategory) && interactStore.isPointerOnCanvas) {
-      logUserError('Layer is inactive.', {
-        label: LOG_LABEL,
-        duration: 1000,
-      });
-      return false;
-    }
-
-    // This will suppress all draw actions on inactive layers.
     if (!isToolAllowedInCurrentLayer(toolCategory)) {
+      if (interactStore.isPointerOnCanvas) {
+        logUserError('Layer is inactive.', {
+          label: LOG_LABEL,
+          duration: 1000,
+        });
+      }
       return false;
     }
 
@@ -59,16 +59,14 @@ export default class CanvasToolOperator {
       layerId: layer.id,
       rawPosition,
       position,
-      presetName: toolCategory.presets?.selected,
+      presetName: getSelectedPresetName(toolCategory.id),
       color: currentColor(),
       event: originalEvent,
     };
     const result = this.useTool(state, toolCategory, toolArgs);
 
     if (result) {
-      // store placement position when start or end state.
       if (state === DrawState.start || state === DrawState.end) {
-        // TODO: consider boundary check (though image offset works properly with negative positions.)
         setInteractStore('placementPosition', position);
       }
 
@@ -86,7 +84,7 @@ export default class CanvasToolOperator {
 
   private useTool(state: DrawState, tool: ToolCategory, toolArgs: ToolArgs) {
     let toolResult: ToolResult | undefined = undefined;
-    const start = new Date().getTime();
+    const start = VERBOSE_LOG_ENABLED ? performance.now() : 0;
     switch (state) {
       case DrawState.start:
         toolResult = tool.behavior.onStart(toolArgs);
@@ -104,8 +102,9 @@ export default class CanvasToolOperator {
         toolResult = tool.behavior.onCancel?.(toolArgs);
         break;
     }
-    const end = new Date().getTime();
-    if (VERBOSE_LOG_ENABLED) logDebug(`${tool.name} ${DrawState[state]} executed in ${end - start} ms: ${toolResult}`);
+    if (VERBOSE_LOG_ENABLED) {
+      logDebug(`${tool.name} ${DrawState[state]} executed in ${performance.now() - start} ms: ${toolResult}`);
+    }
     return toolResult;
   }
 }

@@ -1,6 +1,8 @@
 // editorStore.tsx
 import { createStore } from 'solid-js/store';
-import { ToolCategoryId, ToolPresets } from '~/features/tools/Tools';
+import { project } from '~/engine';
+import { PaletteType } from '~/features/color/palette';
+import { ToolCategoryId, ToolPresets } from '~/features/tools/ToolTypes';
 import { AppearanceStore, createDefaultAppearanceStore, sanitizeAppearanceStore } from '~/stores/editor/AppearanceStore';
 import { ColorStore, defaultColorStore } from '~/stores/editor/ColorStore';
 import { IOStore, defaultIOStore } from '~/stores/editor/IOStore';
@@ -16,7 +18,7 @@ export const initEditorStore = () => {
   const [ioStore, setIOStore] = createStore<IOStore>(structuredClone(defaultIOStore));
   const [interactStore, setInteractStore] = createStore<InteractStore>(structuredClone(defaultInteractStore));
   const [logStore, setLogStore] = createStore<LogStore>(structuredClone(defaultLogStore));
-  const [toolStore, setToolStore] = createStore<ToolStore>({ ...defaultToolStore });
+  const [toolStore, setToolStore] = createStore<ToolStore>(structuredClone(defaultToolStore));
   const [lastSettingsStore, setLastSettingsStore] = createStore<LastSettingsStore>(structuredClone(defaultLastSettingsStore));
 
   return {
@@ -60,6 +62,17 @@ export const setToolStore = editorStore.setToolStore;
 export const lastSettingsStore = editorStore.lastSettingsStore;
 export const setLastSettingsStore = editorStore.setLastSettingsStore;
 
+project.history.setPaletteApplier((updates) => {
+  for (const u of updates) {
+    setColorStore('palettes', u.palette as PaletteType, u.color);
+  }
+});
+project.subscribe((ev) => {
+  if (ev.markDirty) {
+    setIOStore('projectRevision', (revision) => revision + 1);
+  }
+});
+
 interface PresetRecord {
   toolId: ToolCategoryId;
   presets: ToolPresets;
@@ -86,34 +99,36 @@ export const getEditorStateStore = (): EditorStateStore => {
     lastOpenAs: ioStore.openAs,
     lastPath: ioStore.savedLocation,
     recentFiles: ioStore.recentFiles,
-    presets: Object.values(toolStore.tools)
-      .map((tool) => {
-        if (!tool.presets) return null;
-        return {
-          toolId: tool.id,
-          presets: tool.presets,
-        };
-      })
-      .filter((preset): preset is PresetRecord => preset !== null),
+    presets: Object.entries(toolStore.presets)
+      .filter((entry): entry is [ToolCategoryId, ToolPresets] => entry[1] !== undefined)
+      .map(([toolId, presets]) => ({
+        toolId,
+        presets,
+      })),
   };
 };
 
 export const loadEditorStateStore = (state: EditorStateStore): EditorStateStore => {
-  console.log(state.appearanceStore);
   if (state.appearanceStore) setAppearanceStore(sanitizeAppearanceStore(state.appearanceStore));
   if (state.lastSettingsStore) setLastSettingsStore(state.lastSettingsStore);
-  if (state.colorStore) setColorStore(state.colorStore);
+  if (state.colorStore) {
+    setColorStore({
+      currentPalette: state.colorStore.currentPalette ?? defaultColorStore.currentPalette,
+      palettes: state.colorStore.palettes ?? structuredClone(defaultColorStore.palettes),
+      history: state.colorStore.history ?? [],
+    });
+  }
 
   setIOStore('recentFiles', state.recentFiles ?? []);
   state.presets?.forEach((record) => {
-    const defaultOption = defaultToolStore.tools[record.toolId]?.presets?.options?.['default'];
+    const defaultOption = defaultToolStore.presets[record.toolId]?.options?.['default'];
     const migratedPresets = defaultOption
       ? {
           ...record.presets,
           options: Object.fromEntries(Object.entries(record.presets.options).map(([key, option]) => [key, { ...defaultOption, ...option }])),
         }
       : record.presets;
-    setToolStore('tools', record.toolId, 'presets', migratedPresets);
+    setToolStore('presets', record.toolId, migratedPresets);
   });
 
   // init explorer path on load

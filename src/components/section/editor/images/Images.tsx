@@ -5,9 +5,9 @@ import { Component, createMemo, JSX, Show } from 'solid-js';
 import ImageGrid from '~/components/section/editor/images/ImageGrid';
 import SectionItem from '~/components/section/SectionItem';
 import { sectionContent } from '~/components/section/SectionStyles';
+import { imageIds, selectedImageId } from '~/engine';
 import { getImageItem, importImagesFromDialog, removeImage } from '~/features/images';
 import { interactStore, setInteractStore } from '~/stores/EditorStores';
-import { projectStore } from '~/stores/RuntimeProjectStore';
 import { core } from '~/utils/platform';
 
 const imagesSectionsContent = css`
@@ -31,9 +31,10 @@ const infoContainer = css`
 `;
 
 const Images: Component = () => {
-  const selectedItem = createMemo<ImageItem | undefined>(() =>
-    projectStore.images.selectedId ? getImageItem(projectStore.images.selectedId) : undefined
-  );
+  const selectedItem = createMemo<ImageItem | undefined>(() => {
+    const id = selectedImageId();
+    return id ? getImageItem(id) : undefined;
+  });
 
   return (
     <SectionItem
@@ -59,12 +60,12 @@ const Images: Component = () => {
         },
       ]}
     >
-      <div class={clsx('ignore-image-select', sectionContent, imagesSectionsContent)}>
-        <Show when={projectStore.images.items.length > 0} fallback={<Nothing>no images.</Nothing>}>
+      <div class={clsx(sectionContent, imagesSectionsContent)}>
+        <Show when={imageIds().length > 0} fallback={<Nothing>no images.</Nothing>}>
           <div class={gridContainer}>
             <ImageGrid />
           </div>
-          <Show when={projectStore.images.selectedId !== undefined}>
+          <Show when={selectedImageId() !== undefined}>
             <div class={optionsContainer}>
               <Checkbox
                 checked={interactStore.imagePreserveAspectRatio}

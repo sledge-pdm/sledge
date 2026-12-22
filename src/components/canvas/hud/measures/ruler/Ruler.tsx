@@ -1,9 +1,9 @@
 import { css } from '@acab/ecsstatic';
 import { Component, createEffect, createSignal, For, onCleanup, onMount } from 'solid-js';
+import { canvasSize } from '~/engine';
 import { logSystemWarn } from '~/features/log/service';
 import { interactStore } from '~/stores/EditorStores';
 import { globalConfig } from '~/stores/GlobalStores';
-import { projectStore } from '~/stores/RuntimeProjectStore';
 import { calculateRulerMarks, RectSnapshot, RulerCalculationContext, RulerCalculationResult, RulerMark } from './RulerCalculator';
 
 const rulerRoot = css`
@@ -38,18 +38,6 @@ const horzRulerContainer = css`
   /* border-bottom: 1px solid var(--color-border); */
   z-index: var(--zindex-canvas-overlay);
   overflow: hidden;
-`;
-
-const intersectionContainer = css`
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 16px;
-  height: 16px;
-  background-color: var(--color-surface);
-  border-right: 1px solid var(--color-border);
-  border-bottom: 1px solid var(--color-border);
-  z-index: var(--zindex-canvas-overlay);
 `;
 
 const rulerMark = css`
@@ -288,22 +276,6 @@ const VerticalRuler: Component<{ marks: RulerMark[] }> = (props) => {
   );
 };
 
-const rotationIndicator = css`
-  position: absolute;
-  top: 0;
-  left: 16px;
-  height: 16px;
-  padding: 0 8px;
-  background-color: var(--color-warning);
-  color: var(--color-on-warning);
-  font-size: 10px;
-  line-height: 16px;
-  white-space: nowrap;
-  border-radius: 0 0 4px 0;
-  opacity: 0.8;
-  z-index: calc(var(--zindex-canvas-overlay) + 1);
-`;
-
 const Ruler: Component = () => {
   const canvasAreaRect = createRectSignal('canvas-area');
   const sectionsBetweenRect = createRectSignal('sections-between-area');
@@ -328,6 +300,7 @@ const Ruler: Component = () => {
   };
 
   createEffect(() => {
+    const cs = canvasSize();
     pendingContext = {
       zoom: interactStore.zoom,
       offsetX: interactStore.offset.x,
@@ -336,8 +309,8 @@ const Ruler: Component = () => {
       offsetOriginY: interactStore.offsetOrigin.y,
       horizontalFlipped: interactStore.horizontalFlipped,
       verticalFlipped: interactStore.verticalFlipped,
-      canvasWidth: projectStore.canvas.size.width,
-      canvasHeight: projectStore.canvas.size.height,
+      canvasWidth: cs.width,
+      canvasHeight: cs.height,
       sectionsRect: sectionsBetweenRect(),
       canvasAreaRect: canvasAreaRect(),
     };
@@ -349,8 +322,6 @@ const Ruler: Component = () => {
       cancelAnimationFrame(rafId);
     }
   });
-
-  const isRotated = () => Math.abs(interactStore.rotation) > 0.1;
 
   return (
     <div class={rulerRoot} data-ruler-container>

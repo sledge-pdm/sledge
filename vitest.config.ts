@@ -32,8 +32,6 @@ export default defineConfig({
       'solid-js/store',
       'solid-js/h',
       'solid-js/html',
-      'mitt',
-      'uuid',
       'msgpackr',
       'base64-arraybuffer',
       '@acab/ecsstatic',

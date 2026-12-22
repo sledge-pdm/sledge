@@ -1,36 +1,27 @@
-import { createSignal } from 'solid-js';
 import { project } from '~/engine';
 
-const [imageBlobUrls, setImageBlobUrls] = createSignal<Map<string, string>>(new Map());
+const blobUrls = new Map<string, string>();
 
 export const getImageBlobUrl = (imageId: string): string | undefined => {
-  const current = imageBlobUrls();
-  const existing = current.get(imageId);
+  const item = project.images.get(imageId);
+  if (!item) return undefined;
+
+  const existing = blobUrls.get(item.blobId);
   if (existing) return existing;
 
   const data = project.images.getBytes(imageId);
   if (!data) return undefined;
 
   const url = URL.createObjectURL(new Blob([data.bytes.slice()], { type: data.mimeType }));
-  const next = new Map(current);
-  next.set(imageId, url);
-  setImageBlobUrls(next);
+  blobUrls.set(item.blobId, url);
   return url;
 };
 
-export const removeImageBlobUrl = (imageId: string) => {
-  const current = imageBlobUrls();
-  const url = current.get(imageId);
-  if (!url) return;
-  URL.revokeObjectURL(url);
-  const next = new Map(current);
-  next.delete(imageId);
-  setImageBlobUrls(next);
-};
-
-export const clearImageBlobUrls = () => {
-  imageBlobUrls().forEach((url) => URL.revokeObjectURL(url));
-  setImageBlobUrls(new Map());
+export const clearImageBlobUrls = (): void => {
+  for (const url of blobUrls.values()) {
+    URL.revokeObjectURL(url);
+  }
+  blobUrls.clear();
 };
 
 project.subscribe((ev) => {
@@ -39,10 +30,12 @@ project.subscribe((ev) => {
     return;
   }
   if (ev.imagesChanged || ev.kind === 'undo' || ev.kind === 'redo') {
-    const liveIds = new Set(project.images.items.map((item) => item.id));
-    for (const cachedId of Array.from(imageBlobUrls().keys())) {
-      if (!liveIds.has(cachedId)) {
-        removeImageBlobUrl(cachedId);
+    if (blobUrls.size === 0) return;
+    const liveBlobIds = new Set(project.images.items.map((item) => item.blobId));
+    for (const [blobId, url] of blobUrls) {
+      if (!liveBlobIds.has(blobId)) {
+        URL.revokeObjectURL(url);
+        blobUrls.delete(blobId);
       }
     }
   }

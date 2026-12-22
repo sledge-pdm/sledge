@@ -3,25 +3,19 @@ import { createSignal } from 'solid-js';
 import { project } from '~/engine';
 import { runExclusive } from '~/features/busy';
 import { refuseIfGestureOpen } from '~/features/canvas/interactionGuard';
-import { createImagePayloadFromRawBuffer, insertImage, selectImage } from '~/features/images';
-import { activeIndex, addLayerTo, findLayerById } from '~/features/layer';
+import { createImagePayloadFromRawBuffer, insertImage } from '~/features/images';
+import { activeIndex, addLayerTo } from '~/features/layer';
 import { getOperationTargetLayerIds } from '~/features/layer/service';
 import { logSystemError, logUserError, logUserSuccess } from '~/features/log';
 import { selectionManager } from '~/features/selection/SelectionManager';
 import { cancelSelection, deleteSelectedArea, getCurrentSelectionBuffer } from '~/features/selection/service';
 import { interactStore, setInteractStore } from '~/stores/EditorStores';
-import { projectStore } from '~/stores/RuntimeProjectStore';
 import { clipboard, image } from '~/utils/platform';
-import { requestCanvasRender } from '~/webgl/service';
 import { isInputFocused, tryGetImageFromClipboard, tryGetTextFromClipboard } from './ClipboardUtils';
 
 const LOG_LABEL = 'ClipboardActions';
 
 const [cutLayerIdSet, setCutLayerIdSet] = createSignal<ReadonlySet<string>>(new Set<string>());
-
-export function getCutLayerIds(): ReadonlySet<string> {
-  return cutLayerIdSet();
-}
 
 export function isLayerCut(layerId: string): boolean {
   return cutLayerIdSet().has(layerId);
@@ -44,12 +38,11 @@ project.subscribe((ev) => {
 });
 
 export async function clipboardCopy(e?: ClipboardEvent): Promise<'layer' | 'selection' | undefined> {
+  if (isInputFocused()) return;
   return await runExclusive('clipboardCopy', () => copyInternal(e));
 }
 
 async function copyInternal(e?: ClipboardEvent): Promise<'layer' | 'selection' | undefined> {
-  const inputFocused = isInputFocused();
-  if (inputFocused) return;
   if (refuseIfGestureOpen('copying', LOG_LABEL)) return;
   e?.preventDefault();
 
@@ -68,7 +61,7 @@ async function copyInternal(e?: ClipboardEvent): Promise<'layer' | 'selection' |
       logUserSuccess('selection copied!', { label: LOG_LABEL });
       return 'selection';
     } else {
-      await clipboard.writeText(projectStore.layers.state.activeLayerId);
+      await clipboard.writeText(project.layers.activeId);
       clearCutLayers();
       logUserSuccess('layer copied!', { label: LOG_LABEL });
       return 'layer';
@@ -79,12 +72,11 @@ async function copyInternal(e?: ClipboardEvent): Promise<'layer' | 'selection' |
 }
 
 export async function clipboardCut(e?: ClipboardEvent, layerIds?: string[]) {
+  if (isInputFocused()) return;
   await runExclusive('clipboardCut', () => cutInternal(e, layerIds));
 }
 
 async function cutInternal(e?: ClipboardEvent, layerIds?: string[]) {
-  const inputFocused = isInputFocused();
-  if (inputFocused) return;
   e?.preventDefault();
 
   const targets = getOperationTargetLayerIds(layerIds);
@@ -106,7 +98,7 @@ async function cutInternal(e?: ClipboardEvent, layerIds?: string[]) {
   if (!copyMode) return;
 
   deleteSelectedArea({
-    layerId: projectStore.layers.state.activeLayerId,
+    layerId: project.layers.activeId,
     noAction: false,
   });
 }
@@ -128,7 +120,7 @@ function pasteLayers(layerIds: string[]) {
   const layers = sources.map((s) => s!);
 
   if (layers.every((l) => isLayerCut(l.id))) {
-    const beforeOrder = projectStore.layers.layers.map((layer) => layer.id);
+    const beforeOrder = project.layers.list.map((layer) => layer.id);
     const targetIndex = activeIndex();
     const remaining = beforeOrder.filter((id) => !layerIds.includes(id));
     const insertIndex = beforeOrder.slice(0, Math.max(0, targetIndex)).filter((id) => !layerIds.includes(id)).length;
@@ -139,7 +131,6 @@ function pasteLayers(layerIds: string[]) {
       label: `paste ${layers.length} cut layers`,
       actionKind: 'layer',
     });
-    requestCanvasRender('paste cut layers');
   } else {
     const insertIndex = activeIndex();
     layers.forEach((l, index) => {
@@ -151,19 +142,18 @@ function pasteLayers(layerIds: string[]) {
           opacity: l.opacity,
           blendMode: l.blendMode,
         },
-        { initSurface: l.surface, register: false, uniqueName: false }
+        { initSurface: l.surface, register: true, uniqueName: false }
       );
     });
   }
 }
 
 export async function clipboardPaste(e?: ClipboardEvent) {
+  if (isInputFocused()) return;
   await runExclusive('clipboardPaste', () => pasteInternal(e));
 }
 
 async function pasteInternal(e?: ClipboardEvent) {
-  const inputFocused = isInputFocused();
-  if (inputFocused) return;
   if (refuseIfGestureOpen('pasting', LOG_LABEL)) return;
   e?.preventDefault();
 
@@ -177,33 +167,27 @@ async function pasteInternal(e?: ClipboardEvent) {
         pasteLayers(layerIds);
         return;
       }
-      const srcLayer = findLayerById(textData);
-      if (srcLayer) {
-        const engineLayer = project.layers.get(textData);
-        if (!engineLayer) {
-          logUserError('layer buffer not found.', { label: LOG_LABEL });
-          return;
-        }
-        const isCut = isLayerCut(srcLayer.id);
+      const engineLayer = project.layers.get(textData);
+      if (engineLayer) {
+        const isCut = isLayerCut(engineLayer.id);
         if (isCut) {
           const insertIndex = activeIndex();
           clearCutLayers();
-          project.layers.moveToIndex(srcLayer.id, insertIndex, {
+          project.layers.moveToIndex(engineLayer.id, insertIndex, {
             register: true,
-            label: `paste cut layer / ${srcLayer.name}`,
+            label: `paste cut layer / ${engineLayer.name}`,
             actionKind: 'layer',
           });
-          requestCanvasRender('paste cut layer');
         } else {
           addLayerTo(
             activeIndex(),
             {
-              name: srcLayer.name,
-              visible: srcLayer.visible,
-              opacity: srcLayer.opacity,
-              blendMode: srcLayer.blendMode,
+              name: engineLayer.name,
+              visible: engineLayer.visible,
+              opacity: engineLayer.opacity,
+              blendMode: engineLayer.blendMode,
             },
-            { initSurface: engineLayer.surface, register: false, uniqueName: false }
+            { initSurface: engineLayer.surface, register: true, uniqueName: false }
           );
         }
       }
@@ -213,7 +197,7 @@ async function pasteInternal(e?: ClipboardEvent) {
         const { buffer, width, height } = data;
         const payload = await createImagePayloadFromRawBuffer(buffer, width, height);
         const placementPos = interactStore.placementPosition ?? { x: 0, y: 0 };
-        const { item } = insertImage({
+        insertImage({
           ...payload,
           name: '[ from clipboard ]',
           transform: {
@@ -222,7 +206,6 @@ async function pasteInternal(e?: ClipboardEvent) {
             y: placementPos.y,
           },
         });
-        selectImage(item.id);
         logUserSuccess('pasted!', { label: LOG_LABEL });
       } else {
         logSystemError('Failed to read clipboard contents.', { label: LOG_LABEL });

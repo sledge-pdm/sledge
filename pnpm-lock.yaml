@@ -23,12 +23,6 @@ importers:
       '@sledge-pdm/ui':
         specifier: workspace:*
         version: link:packages/ui
-      '@solid-primitives/deep':
-        specifier: ^0.3.5
-        version: 0.3.10(solid-js@1.9.21)
-      '@solid-primitives/map':
-        specifier: ^0.7.3
-        version: 0.7.6(solid-js@1.9.21)
       '@solid-primitives/raf':
         specifier: ^2.3.4
         version: 2.4.2(solid-js@1.9.21)
@@ -38,9 +32,6 @@ importers:
       '@solid-primitives/scroll':
         specifier: ^2.1.5
         version: 2.1.8(solid-js@1.9.21)
-      '@solid-primitives/timer':
-        specifier: ^1.4.4
-        version: 1.5.1(solid-js@1.9.21)
       '@solidjs/meta':
         specifier: ^0.29.4
         version: 0.29.8(solid-js@1.9.21)
@@ -80,28 +71,16 @@ importers:
       base64-arraybuffer:
         specifier: ^1.0.2
         version: 1.0.2
-      interactjs:
-        specifier: ^1.10.27
-        version: 1.10.29
-      mitt:
-        specifier: ^3.0.1
-        version: 3.0.1
       msgpackr:
         specifier: ^2.1.0
         version: 2.1.4
       solid-js:
         specifier: ^1.9.15
         version: 1.9.21
-      uuid:
-        specifier: ^14.0.2
-        version: 14.0.3
     devDependencies:
       '@acab/ecsstatic':
         specifier: ^0.9.0
         version: 0.9.0
-      '@interactjs/types':
-        specifier: ^1.10.27
-        version: 1.10.29
       '@tauri-apps/cli':
         specifier: ^2.11.4
         version: 2.13.1
@@ -740,9 +719,6 @@ packages:
     resolution: {integrity: sha512-bV0Tgo9K4hfPCek+aMAn81RppFKv2ySDQeMoSZuvTASywNTnVJCArCZE2FWqpvIatKu7VMRLWlR1EazvVhDyhQ==}
     engines: {node: '>=18.18'}
 
-  '@interactjs/types@1.10.29':
-    resolution: {integrity: sha512-m7GrYjsr2xI1TYukxkseshevq432tKQ9c0vwukPdiYMYF5QrWaIjHiavnHIM2KpuBdvNtp5fbW/MnPuUsp4MeQ==}
-
   '@irojs/iro-core@1.2.1':
     resolution: {integrity: sha512-p2OvsBSSmidsDsTSkID6jEyXDF7lcyxPrkh3qBzasBZFpjkYd6kZ3yMWai3MlAaQ3F7li/Et7rSJVV09Fpei+A==}
 
@@ -1163,23 +1139,8 @@ packages:
   '@rolldown/pluginutils@1.1.2':
     resolution: {integrity: sha512-9r1cDtD0TxNBF9lVoW3Xj29xy+K+6581w4SN++wpqCDp+PG7i6hL1iU6H3pxy0ULkApALahn4s8uvN/AsKAIWA==}
 
-  '@solid-primitives/deep@0.3.10':
-    resolution: {integrity: sha512-UDiOPHi64FJuP7Ez9CjDd3jK3i7emEXpf6E1Jk7sz9y4/NKnWsZKoCYLlzxnrltLfM9+e9TIS2TwU2rjffcCLw==}
-    peerDependencies:
-      solid-js: ^1.6.12
-
   '@solid-primitives/event-listener@2.4.8':
     resolution: {integrity: sha512-t+OuPMGShvq8t7awSbDZ4IpwT/R/i/yQqGsM7ONaPb1H0D86c+MxZyP1vZyc/A3lJK+PE+ZndG8D5vSjnT7/vw==}
-    peerDependencies:
-      solid-js: ^1.6.12
-
-  '@solid-primitives/map@0.7.6':
-    resolution: {integrity: sha512-YxrRFiaCo61vGkYyEWY+mwr/378Fy4K4LbObmKXAfSsMdyegoNNfyllGIisnwnXuNttvzjSNrvyxE3QUSDDE/A==}
-    peerDependencies:
-      solid-js: ^1.6.12
-
-  '@solid-primitives/memo@1.5.4':
-    resolution: {integrity: sha512-zfhlY5PWtd6EFpLB64wTR5fARBxxHtYs2KDfAWmzetTmamStbskxiBfO/ZmeSxVz+x/orhdURb2LC3VhT32f7w==}
     peerDependencies:
       solid-js: ^1.6.12
 
@@ -1210,11 +1171,6 @@ packages:
 
   '@solid-primitives/static-store@0.1.6':
     resolution: {integrity: sha512-Tn5eeY/zY1DOZ7TumOKOVfysyP82ORfjekPRhpUl9969A4qL1x0EwttwMZCfe6VH62R2kYdJKlCFQuVI60Cn7g==}
-    peerDependencies:
-      solid-js: ^1.6.12
-
-  '@solid-primitives/timer@1.5.1':
-    resolution: {integrity: sha512-rUr2bBNHm35qeEUKvvj7uVzGHHk5nRCTVXamN7SuVYSNZ9cG8Vi4K87OSfbMSntxSup8/5nyiREPKdMFENI5Ew==}
     peerDependencies:
       solid-js: ^1.6.12
 
@@ -1928,9 +1884,6 @@ packages:
     resolution: {integrity: sha512-EdDDZu4A2OyIK7Lr/2zG+w5jmbuk1DVBnEwREQvBzspBJkCEbRa8GxU1lghYcaGJCnRWibjDXlq779X1/y5xwg==}
     engines: {node: '>=8'}
 
-  interactjs@1.10.29:
-    resolution: {integrity: sha512-FplxcAOooBwIWF5i/DrUZ/QhqMfziksJJfKGy+dPeyc9ztmIT9VRXeZE89eyWMHvERtcDHWeDRBenBkX5zACgA==}
-
   is-docker@3.0.0:
     resolution: {integrity: sha512-eljcgEDlEns/7AXFosB5K/2nCM4P7FQPkGc/DWLy5rmFEWvZayGrik1d9/QIY5nJ4f9YsVvBkA6kJpHn9rISdQ==}
     engines: {node: ^12.20.0 || ^14.13.1 || >=16.0.0}
@@ -2121,9 +2074,6 @@ packages:
   minimatch@11.0.19:
     resolution: {integrity: sha512-k74Kq8GIMPEh/ygepGxIYNv/AMT1lf98ckFRB9HnSAkGdEjyXih2Y+kb/jGLU8myZtadZa2ldDunKROH4rEn6Q==}
     engines: {node: 20 || >=22}
-
-  mitt@3.0.1:
-    resolution: {integrity: sha512-vKivATfr97l2/QBCYAkXYDbrIWPM2IIKEl7YPhjCvKlG3kE2gm+uBo6nEXK3M5/Ffh/FLpKExzOQ3JJoJGFKBw==}
 
   mrmime@2.0.1:
     resolution: {integrity: sha512-Y3wQdFg2Va6etvQ5I82yUhGdsKrcYox6p7FfL1LbK2J4V01F9TGlepTIhnK24t7koZibmg82KGglhA1XK5IsLQ==}
@@ -2519,10 +2469,6 @@ packages:
 
   util-deprecate@1.0.2:
     resolution: {integrity: sha512-EPD5q1uXyFxJpCrLnCc1nHnq3gOa6DZBocAIiI2TaSCA7VCJ1UJDMagCzIkXNsUYfD1daK//LTEQ8xiIbrHtcw==}
-
-  uuid@14.0.3:
-    resolution: {integrity: sha512-Sc5u1VVln93y1Xnz4R+CunOZc7R9LUcTmhj7Rc7Eg3HVcf7rVn2FOoa812fe0W8p3jD7xeoGSYbfqCGGH2B6xw==}
-    hasBin: true
 
   vite-plugin-solid@2.11.17:
     resolution: {integrity: sha512-RBFS1nSdsL+X9zQ6gXdQ6SZJJnGykmQ5GIlFHcX/rD+9wfR69Ip+vhAFyWEgk9ya74VRPLjo544gCTyju4diqw==}
@@ -3089,8 +3035,6 @@ snapshots:
 
   '@humanwhocodes/retry@0.4.3': {}
 
-  '@interactjs/types@1.10.29': {}
-
   '@irojs/iro-core@1.2.1': {}
 
   '@isaacs/nonrecursive-glob-match@1.1.9': {}
@@ -3350,24 +3294,8 @@ snapshots:
 
   '@rolldown/pluginutils@1.1.2': {}
 
-  '@solid-primitives/deep@0.3.10(solid-js@1.9.21)':
-    dependencies:
-      '@solid-primitives/memo': 1.5.4(solid-js@1.9.21)
-      solid-js: 1.9.21
-
   '@solid-primitives/event-listener@2.4.8(solid-js@1.9.21)':
     dependencies:
-      '@solid-primitives/utils': 6.4.3(solid-js@1.9.21)
-      solid-js: 1.9.21
-
-  '@solid-primitives/map@0.7.6(solid-js@1.9.21)':
-    dependencies:
-      '@solid-primitives/trigger': 1.2.6(solid-js@1.9.21)
-      solid-js: 1.9.21
-
-  '@solid-primitives/memo@1.5.4(solid-js@1.9.21)':
-    dependencies:
-      '@solid-primitives/scheduled': 1.5.4(solid-js@1.9.21)
       '@solid-primitives/utils': 6.4.3(solid-js@1.9.21)
       solid-js: 1.9.21
 
@@ -3402,10 +3330,6 @@ snapshots:
   '@solid-primitives/static-store@0.1.6(solid-js@1.9.21)':
     dependencies:
       '@solid-primitives/utils': 6.4.3(solid-js@1.9.21)
-      solid-js: 1.9.21
-
-  '@solid-primitives/timer@1.5.1(solid-js@1.9.21)':
-    dependencies:
       solid-js: 1.9.21
 
   '@solid-primitives/trigger@1.2.6(solid-js@1.9.21)':
@@ -4228,10 +4152,6 @@ snapshots:
 
   indent-string@4.0.0: {}
 
-  interactjs@1.10.29:
-    dependencies:
-      '@interactjs/types': 1.10.29
-
   is-docker@3.0.0: {}
 
   is-extglob@2.1.1: {}
@@ -4387,8 +4307,6 @@ snapshots:
     dependencies:
       '@isaacs/nonrecursive-glob-match': 1.1.9
       brace-expansion: 5.1.6
-
-  mitt@3.0.1: {}
 
   mrmime@2.0.1: {}
 
@@ -4781,8 +4699,6 @@ snapshots:
       react: 19.3.1
 
   util-deprecate@1.0.2: {}
-
-  uuid@14.0.3: {}
 
   vite-plugin-solid@2.11.17(@testing-library/jest-dom@6.9.1)(solid-js@1.9.21)(supports-color@7.2.0)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1)):
     dependencies:

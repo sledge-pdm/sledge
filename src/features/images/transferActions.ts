@@ -7,8 +7,6 @@ import { activeLayer } from '~/features/layer';
 import { logSystemError, logUserInfo } from '~/features/log/service';
 import { loadImageData } from '~/utils/DataUtils';
 import { getWebGLContext } from '~/webgl/CanvasRenderer';
-import { requestCanvasRender } from '~/webgl/service';
-import { removeImageBlobUrl } from './blobManager';
 import { getImageItem } from './service';
 
 export async function transferToCurrentLayer(imageId: string, removeAfter: boolean) {
@@ -73,10 +71,5 @@ async function transferToLayer(layerId: string, imageId: string, removeAfter: bo
     label: 'transfer image to layer',
     actionKind: 'image',
   });
-  if (removeAfter) {
-    removeImageBlobUrl(imageId);
-  }
-
-  requestCanvasRender(`Image Transfer to Layer(${layerId})`);
   return true;
 }

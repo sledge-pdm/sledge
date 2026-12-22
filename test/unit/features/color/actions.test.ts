@@ -11,23 +11,20 @@ vi.mock('~/features/io/editor/save', () => ({
 import { project } from '~/engine';
 import { registerColorChange } from '~/features/color/actions';
 import { PaletteType } from '~/features/color/palette';
-import { historyManager } from '~/features/history';
 import { colorStore, setColorStore } from '~/stores/EditorStores';
 import { defaultColorStore } from '~/stores/editor/ColorStore';
 
 function resetColorState() {
   setColorStore('currentPalette', defaultColorStore.currentPalette);
   setColorStore('palettes', structuredClone(defaultColorStore.palettes));
-  setColorStore('swatches', structuredClone(defaultColorStore.swatches));
   setColorStore('history', []);
-  setColorStore('currentSwatchName', defaultColorStore.currentSwatchName);
 }
 
 describe('features/color/actions', () => {
   beforeEach(() => {
     project.io.initNew({ width: 4, height: 4 });
     resetColorState();
-    historyManager.clearHistory();
+    project.history.clear();
     mocks.saveEditorStateDebounced.mockReset();
   });
 
@@ -36,7 +33,7 @@ describe('features/color/actions', () => {
 
     registerColorChange(color, color);
 
-    expect(historyManager.canUndo()).toBe(false);
+    expect(project.history.canUndo).toBe(false);
     expect(colorStore.history).toEqual([]);
     expect(mocks.saveEditorStateDebounced).not.toHaveBeenCalled();
   });
@@ -49,14 +46,14 @@ describe('features/color/actions', () => {
 
     registerColorChange(oldColor, newColor, { replaceSameColor: false });
 
-    expect(historyManager.getUndoStack()).toHaveLength(1);
+    expect(project.history.getUndoRevisions()).toHaveLength(1);
     expect(colorStore.history[0]).toEqual(newColor);
     expect(mocks.saveEditorStateDebounced).toHaveBeenCalledTimes(1);
 
-    historyManager.undo();
+    project.history.undo();
     expect(colorStore.palettes[PaletteType.secondary]).toEqual(oldColor);
 
-    historyManager.redo();
+    project.history.redo();
     expect(colorStore.palettes[PaletteType.secondary]).toEqual(newColor);
   });
 

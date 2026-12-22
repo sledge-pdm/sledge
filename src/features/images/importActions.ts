@@ -1,29 +1,57 @@
-import { type RawPixelData } from '@sledge-pdm/engine';
+import type { ImageItem } from '@sledge-pdm/engine';
 import { runExclusive } from '~/features/busy';
-import { openImageImportDialog } from '~/features/io/images/import';
-import { logUserInfo } from '~/features/log/service';
+import { IMPORTABLE_FILE_EXTENSIONS } from '~/features/io/Extensions';
+import { logUserInfo, logUserWarn } from '~/features/log/service';
 import { settleAll } from '~/utils/Async';
+import { exportDir } from '~/utils/FileUtils';
+import { dialog } from '~/utils/platform';
 import { insertImage } from './actions';
-import { createImagePayloadFromFile, createImagePayloadFromLocalFile, createImagePayloadFromRawBuffer } from './service';
+import { createImagePayloadFromFile, createImagePayloadFromLocalFile } from './service';
 
-export async function addImagesFromLocal(imagePaths: string | string[], forceFit?: boolean) {
-  await runExclusive('imageImport', async () => {
-    if (Array.isArray(imagePaths)) {
-      await settleAll(
-        imagePaths.map(async (p) => {
-          const payload = await createImagePayloadFromLocalFile(p, forceFit);
-          insertImage(payload);
-        })
-      );
-      if (imagePaths.length > 0) {
-        logUserInfo(`Added ${imagePaths.length} image(s).`);
-      }
-    } else {
-      const payload = await createImagePayloadFromLocalFile(imagePaths, forceFit);
-      insertImage(payload);
-      logUserInfo('Image added.');
-    }
+export async function openImageImportDialog(): Promise<string | string[] | undefined> {
+  const origin = await exportDir();
+  const file = await dialog.open({
+    multiple: true,
+    directory: false,
+    defaultPath: origin,
+    filters: [
+      {
+        name: 'image files',
+        extensions: [...IMPORTABLE_FILE_EXTENSIONS],
+      },
+    ],
   });
+
+  if (!file) {
+    logUserWarn('file not selected.', { label: 'ImageImport' });
+    return undefined;
+  }
+  return file;
+}
+
+async function importLocalImagePaths(paths: string[], forceFit?: boolean): Promise<ImageItem[]> {
+  const added: ImageItem[] = [];
+  await settleAll(
+    paths.map(async (p) => {
+      const payload = await createImagePayloadFromLocalFile(p, forceFit);
+      added.push(insertImage(payload).item);
+    })
+  );
+  if (paths.length === 1) {
+    logUserInfo('Image added.');
+  } else if (paths.length > 1) {
+    logUserInfo(`Added ${paths.length} image(s).`);
+  }
+  return added;
+}
+
+export async function addImagesFromLocal(imagePaths: string | string[], forceFit?: boolean): Promise<ImageItem[]> {
+  return (
+    (await runExclusive('imageImport', async () => {
+      const paths = Array.isArray(imagePaths) ? imagePaths : [imagePaths];
+      return await importLocalImagePaths(paths, forceFit);
+    })) ?? []
+  );
 }
 
 export async function addImagesFromFiles(files: File[], forceFit?: boolean) {
@@ -50,24 +78,8 @@ export async function importImagesFromDialog(forceFit?: boolean) {
       handle.presentDialog();
 
       const paths = Array.isArray(picked) ? picked : [picked];
-      await settleAll(
-        paths.map(async (p) => {
-          const payload = await createImagePayloadFromLocalFile(p, forceFit);
-          insertImage(payload);
-        })
-      );
-      if (paths.length > 0) {
-        logUserInfo(`Added ${paths.length} image(s).`);
-      }
+      await importLocalImagePaths(paths, forceFit);
     },
     { deferDialog: true }
   );
-}
-
-export async function addImagesFromRawBuffer(rawBuffer: RawPixelData, width: number, height: number, forceFit?: boolean) {
-  await runExclusive('imageImport', async () => {
-    const payload = await createImagePayloadFromRawBuffer(rawBuffer, width, height, forceFit);
-    insertImage(payload);
-    logUserInfo('Image added.');
-  });
 }

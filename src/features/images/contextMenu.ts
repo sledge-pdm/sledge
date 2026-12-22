@@ -2,7 +2,7 @@ import type { ImageItem } from '@sledge-pdm/engine';
 import { MenuListOption } from '@sledge-pdm/ui';
 import { showContextMenu } from '~/utils/contextMenu';
 import { ContextMenuItems } from '~/utils/ContextMenuItems';
-import { hideImage, removeImage, showImage } from './actions';
+import { removeImage, updateImage } from './actions';
 import { transferToCurrentLayer } from './transferActions';
 
 export interface BuildImageContextMenuOptions {
@@ -21,14 +21,14 @@ export const buildImageContextMenu = (item: ImageItem, options?: BuildImageConte
     ? {
         ...ContextMenuItems.BaseImageHide,
         onSelect: () => {
-          hideImage(item.id);
+          updateImage(item.id, { visible: false }, { register: true, label: `hide image / ${item.name ?? item.id}` });
           options?.onHide?.();
         },
       }
     : {
         ...ContextMenuItems.BaseImageShow,
         onSelect: () => {
-          showImage(item.id);
+          updateImage(item.id, { visible: true }, { register: true, label: `show image / ${item.name ?? item.id}` });
           options?.onShow?.();
         },
       };

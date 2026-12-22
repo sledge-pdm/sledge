@@ -1,17 +1,14 @@
-import { RGBA, RGBAToHex } from '@sledge-pdm/engine';
+import { RGBA, rgbaEqual, RGBAToHex } from '@sledge-pdm/engine';
 import { project } from '~/engine';
 import { colorStore } from '~/stores/EditorStores';
-import { addColorHistory } from './service';
+import { addColorHistory, currentColor, setCurrentColor } from './service';
 
 export interface RegisterColorChangeOptions {
   replaceSameColor: boolean;
 }
 
 export function registerColorChange(oldColor: RGBA, newColor: RGBA, options?: RegisterColorChangeOptions) {
-  if (
-    oldColor === newColor ||
-    (oldColor[0] === newColor[0] && oldColor[1] === newColor[1] && oldColor[2] === newColor[2] && oldColor[3] === newColor[3])
-  ) {
+  if (oldColor === newColor || rgbaEqual(oldColor, newColor)) {
     return;
   }
 
@@ -27,4 +24,10 @@ export function registerColorChange(oldColor: RGBA, newColor: RGBA, options?: Re
   });
 
   addColorHistory(newColor, options);
+}
+
+export function commitColorChange(newColor: RGBA, options?: RegisterColorChangeOptions) {
+  const oldColor = currentColor();
+  registerColorChange(oldColor, newColor, options);
+  setCurrentColor(newColor);
 }

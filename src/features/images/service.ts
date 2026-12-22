@@ -1,6 +1,5 @@
 import { generateUuid, type ImageAddInput, type ImageItem, type ImageMimeType, type RawPixelData } from '@sledge-pdm/engine';
-import { project } from '~/engine';
-import { projectStore } from '~/stores/RuntimeProjectStore';
+import { imagesRev, project } from '~/engine';
 import { bufferToBlob } from '~/utils/DataUtils';
 import { pathToFileLocation } from '~/utils/FileUtils';
 import { fs } from '~/utils/platform';
@@ -38,9 +37,10 @@ function buildImagePayload(
   forceFit?: boolean,
   name?: string
 ): ImageAddInput {
-  let initialScale = forceFit ? Math.min(projectStore.canvas.size.width / width, projectStore.canvas.size.height / height) : 1;
-  if (width > projectStore.canvas.size.width || height > projectStore.canvas.size.height) {
-    initialScale = Math.min(projectStore.canvas.size.width / width, projectStore.canvas.size.height / height);
+  const { width: canvasW, height: canvasH } = project.canvas.size;
+  let initialScale = forceFit ? Math.min(canvasW / width, canvasH / height) : 1;
+  if (width > canvasW || height > canvasH) {
+    initialScale = Math.min(canvasW / width, canvasH / height);
   }
 
   return {
@@ -55,7 +55,10 @@ function buildImagePayload(
   };
 }
 
-export const getImageItem = (id: string): ImageItem | undefined => projectStore.images.items.find((e) => e.id === id);
+export const getImageItem = (id: string): ImageItem | undefined => {
+  imagesRev();
+  return project.images.get(id);
+};
 
 export async function createImagePayloadFromLocalFile(imagePath: string, forceFit?: boolean): Promise<ImageAddInput> {
   const raw = await fs.readFile(imagePath);

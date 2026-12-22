@@ -14,11 +14,9 @@ import {
   addColorHistory,
   currentColor,
   getColorHistory,
-  getCurrentSwatch,
   getPaletteColor,
   selectPalette,
   setCurrentColor,
-  setCurrentSwatch,
   setPaletteColor,
 } from '~/features/color/service';
 import { colorStore, setColorStore } from '~/stores/EditorStores';
@@ -27,9 +25,7 @@ import { defaultColorStore } from '~/stores/editor/ColorStore';
 function resetColorState() {
   setColorStore('currentPalette', defaultColorStore.currentPalette);
   setColorStore('palettes', { ...defaultColorStore.palettes });
-  setColorStore('swatches', [...defaultColorStore.swatches]);
   setColorStore('history', []);
-  setColorStore('currentSwatchName', defaultColorStore.currentSwatchName);
 }
 
 describe('features/color/service', () => {
@@ -50,15 +46,6 @@ describe('features/color/service', () => {
     setCurrentColor([10, 20, 30, 255]);
     expect(currentColor()).toEqual([10, 20, 30, 255]);
     expect(colorStore.palettes.primary).toEqual([1, 2, 3, 255]);
-  });
-
-  it('resolves current swatch by name', () => {
-    const secondSwatchName = colorStore.swatches[1].name;
-    setCurrentSwatch(secondSwatchName);
-    expect(getCurrentSwatch()?.name).toBe(secondSwatchName);
-
-    setCurrentSwatch('missing');
-    expect(getCurrentSwatch()).toBeUndefined();
   });
 
   it('prepends color history and triggers editor-state save', () => {

@@ -1,7 +1,7 @@
 import { css } from '@acab/ecsstatic';
 import { ColorBox } from '@sledge-pdm/ui';
 import { Component, For } from 'solid-js';
-import { currentColor, getColorHistory, registerColorChange, setCurrentColor } from '~/features/color';
+import { commitColorChange, currentColor, getColorHistory } from '~/features/color';
 
 const container = css`
   display: flex;
@@ -21,10 +21,9 @@ const ColorHistory: Component = () => {
             color={item}
             sizePx={15}
             onClick={(color) => {
-              registerColorChange(currentColor(), color, {
+              commitColorChange(color, {
                 replaceSameColor: true,
               });
-              setCurrentColor(color);
             }}
             enableUsingSelection={true}
             currentColor={currentColor}

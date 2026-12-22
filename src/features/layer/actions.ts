@@ -4,10 +4,8 @@ import { project } from '~/engine';
 import { logUserInfo, logUserWarn } from '~/features/log/service';
 import { floatingMoveManager } from '~/features/selection/FloatingMoveManager';
 import { globalConfig } from '~/stores/GlobalStores';
-import { projectStore } from '~/stores/RuntimeProjectStore';
-import { requestCanvasRender } from '~/webgl/service';
 import { getNumberUniqueLayerName } from './model';
-import { findLayerById, getOperationTargetLayerIds, NEW_LAYER_PROPS, resetSelectionState } from './service';
+import { getOperationTargetLayerIds, NEW_LAYER_PROPS, resetSelectionState } from './service';
 
 const LOG_LABEL = 'LayerActions';
 
@@ -34,7 +32,7 @@ export function addLayerTo(index: number, layer: AddLayerInput, options?: AddLay
   const { register = true } = options ?? {};
   const maxLayerCount = getMaxLayerCount();
 
-  if (projectStore.layers.layers.length >= maxLayerCount) {
+  if (project.layers.list.length >= maxLayerCount) {
     logUserWarn(`Cannot add more layers. Maximum layer count (${maxLayerCount}) reached.`);
     return false;
   }
@@ -42,7 +40,7 @@ export function addLayerTo(index: number, layer: AddLayerInput, options?: AddLay
   const rawName = layer.name ?? NEW_LAYER_PROPS.name;
   const resolvedName = uniqueName ? getNumberUniqueLayerName(rawName) : rawName;
 
-  const { layer: created } = project.layers.add(
+  project.layers.add(
     index,
     {
       id: options?.overrideLayerId,
@@ -57,7 +55,6 @@ export function addLayerTo(index: number, layer: AddLayerInput, options?: AddLay
       register,
     }
   );
-  requestCanvasRender(`Layer(${created.id}) added`);
   return true;
 }
 
@@ -69,17 +66,14 @@ export interface RemoveLayerOptions {
 export function removeLayer(layerId?: string, options?: RemoveLayerOptions) {
   const { register = true, preserveActive = false } = options ?? {};
   if (layerId === undefined) return;
-  const toRemove = findLayerById(layerId);
+  const toRemove = project.layers.get(layerId);
   if (!toRemove) return;
 
   if (floatingMoveManager.getTargetLayerId() === layerId) {
     floatingMoveManager.cancel();
   }
 
-  const removed = project.layers.remove(toRemove.id, { register, preserveActive });
-  if (removed) {
-    requestCanvasRender(`Layer(${layerId}) removed`);
-  }
+  project.layers.remove(toRemove.id, { register, preserveActive });
 }
 
 export interface ReorderLayerOptions {
@@ -90,7 +84,7 @@ export interface ReorderLayerOptions {
 export function reorderLayer(fromIndex: number, targetIndex: number, options?: ReorderLayerOptions) {
   const { register = true } = options ?? {};
 
-  const updated = [...projectStore.layers.layers];
+  const updated = [...project.layers.list];
   if (fromIndex < 0 || fromIndex >= updated.length) return;
   const clampedTarget = Math.max(0, Math.min(targetIndex, updated.length - 1));
   if (fromIndex === clampedTarget) return;
@@ -100,9 +94,7 @@ export function reorderLayer(fromIndex: number, targetIndex: number, options?: R
   updated.splice(clampedTarget, 0, moved);
   const afterOrder = updated.map((l) => l.id);
 
-  if (project.layers.reorder(afterOrder, { register, label: options?.label, actionKind: 'layer' })) {
-    requestCanvasRender('Layer reordered');
-  }
+  project.layers.reorder(afterOrder, { register, label: options?.label, actionKind: 'layer' });
 }
 
 export type EditableLayerProp = 'name' | 'visible' | 'opacity' | 'blendMode';
@@ -120,7 +112,7 @@ export function setLayerProp<K extends EditableLayerProp>(
   options?: SetLayerPropOptions
 ): string | undefined {
   const { register = true } = options ?? {};
-  const layer = findLayerById(layerId);
+  const layer = project.layers.get(layerId);
   if (!layer) return undefined;
   if (layer[propName] === newValue) return undefined;
 
@@ -128,22 +120,18 @@ export function setLayerProp<K extends EditableLayerProp>(
     [propName]: newValue,
   };
 
-  const revisionId = project.layers.setProps(layerId, patch, {
+  return project.layers.setProps(layerId, patch, {
     register,
     label: options?.label,
     replaceRevisionId: options?.replaceRevisionId,
     actionKind: 'layer',
   });
-  if (revisionId && (propName === 'blendMode' || propName === 'opacity' || propName === 'visible')) {
-    requestCanvasRender('Layer props changed');
-  }
-  return revisionId;
 }
 
 export function toggleLayerVisibility(layerIds?: string[]) {
   const targets = getOperationTargetLayerIds(layerIds);
   if (targets.length === 0) return;
-  const shouldShow = !targets.every((id) => findLayerById(id)?.visible);
+  const shouldShow = !targets.every((id) => project.layers.get(id)?.visible);
   targets.forEach((id) => setLayerProp(id, 'visible', shouldShow));
   logUserInfo(`Layer visibility ${shouldShow ? 'enabled' : 'disabled'} for ${targets.length} layer(s).`, { label: LOG_LABEL });
   if (targets.length > 0) resetSelectionState();

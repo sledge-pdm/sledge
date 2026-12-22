@@ -1,9 +1,9 @@
 import { render } from 'solid-js/web';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import SaveSection from '~/components/global/title_bar/SaveSection';
+import { project } from '~/engine';
 import { runExclusive } from '~/features/busy';
 import { setIOStore } from '~/stores/EditorStores';
-import { setProjectStore } from '~/stores/RuntimeProjectStore';
 
 const mocks = vi.hoisted(() => ({
   saveProject: vi.fn(async () => true),
@@ -38,7 +38,7 @@ describe('SaveSection (e2e)', () => {
 
     setIOStore('openAs', 'project');
     setIOStore('savedLocation', { name: 'demo.sledge', path: 'C:/work' });
-    setProjectStore('project', 'lastSavedAt', Date.now() - 3 * 60 * 60 * 1000);
+    project.io.setLastSavedAt(Date.now() - 3 * 60 * 60 * 1000);
 
     root = document.createElement('div');
     document.body.appendChild(root);

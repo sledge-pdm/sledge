@@ -1,12 +1,11 @@
 import { css } from '@acab/ecsstatic';
 import { isTransparent, RGBA, RGBAToHex, transparent, Vec2 } from '@sledge-pdm/engine';
 import { color, ColorBox, fonts } from '@sledge-pdm/ui';
-import { Component, Show } from 'solid-js';
-import { project } from '~/engine';
+import { Component, createMemo, Show } from 'solid-js';
+import { activeLayerId, project } from '~/engine';
 import { currentColor } from '~/features/color';
 import { getColorSelectionPreviewColor, getColorSelectionTargetColor, isColorSelectionPipetteActive } from '~/features/selection/color_selection';
 import { interactStore } from '~/stores/EditorStores';
-import { projectStore } from '~/stores/RuntimeProjectStore';
 
 const pipetteDetailContainer = css`
   position: fixed;
@@ -29,26 +28,26 @@ interface Props {
 }
 
 const PipetteDetail: Component<Props> = (props) => {
-  const getCurrentPointingColor = (): RGBA | undefined => {
+  const pointingColor = createMemo<RGBA | undefined>(() => {
     const x = Math.floor(interactStore.lastPointerOnCanvas.x);
     const y = Math.floor(interactStore.lastPointerOnCanvas.y);
     if (isColorSelectionPipetteActive()) {
       return getColorSelectionPreviewColor(x, y);
     }
-    return project.layers.readPixel(projectStore.layers.state.activeLayerId, x, y);
-  };
+    return project.layers.readPixel(activeLayerId(), x, y);
+  });
 
   const currentReferenceColor = () => (isColorSelectionPipetteActive() ? getColorSelectionTargetColor() : currentColor());
 
-  const getCurrentPointingColorHex = (): string | undefined => {
-    const color = getCurrentPointingColor();
-    return color
-      ? RGBAToHex(color, {
+  const pointingColorHex = createMemo<string | undefined>(() => {
+    const c = pointingColor();
+    return c
+      ? RGBAToHex(c, {
           excludeAlpha: false,
           withSharp: true,
         })
       : undefined;
-  };
+  });
 
   return (
     <div
@@ -58,7 +57,7 @@ const PipetteDetail: Component<Props> = (props) => {
       }}
     >
       <Show
-        when={getCurrentPointingColorHex() !== undefined && !isTransparent(getCurrentPointingColor() ?? transparent)}
+        when={pointingColorHex() !== undefined && !isTransparent(pointingColor() ?? transparent)}
         fallback={
           <p
             style={{
@@ -72,7 +71,7 @@ const PipetteDetail: Component<Props> = (props) => {
           </p>
         }
       >
-        <ColorBox currentColor={currentReferenceColor} color={getCurrentPointingColorHex()!} sizePx={21} forceBorderColor={color.onBackground} />
+        <ColorBox currentColor={currentReferenceColor} color={pointingColorHex()!} sizePx={21} forceBorderColor={color.onBackground} />
 
         <p
           style={{
@@ -83,7 +82,7 @@ const PipetteDetail: Component<Props> = (props) => {
             color: color.onBackground,
           }}
         >
-          {getCurrentPointingColorHex()!.toUpperCase()}
+          {pointingColorHex()!.toUpperCase()}
         </p>
       </Show>
     </div>

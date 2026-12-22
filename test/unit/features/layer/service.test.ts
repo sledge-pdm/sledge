@@ -2,7 +2,6 @@ import { BlendMode } from '@sledge-pdm/engine';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { project } from '~/engine';
 import { deselectLayer, getOperationTargetLayerIds, resetSelectionState, selectLayer, summarizeLayerNames } from '~/features/layer/service';
-import { projectStore } from '~/stores/RuntimeProjectStore';
 
 const layer = (id: string, name = id) => ({
   id,
@@ -41,10 +40,10 @@ describe('layer service', () => {
   it('selectLayer and deselectLayer update selected set only for existing layers', () => {
     selectLayer('l1');
     selectLayer('missing');
-    expect(Array.from(projectStore.layers.state.selected)).toEqual(['l1']);
+    expect(Array.from(project.layers.selectedIds)).toEqual(['l1']);
 
     deselectLayer('l1');
-    expect(Array.from(projectStore.layers.state.selected)).toEqual([]);
+    expect(Array.from(project.layers.selectedIds)).toEqual([]);
   });
 
   it('resetSelectionState clears selected set and disables selection mode', () => {
@@ -52,8 +51,8 @@ describe('layer service', () => {
 
     resetSelectionState();
 
-    expect(projectStore.layers.state.selectionEnabled).toBe(false);
-    expect(Array.from(projectStore.layers.state.selected)).toEqual([]);
+    expect(project.layers.selectionEnabled).toBe(false);
+    expect(Array.from(project.layers.selectedIds)).toEqual([]);
     expect(getOperationTargetLayerIds(undefined, { fallbackToActive: false })).toEqual([]);
   });
 

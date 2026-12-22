@@ -3,7 +3,6 @@ import { project } from '~/engine';
 import { refuseIfGestureOpen } from '~/features/canvas/interactionGuard';
 import { perfCollector } from '~/features/perf';
 import { setInteractStore } from '~/stores/EditorStores';
-import { requestCanvasRender } from '~/webgl/service';
 import { isValidCanvasSize } from './service';
 
 export interface ChangeCanvasSizeOptions {
@@ -39,8 +38,6 @@ export function changeCanvasSize(newSize: Size2D, options: ChangeCanvasSizeOptio
       setInteractStore('isCanvasSizeFrameMode', false);
       setInteractStore('canvasSizeFrameOffset', { x: 0, y: 0 });
       setInteractStore('canvasSizeFrameSize', { width: 0, height: 0 });
-
-      requestCanvasRender('changeCanvasSize');
       return true;
     }
   );

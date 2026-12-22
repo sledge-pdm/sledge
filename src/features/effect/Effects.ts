@@ -1,10 +1,10 @@
-import type { EffectSpec } from '@sledge-pdm/engine';
+import type { EffectSpec, Layer, LayerPatch } from '@sledge-pdm/engine';
 import { applyEffectWebGL } from '@sledge-pdm/engine/webgl';
 import { getActivePreviewPatches, project, setActivePreviewPatches } from '~/engine';
+import { isBusy } from '~/features/busy';
 import { refuseIfGestureOpen } from '~/features/canvas/interactionGuard';
 import { perfCollector } from '~/features/perf';
 import { getWebGLContext } from '~/webgl/CanvasRenderer';
-import { requestCanvasRender } from '~/webgl/service';
 
 project.subscribe((ev) => {
   if (ev.kind !== 'ui' && getActivePreviewPatches().length > 0) {
@@ -12,8 +12,27 @@ project.subscribe((ev) => {
   }
 });
 
+export function computeEffectPatches(gl: WebGL2RenderingContext | null, layers: readonly Layer[], spec: EffectSpec): LayerPatch[] {
+  if (!gl) return [];
+  const canvasSize = project.canvas.size;
+  const patches: LayerPatch[] = [];
+  for (const layer of layers) {
+    if (layer.surface.tiles.size === 0) continue;
+    patches.push(
+      applyEffectWebGL(gl, {
+        layerId: layer.id,
+        surface: layer.surface,
+        canvasSize,
+        tiles: project.tiles,
+        spec,
+      })
+    );
+  }
+  return patches;
+}
+
 export function applyEffect(layerId: string | undefined, fxName: string, spec: EffectSpec): boolean {
-  if (!layerId) return false;
+  if (!layerId || isBusy()) return false;
   if (refuseIfGestureOpen(`applying ${fxName}`, 'Effects')) return false;
 
   const layer = project.layers.get(layerId);
@@ -55,14 +74,14 @@ export function applyEffect(layerId: string | undefined, fxName: string, spec: E
         actionKind: 'effect',
       });
       if (op) op.addPhase('applyPatch', performance.now() - tApply0);
-      requestCanvasRender(`Apply FX (${fxName}) for ${layerId}`);
       return true;
     }
   );
 }
 
 export function previewEffect(layerId: string | undefined, spec: EffectSpec): boolean {
-  if (!layerId) return false;
+  if (!layerId || isBusy()) return false;
+  if (refuseIfGestureOpen('previewing an effect', 'Effects')) return false;
   const layer = project.layers.get(layerId);
   if (!layer) return false;
 
@@ -92,7 +111,6 @@ export function previewEffect(layerId: string | undefined, spec: EffectSpec): bo
       }
 
       setActivePreviewPatches([patch]);
-      requestCanvasRender(`Preview FX for ${layerId}`);
       return true;
     }
   );
@@ -101,6 +119,5 @@ export function previewEffect(layerId: string | undefined, spec: EffectSpec): bo
 export function clearEffectPreview(): void {
   if (getActivePreviewPatches().length > 0) {
     setActivePreviewPatches([]);
-    requestCanvasRender('Clear FX preview');
   }
 }

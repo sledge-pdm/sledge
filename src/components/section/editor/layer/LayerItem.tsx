@@ -1,14 +1,13 @@
 import { css } from '@acab/ecsstatic';
 import { CleanupFn } from '@atlaskit/pragmatic-drag-and-drop/dist/types/internal-types';
 import { draggable } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
-import { Layer } from '@sledge-pdm/engine';
 import { Checkbox, clsx, color, Icon, Light } from '@sledge-pdm/ui';
-import { Component, createSignal, onCleanup, onMount, Show } from 'solid-js';
+import { Component, createEffect, createMemo, createSignal, onCleanup, onMount, Show } from 'solid-js';
 import LayerPreview from '~/components/global/LayerPreview';
-import { project } from '~/engine';
+import { activeLayerId, layerIds, layerSelectionEnabled, layersRev, project, selectedLayerIds } from '~/engine';
 import { isBusy } from '~/features/busy';
 import { clipboardCut, isLayerCut } from '~/features/io/clipboard/ClipboardActions';
-import { allLayers, findLayerById, mergeToBelowLayer, reorderLayer, setActiveLayerId, setLayerProp, toggleLayerVisibility } from '~/features/layer';
+import { findLayerById, mergeToBelowLayer, reorderLayer, setActiveLayerId, setLayerProp, toggleLayerVisibility } from '~/features/layer';
 import {
   clearLayersFromUser,
   deselectLayer,
@@ -20,7 +19,6 @@ import {
   summarizeLayerNames,
 } from '~/features/layer/service';
 import { logUserWarn } from '~/features/log';
-import { projectStore } from '~/stores/RuntimeProjectStore';
 import { flexRow } from '~/styles/styles';
 import { showContextMenu } from '~/utils/contextMenu';
 import { ContextMenuItems } from '~/utils/ContextMenuItems';
@@ -75,6 +73,19 @@ const contentCutFreezed = css`
   opacity: 0.5;
 `;
 
+const contentHighlighted = css`
+  @keyframes layer-item-blink {
+    0% {
+      background-color: transparent;
+    }
+    50%,
+    100% {
+      background-color: rgba(255, 255, 0, 0.35);
+    }
+  }
+  animation: layer-item-blink 0.2s ease-in-out 0s 2;
+`;
+
 const textContent = css`
   display: flex;
   flex-direction: column;
@@ -88,7 +99,7 @@ const textContent = css`
   border-left: 1px solid var(--color-border);
 `;
 
-const index = css`
+const indexStyle = css`
   white-space: nowrap;
   font-size: var(--text-sm);
   opacity: 0.3;
@@ -96,13 +107,13 @@ const index = css`
   width: 16px;
 `;
 
-const type = css`
+const typeStyle = css`
   white-space: nowrap;
   font-size: var(--text-sm);
   opacity: 0.75;
 `;
 
-const name = css`
+const nameStyle = css`
   font-family: ZFB03B, k8x12;
   font-size: 16px;
   margin-left: 18px;
@@ -138,38 +149,46 @@ const selectCheckboxContainer = css`
 
 interface LayerItemProps {
   index: number;
-  isLast?: boolean;
-  layer: Layer;
+  layerId: string;
 }
 
 const LayerItem: Component<LayerItemProps> = (props) => {
   let inputRef: HTMLInputElement | undefined;
+  const layer = createMemo(() => {
+    layersRev();
+    return project.layers.get(props.layerId);
+  });
+
   const [isNameChanging, setNameChanging] = createSignal(false);
-  const [originalName, setOriginalName] = createSignal(props.layer.name);
+  const [originalName, setOriginalName] = createSignal('');
   const [isHighlighted, setIsHighlighted] = createSignal(false);
+  let activeRenameRevisionId: string | undefined;
 
   const onDetClicked = (e: MouseEvent) => {
     e.stopPropagation();
     if (e.shiftKey) {
-      if (!projectStore.layers.state.selectionEnabled) {
-        project.layers.setSelected(true, new Set<string>([props.layer.id]));
+      if (!project.layers.selectionEnabled) {
+        project.layers.setSelected(true, new Set<string>([props.layerId]));
       } else {
-        const updated = new Set(projectStore.layers.state.selected);
-        if (updated.has(props.layer.id)) updated.delete(props.layer.id);
-        else updated.add(props.layer.id);
+        const updated = new Set(project.layers.selectedIds);
+        if (updated.has(props.layerId)) updated.delete(props.layerId);
+        else updated.add(props.layerId);
         project.layers.setSelected(true, updated);
       }
     }
-    setActiveLayerId(props.layer.id);
+    setActiveLayerId(props.layerId);
   };
 
   const onPreviewClicked = (e: MouseEvent) => {
     e.stopPropagation();
-    setLayerProp(props.layer.id, 'visible', !props.layer.visible);
+    const current = project.layers.get(props.layerId);
+    if (!current) return;
+    setLayerProp(props.layerId, 'visible', !current.visible);
   };
 
   const handlePointerDown = (e: PointerEvent) => {
     if (inputRef && !inputRef.contains(e.target as Node)) {
+      activeRenameRevisionId = undefined;
       setNameChanging(false);
     }
   };
@@ -192,37 +211,33 @@ const LayerItem: Component<LayerItemProps> = (props) => {
     highlightLayer();
   };
 
-  onMount(() => {
+  createEffect(() => {
+    if (!isNameChanging()) return;
     window.addEventListener('pointerdown', handlePointerDown);
-  });
-  onCleanup(() => {
-    window.removeEventListener('pointerdown', handlePointerDown);
+    onCleanup(() => {
+      window.removeEventListener('pointerdown', handlePointerDown);
+    });
   });
 
-  const isActive = () => projectStore.layers.state.activeLayerId === props.layer.id;
-  const isSelectionMode = () => projectStore.layers.state.selectionEnabled && projectStore.layers.state.selected.size > 0;
-  const contextTargets = () => (isSelectionMode() ? undefined : [props.layer.id]);
+  const isActive = () => activeLayerId() === props.layerId;
+  const isSelectionMode = () => layerSelectionEnabled() && selectedLayerIds().size > 0;
+  const contextTargets = () => (isSelectionMode() ? undefined : [props.layerId]);
   const resolvedContextTargets = () => contextTargets() ?? getSelectedLayers();
   const contextMenuLabel = () => {
     const targets = resolvedContextTargets();
-    if (targets.length === 0) return props.layer.name;
+    if (targets.length === 0) return layer()?.name ?? '';
     if (targets.length === 1) return findLayerById(targets[0])?.name ?? targets[0];
     return `${targets.length} layers: ${summarizeLayerNames(targets)}`;
   };
 
-  let itemEl: HTMLDivElement;
-  const [isDragging, setIsDragging] = createSignal(false);
+  let itemEl: HTMLDivElement | undefined;
 
   let cleanDraggable: CleanupFn | undefined;
   onMount(() => {
+    if (!itemEl) return;
     cleanDraggable = draggable({
       element: itemEl,
-      getInitialData: () => ({ type: 'layer', id: props.layer.id }),
-      onDragStart() {
-        setIsDragging(true);
-      },
-      onDrag: () => setIsDragging(true),
-      onDrop: () => setIsDragging(false),
+      getInitialData: () => ({ type: 'layer', id: props.layerId }),
     });
   });
   onCleanup(() => cleanDraggable?.());
@@ -232,163 +247,170 @@ const LayerItem: Component<LayerItemProps> = (props) => {
       logUserWarn('Layer name cannot be empty', { label: 'LayerItem' });
       return false;
     }
-    setLayerProp(layerId, 'name', newName);
+    const revId = setLayerProp(layerId, 'name', newName, {
+      register: true,
+      replaceRevisionId: activeRenameRevisionId,
+    });
+    if (revId) activeRenameRevisionId = revId;
     return true;
   };
 
   return (
-    <>
-      <style>
-        {`
-          @keyframes blink {
-            0% { background-color: transparent; }
-            50%, 100% { background-color: rgba(255, 255, 0, 0.35); }
-          }
-        `}
-      </style>
-      <div class={root} ref={(el) => (itemEl = el)} data-layer-id={props.layer.id}>
-        <div
-          class={activeBackground}
-          style={{
-            'background-color': isActive() ? color.active : color.surface,
-            opacity: isActive() ? 0.15 : 1.0,
-          }}
-        ></div>
-        <div
-          class={clsx(content, !props.layer.visible && contentDisabled, isLayerCut(props.layer.id) && contentCutFreezed)}
-          onClick={onDetClicked}
-          onContextMenu={async (e) => {
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            // every item on this menu edits the project; none are offered while an operation holds the window.
-            if (isBusy()) return;
-
-            // const menu = await LayerMenu.create(props.layer.id);
-            // menu.show(new LogicalPosition(e.clientX, e.clientY));
-
-            const layerId = props.layer.id;
-            const targetLayers = contextTargets();
-            showContextMenu(
-              [
-                { type: 'label', label: contextMenuLabel() },
-                { ...ContextMenuItems.BaseCut, onSelect: async () => await clipboardCut(undefined, resolvedContextTargets()) },
-                { ...ContextMenuItems.BaseDuplicate, onSelect: () => duplicateLayers(targetLayers) },
-                { ...ContextMenuItems.BaseMergeDown, onSelect: () => mergeToBelowLayer(layerId) },
-                { ...ContextMenuItems.BaseClear, onSelect: async () => await clearLayersFromUser(targetLayers) },
-                { ...ContextMenuItems.BaseRemove, onSelect: async () => await removeLayersFromUser(targetLayers) },
-                {
-                  ...(findLayerById(props.layer.id)?.visible ? ContextMenuItems.BaseImageHide : ContextMenuItems.BaseImageShow),
-                  onSelect: () => toggleLayerVisibility(targetLayers),
-                },
-                {
-                  type: 'item',
-                  label: 'flip horizontally.',
-                  icon: '/assets/icons/context_menu/flip_horizontal.png',
-                  onSelect: () => {
-                    flipLayers(targetLayers, { flipX: true });
-                  },
-                },
-                {
-                  type: 'item',
-                  label: 'flip vertically.',
-                  icon: '/assets/icons/context_menu/flip_vertical.png',
-                  onSelect: () => {
-                    flipLayers(targetLayers, { flipY: true });
-                  },
-                },
-              ],
-              e
-            );
-          }}
-          style={{
-            animation: isHighlighted() ? 'blink 0.2s ease-in-out 0s 2' : 'none',
-          }}
-        >
+    <Show when={layer()}>
+      {(current) => (
+        <div class={root} ref={(el) => (itemEl = el)} data-layer-id={props.layerId}>
           <div
-            class={handle}
+            class={activeBackground}
             style={{
-              'pointer-events': props.layer.visible ? 'auto' : 'none',
+              'background-color': isActive() ? color.active : color.surface,
+              opacity: isActive() ? 0.15 : 1.0,
+            }}
+          ></div>
+          <div
+            class={clsx(
+              content,
+              !current().visible && contentDisabled,
+              isLayerCut(props.layerId) && contentCutFreezed,
+              isHighlighted() && contentHighlighted
+            )}
+            onClick={onDetClicked}
+            onContextMenu={async (e) => {
+              e.preventDefault();
+              e.stopImmediatePropagation();
+              // every item on this menu edits the project; none are offered while an operation holds the window.
+              if (isBusy()) return;
+
+              const layerId = props.layerId;
+              const targetLayers = contextTargets();
+              showContextMenu(
+                [
+                  { type: 'label', label: contextMenuLabel() },
+                  { ...ContextMenuItems.BaseCut, onSelect: async () => await clipboardCut(undefined, resolvedContextTargets()) },
+                  { ...ContextMenuItems.BaseDuplicate, onSelect: () => duplicateLayers(targetLayers) },
+                  { ...ContextMenuItems.BaseMergeDown, onSelect: () => mergeToBelowLayer(layerId) },
+                  { ...ContextMenuItems.BaseClear, onSelect: async () => await clearLayersFromUser(targetLayers) },
+                  { ...ContextMenuItems.BaseRemove, onSelect: async () => await removeLayersFromUser(targetLayers) },
+                  {
+                    ...(findLayerById(props.layerId)?.visible ? ContextMenuItems.BaseImageHide : ContextMenuItems.BaseImageShow),
+                    onSelect: () => toggleLayerVisibility(targetLayers),
+                  },
+                  {
+                    type: 'item',
+                    label: 'flip horizontally.',
+                    icon: '/assets/icons/context_menu/flip_horizontal.png',
+                    onSelect: () => {
+                      flipLayers(targetLayers, { flipX: true });
+                    },
+                  },
+                  {
+                    type: 'item',
+                    label: 'flip vertically.',
+                    icon: '/assets/icons/context_menu/flip_vertical.png',
+                    onSelect: () => {
+                      flipLayers(targetLayers, { flipY: true });
+                    },
+                  },
+                ],
+                e
+              );
             }}
           >
-            <div class={spinner} onClick={handleMoveUp}>
-              <Icon src='/assets/icons/misc/triangle_7.png' base={7} color={color.surface} transform='rotate(180deg)' />
-            </div>
-            <div class={spinner} onClick={handleMoveDown}>
-              <Icon src='/assets/icons/misc/triangle_7.png' base={7} color={color.surface} />
-            </div>
-          </div>
-          <Show when={projectStore.layers.state.selectionEnabled}>
             <div
-              class={selectCheckboxContainer}
-              onClick={(e) => {
-                e.stopPropagation();
+              class={handle}
+              style={{
+                'pointer-events': current().visible ? 'auto' : 'none',
               }}
             >
-              <Checkbox
-                checked={projectStore.layers.state.selected.has(props.layer.id)}
-                onChange={(e) => {
-                  if (e) selectLayer(props.layer.id);
-                  else deselectLayer(props.layer.id);
-                }}
-              />
+              <div class={spinner} onClick={handleMoveUp}>
+                <Icon src='/assets/icons/misc/triangle_7.png' base={7} color={color.surface} transform='rotate(180deg)' />
+              </div>
+              <div class={spinner} onClick={handleMoveDown}>
+                <Icon src='/assets/icons/misc/triangle_7.png' base={7} color={color.surface} />
+              </div>
             </div>
-          </Show>
-          <LayerPreview layer={props.layer} onClick={onPreviewClicked} sizingMode='height-based' referenceSize={40} maxWidth={80} fitMode='cover' />
-          <div
-            class={textContent}
-            style={{
-              'pointer-events': props.layer.visible ? 'auto' : 'none',
-            }}
-          >
-            <div class={flexRow}>
-              <p class={index}>{allLayers().length - props.index}.</p>
-              <p class={type}>
-                {props.layer.blendMode}. {Math.ceil(props.layer.opacity * 100)}%{props.layer.visible ? '' : ` (inactive)`}
-              </p>
-            </div>
-            {isNameChanging() ? (
-              <input
-                ref={(ref) => (inputRef = ref)}
-                class={clsx(name, nameInput)}
-                value={props.layer.name}
-                onInput={(e) => {
-                  setLayerName(props.layer.id, e.target.value);
+            <Show when={layerSelectionEnabled()}>
+              <div
+                class={selectCheckboxContainer}
+                onClick={(e) => {
+                  e.stopPropagation();
                 }}
-                onBlur={(e) => {
-                  const result = setLayerName(props.layer.id, e.currentTarget.value);
-                  if (!result) setLayerName(props.layer.id, originalName());
-                  setNameChanging(false);
-                  e.target.selectionStart = 0;
-                  e.target.selectionEnd = e.target.value.length;
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    const result = setLayerName(props.layer.id, e.currentTarget.value);
-                    if (!result) setLayerName(props.layer.id, originalName());
-                    setNameChanging(false);
-                  }
-                }}
-              />
-            ) : (
-              <p
-                class={name}
-                ondblclick={() => {
-                  setNameChanging(true);
-                  setOriginalName(props.layer.name);
-                  inputRef?.focus();
-                }}
-                title={props.layer.name}
               >
-                {props.layer.name}
-              </p>
-            )}
+                <Checkbox
+                  checked={selectedLayerIds().has(props.layerId)}
+                  onChange={(e) => {
+                    if (e) selectLayer(props.layerId);
+                    else deselectLayer(props.layerId);
+                  }}
+                />
+              </div>
+            </Show>
+            <LayerPreview
+              layerId={props.layerId}
+              onClick={onPreviewClicked}
+              sizingMode='height-based'
+              referenceSize={40}
+              maxWidth={80}
+              fitMode='cover'
+            />
+            <div
+              class={textContent}
+              style={{
+                'pointer-events': current().visible ? 'auto' : 'none',
+              }}
+            >
+              <div class={flexRow}>
+                <p class={indexStyle}>{layerIds().length - props.index}.</p>
+                <p class={typeStyle}>
+                  {current().blendMode}. {Math.ceil(current().opacity * 100)}%{current().visible ? '' : ` (inactive)`}
+                </p>
+              </div>
+              {isNameChanging() ? (
+                <input
+                  ref={(ref) => (inputRef = ref)}
+                  class={clsx(nameStyle, nameInput)}
+                  value={current().name}
+                  onInput={(e) => {
+                    setLayerName(props.layerId, e.target.value);
+                  }}
+                  onBlur={(e) => {
+                    const result = setLayerName(props.layerId, e.currentTarget.value);
+                    if (!result) setLayerName(props.layerId, originalName());
+                    activeRenameRevisionId = undefined;
+                    setNameChanging(false);
+                    e.target.selectionStart = 0;
+                    e.target.selectionEnd = e.target.value.length;
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      const result = setLayerName(props.layerId, e.currentTarget.value);
+                      if (!result) setLayerName(props.layerId, originalName());
+                      activeRenameRevisionId = undefined;
+                      setNameChanging(false);
+                    }
+                  }}
+                />
+              ) : (
+                <p
+                  class={nameStyle}
+                  ondblclick={() => {
+                    activeRenameRevisionId = undefined;
+                    setNameChanging(true);
+                    setOriginalName(current().name);
+                    inputRef?.focus();
+                  }}
+                  title={current().name}
+                >
+                  {current().name}
+                </p>
+              )}
+            </div>
+            <Show when={!layerSelectionEnabled()}>
+              <Light class={activeLight} on={isActive()} />
+            </Show>
           </div>
-          <Show when={!projectStore.layers.state.selectionEnabled}>
-            <Light class={activeLight} on={isActive()} />
-          </Show>
         </div>
-      </div>
-    </>
+      )}
+    </Show>
   );
 };
 

@@ -5,10 +5,10 @@ import { createEffect, createMemo, onCleanup, onMount, Show } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import SaveSection from '~/components/global/title_bar/SaveSection';
 import TopMenuBar from '~/components/global/title_bar/TopMenuBar';
+import { canvasSize } from '~/engine';
 import { isProjectChanged } from '~/features/project';
 import { CURRENT_PROJECT_VERSION } from '~/features/project/Consts';
 import { ioStore } from '~/stores/EditorStores';
-import { projectStore } from '~/stores/RuntimeProjectStore';
 import { flexRow } from '~/styles/styles';
 import { normalizeJoin } from '~/utils/FileUtils';
 import { window as platformWindow, UnlistenFn } from '~/utils/platform';
@@ -166,7 +166,8 @@ export default function TitleBar() {
       ioStore.savedLocation.path && ioStore.savedLocation.name ? normalizeJoin(ioStore.savedLocation.path, ioStore.savedLocation.name) : undefined;
     // mac/linux does not have custom titlebar, so show some additional info here
     if (windowState.decorated) {
-      const sizeText = `(${projectStore.canvas.size.width}x${projectStore.canvas.size.height})`;
+      const cs = canvasSize();
+      const sizeText = `(${cs.width}x${cs.height})`;
       if (projPath) return `${fileName} - ${projPath} | ${sizeText}`;
       else return `${fileName} | ${sizeText}`;
     } else {
@@ -242,7 +243,7 @@ export default function TitleBar() {
                     {/* canvas size */}
                     <div class={titleDivider} />
                     <p class={titleBarSize}>
-                      {projectStore.canvas.size.width} x {projectStore.canvas.size.height}
+                      {canvasSize().width} x {canvasSize().height}
                     </p>
                   </Show>
                 </Show>

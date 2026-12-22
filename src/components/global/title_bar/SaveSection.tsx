@@ -1,11 +1,11 @@
 import { css } from '@acab/ecsstatic';
 import { color, Icon, MenuList, MenuListOption } from '@sledge-pdm/ui';
-import { Component, createEffect, createMemo, createSignal, onCleanup, onMount, Show } from 'solid-js';
+import { Component, createEffect, createMemo, createSignal, onCleanup, Show } from 'solid-js';
+import { lastSavedAt } from '~/engine';
 import { busyStore } from '~/features/busy';
 import { isSaveInProgress, saveProject } from '~/features/io/project/ProjectSave';
 import rawAreaPattern from '~/patterns/SelectionAreaPattern.svg?raw';
 import { ioStore } from '~/stores/EditorStores';
-import { projectStore } from '~/stores/RuntimeProjectStore';
 import { normalizeJoin } from '~/utils/FileUtils';
 import { revealInFileBrowser } from '~/utils/NativeOpener';
 import { useTimeAgoText } from '~/utils/TimeUtils';
@@ -99,23 +99,20 @@ const SaveSection: Component = () => {
     await saveProject(ioStore.savedLocation.name, ioStore.savedLocation.path);
   };
 
-  const { saveTimeText, updatePastTimeStamp } = useTimeAgoText(projectStore.project.lastSavedAt);
+  const { saveTimeText, updatePastTimeStamp } = useTimeAgoText(lastSavedAt());
 
   createEffect(() => {
-    updatePastTimeStamp(projectStore.project.lastSavedAt);
+    updatePastTimeStamp(lastSavedAt());
   });
 
   const [patternOffset, setPatternOffset] = createSignal(0);
-  const updatePatternOffset = () => {
-    setPatternOffset((prev) => (prev + 0.3) % 16);
-  };
-  let updatePatternInterval: ReturnType<typeof setInterval> | undefined;
 
-  onMount(() => {
-    updatePatternInterval = setInterval(updatePatternOffset, 30);
-  });
-  onCleanup(() => {
-    if (updatePatternInterval) clearInterval(updatePatternInterval);
+  createEffect(() => {
+    if (!isSaving()) return;
+    const id = setInterval(() => {
+      setPatternOffset((prev) => (prev + 0.3) % 16);
+    }, 30);
+    onCleanup(() => clearInterval(id));
   });
 
   const saveMenu = createMemo<MenuListOption[]>(() => [

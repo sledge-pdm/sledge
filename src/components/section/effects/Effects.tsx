@@ -1,6 +1,6 @@
 import { css } from '@acab/ecsstatic';
 import { Dropdown, DropdownOption } from '@sledge-pdm/ui';
-import { Accessor, Component, createMemo, createSignal, onCleanup } from 'solid-js';
+import { Accessor, Component, createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
 import LayerPreview from '~/components/global/LayerPreview';
 import BrightnessContrast from '~/components/section/effects/items/BrightnessContrast';
 import Dithering from '~/components/section/effects/items/Dithering';
@@ -10,7 +10,6 @@ import Invert from '~/components/section/effects/items/Invert';
 import Posterize from '~/components/section/effects/items/Posterize';
 import { clearEffectPreview } from '~/features/effect/Effects';
 import { activeLayer, allLayers, findLayerById } from '~/features/layer';
-import { projectStore } from '~/stores/RuntimeProjectStore';
 
 const effectsContainer = css`
   display: flex;
@@ -45,8 +44,18 @@ export interface EffectSectionProps {
 }
 
 const Effects: Component = () => {
-  const [selectedLayerId, setSelectedLayerId] = createSignal(activeLayer()?.id);
-  const selectedLayer = () => findLayerById(selectedLayerId()) ?? projectStore.layers.layers[0];
+  const [selectedLayerId, setSelectedLayerId] = createSignal(activeLayer()?.id ?? '');
+  const selectedLayer = () => findLayerById(selectedLayerId()) ?? allLayers()[0];
+  createEffect(() => {
+    const id = selectedLayerId();
+    if (!findLayerById(id)) {
+      const fallback = activeLayer()?.id ?? allLayers()[0]?.id ?? '';
+      if (fallback !== id) {
+        clearEffectPreview();
+        setSelectedLayerId(fallback);
+      }
+    }
+  });
   onCleanup(() => {
     clearEffectPreview();
   });
@@ -64,7 +73,7 @@ const Effects: Component = () => {
       <div class={effectsContainer}>
         <div class={previewContainer}>
           <LayerPreview
-            layer={selectedLayer()}
+            layerId={selectedLayer()?.id}
             onClick={() => {}}
             withBorder
             sizingMode='width-based'

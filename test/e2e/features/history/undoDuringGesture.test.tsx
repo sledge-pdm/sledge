@@ -2,7 +2,7 @@ import { render } from 'solid-js/web';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { StrokeCanvas } from '~/components/canvas/canvas/StrokeCanvas';
 import { getActiveStroke, project } from '~/engine';
-import { historyManager, tryUndo } from '~/features/history';
+import { tryUndo } from '~/features/history';
 import { floatingMoveManager } from '~/features/selection/FloatingMoveManager';
 import { selectionManager } from '~/features/selection/SelectionManager';
 import { setActiveToolCategory } from '~/features/tools/ToolController';
@@ -42,12 +42,12 @@ describe('undo pressed mid-gesture (e2e)', () => {
     const layers = [buildLayer('a')];
     resetStore(layers, { width: SIZE, height: SIZE });
     registerLayers(layers, SIZE, SIZE);
-    historyManager.clearHistory();
+    project.history.clear();
     selectionManager.clearAll();
     floatingMoveManager.cancel();
     setInteractStore({ ...defaultInteractStore });
     setGlobalConfig('editor', 'useRawMove', false);
-    setToolStore('tools', 'pen', 'presets', 'options', 'default', { size: 1, shape: 'circle' });
+    setToolStore('presets', 'pen', 'options', 'default', { size: 1, shape: 'circle' });
 
     root = document.createElement('div');
     document.body.appendChild(root);
@@ -58,7 +58,7 @@ describe('undo pressed mid-gesture (e2e)', () => {
     dispose = undefined;
     floatingMoveManager.cancel();
     selectionManager.clearAll();
-    historyManager.clearHistory();
+    project.history.clear();
     disposeWebGLCanvas();
     canvas.remove();
     document.body.innerHTML = '';
@@ -96,7 +96,7 @@ describe('undo pressed mid-gesture (e2e)', () => {
     window.dispatchEvent(pointer('pointermove', 5, 2));
     window.dispatchEvent(pointer('pointerup', 5, 2));
     await settled();
-    expect(historyManager.getUndoStack()).toHaveLength(1);
+    expect(project.history.getUndoRevisions()).toHaveLength(1);
     const afterFirstStroke = countOpaquePixels();
     expect(afterFirstStroke).toBeGreaterThan(0);
 
@@ -104,7 +104,7 @@ describe('undo pressed mid-gesture (e2e)', () => {
     area.dispatchEvent(pointer('pointerdown', 2, 8));
     window.dispatchEvent(pointer('pointermove', 9, 8));
     await settled();
-    expect(historyManager.getUndoStack()).toHaveLength(1);
+    expect(project.history.getUndoRevisions()).toHaveLength(1);
     expect(getActiveStroke()?.kind).toBe('stroke');
 
     tryUndo();
@@ -112,7 +112,7 @@ describe('undo pressed mid-gesture (e2e)', () => {
 
     // the open stroke was ended - it has a history entry of its own now - and nothing was undone: the
     // first stroke's pixels are all still there and the second stroke's pixels are now committed
-    expect(historyManager.getUndoStack()).toHaveLength(2);
+    expect(project.history.getUndoRevisions()).toHaveLength(2);
     expect(getActiveStroke()).toBeNull();
     const afterSecondStroke = countOpaquePixels();
     expect(afterSecondStroke).toBeGreaterThan(afterFirstStroke);
@@ -120,20 +120,20 @@ describe('undo pressed mid-gesture (e2e)', () => {
     // the pointerup that eventually arrives finds nothing open and registers nothing further
     window.dispatchEvent(pointer('pointerup', 9, 8));
     await settled();
-    expect(historyManager.getUndoStack()).toHaveLength(2);
+    expect(project.history.getUndoRevisions()).toHaveLength(2);
     expect(countOpaquePixels()).toBe(afterSecondStroke);
 
     tryUndo();
     await settled();
 
     // now history steps, and the second stroke comes off cleanly rather than leaving a mixture behind
-    expect(historyManager.getUndoStack()).toHaveLength(1);
+    expect(project.history.getUndoRevisions()).toHaveLength(1);
     expect(countOpaquePixels()).toBe(afterFirstStroke);
 
     tryUndo();
     await settled();
 
-    expect(historyManager.getUndoStack()).toHaveLength(0);
+    expect(project.history.getUndoRevisions()).toHaveLength(0);
     expect(countOpaquePixels()).toBe(0);
   });
 
@@ -147,7 +147,7 @@ describe('undo pressed mid-gesture (e2e)', () => {
     area.dispatchEvent(pointer('pointerdown', 2, 2));
     window.dispatchEvent(pointer('pointermove', 5, 2));
     await settled();
-    expect(historyManager.getUndoStack()).toHaveLength(0);
+    expect(project.history.getUndoRevisions()).toHaveLength(0);
     expect(getActiveStroke()?.kind).toBe('stroke');
 
     // ctrl comes down while the pointer is still moving: the stroke stops being a drawable click here. the
@@ -157,7 +157,7 @@ describe('undo pressed mid-gesture (e2e)', () => {
     await settled();
 
     // the stroke is in history at the point it reached, not left in the layer unaccounted for
-    expect(historyManager.getUndoStack()).toHaveLength(1);
+    expect(project.history.getUndoRevisions()).toHaveLength(1);
     expect(getActiveStroke()).toBeNull();
     expect(countOpaquePixels()).toBeGreaterThan(0);
 
@@ -165,7 +165,7 @@ describe('undo pressed mid-gesture (e2e)', () => {
     tryUndo();
     await settled();
 
-    expect(historyManager.getUndoStack()).toHaveLength(0);
+    expect(project.history.getUndoRevisions()).toHaveLength(0);
     expect(countOpaquePixels()).toBe(0);
   });
 
@@ -181,8 +181,8 @@ describe('undo pressed mid-gesture (e2e)', () => {
     tryUndo();
     await settled();
 
-    expect(historyManager.getUndoStack()).toHaveLength(1);
-    expect(historyManager.getRedoStack()).toHaveLength(0);
+    expect(project.history.getUndoRevisions()).toHaveLength(1);
+    expect(project.history.getRedoRevisions()).toHaveLength(0);
     expect(countOpaquePixels()).toBeGreaterThan(0);
   });
 });

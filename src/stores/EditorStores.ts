@@ -1,5 +1,5 @@
 // editorStore.tsx
-import { createStore } from 'solid-js/store';
+import { createStore, reconcile } from 'solid-js/store';
 import { project } from '~/engine';
 import { PaletteType } from '~/features/color/palette';
 import { ToolCategoryId, ToolPresets } from '~/features/tools/ToolTypes';
@@ -109,7 +109,7 @@ export const getEditorStateStore = (): EditorStateStore => {
 };
 
 export const loadEditorStateStore = (state: EditorStateStore): EditorStateStore => {
-  if (state.appearanceStore) setAppearanceStore(sanitizeAppearanceStore(state.appearanceStore));
+  if (state.appearanceStore) setAppearanceStore(reconcile(sanitizeAppearanceStore(state.appearanceStore)));
   if (state.lastSettingsStore) setLastSettingsStore(state.lastSettingsStore);
   if (state.colorStore) {
     setColorStore({

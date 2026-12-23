@@ -7,13 +7,15 @@ import {
   SectionControlsItem,
   SectionTab,
   SectionTabControl,
+  SUBSECTION_IDS,
   type SectionSide,
+  type SubsectionId,
 } from '~/config/SectionTabDefinitions';
 
 // px, including the panel's border.
 export const SIDE_SECTION_WIDTH_LIMITS: Record<SectionSide, { min: number; max: number }> = {
-  leftSide: { min: 300, max: 600 },
-  rightSide: { min: 300, max: 500 },
+  leftSide: { min: 268, max: 360 },
+  rightSide: { min: 268, max: 360 },
 };
 
 export type AppearanceStore = {
@@ -30,6 +32,7 @@ export type AppearanceStore = {
     width: number;
   };
 
+  collapsedSubsections: Partial<Record<SubsectionId, boolean>>;
   ruler: boolean;
   floatingController: boolean;
   explorerPath?: string;
@@ -49,6 +52,7 @@ export const createDefaultAppearanceStore = (): AppearanceStore => ({
     width: SIDE_SECTION_WIDTH_LIMITS.rightSide.min,
   },
 
+  collapsedSubsections: {},
   ruler: false,
   floatingController: false,
   explorerPath: undefined,
@@ -57,6 +61,7 @@ export const createDefaultAppearanceStore = (): AppearanceStore => ({
 export const defaultAppearanceStore: AppearanceStore = createDefaultAppearanceStore();
 
 const tabSideMap = new Map<SectionTabControl, SectionSide>(SECTION_TAB_CONTROLS.map((tab) => [tab.id as SectionTabControl, tab.defaultSide]));
+const validSubsectionIds = new Set<string>(SUBSECTION_IDS);
 
 export const sanitizeAppearanceStore = (state?: Partial<AppearanceStore>): AppearanceStore => {
   const base = createDefaultAppearanceStore();
@@ -125,6 +130,15 @@ export const sanitizeAppearanceStore = (state?: Partial<AppearanceStore>): Appea
     return Math.min(max, Math.max(min, width));
   };
 
+  const collapsedSubsections: Partial<Record<SubsectionId, boolean>> = {};
+  if (state?.collapsedSubsections && typeof state.collapsedSubsections === 'object') {
+    for (const [key, value] of Object.entries(state.collapsedSubsections)) {
+      if (validSubsectionIds.has(key) && typeof value === 'boolean') {
+        collapsedSubsections[key as SubsectionId] = value;
+      }
+    }
+  }
+
   return {
     leftSide: {
       controls: leftControls,
@@ -138,6 +152,7 @@ export const sanitizeAppearanceStore = (state?: Partial<AppearanceStore>): Appea
       content: rightContent,
       width: pickWidth('rightSide', state?.rightSide?.width),
     },
+    collapsedSubsections,
     ruler: state?.ruler ?? base.ruler,
     floatingController: state?.floatingController ?? (state as { onscreenControl?: boolean } | undefined)?.onscreenControl ?? base.floatingController,
     explorerPath: state?.explorerPath ?? base.explorerPath,

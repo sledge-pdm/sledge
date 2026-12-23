@@ -49,7 +49,7 @@ export const updateDropLine = (lineEl: HTMLDivElement, containerEl: HTMLElement,
     y = candidates[toIndex - 1].getBoundingClientRect().bottom;
   }
 
-  lineEl.style.top = `${y - containerRect.top - 2 + yOffset}px`;
+  lineEl.style.top = `${y - containerRect.top + containerEl.scrollTop - 2 + yOffset}px`;
   lineEl.style.display = 'block';
 };
 

@@ -1,7 +1,6 @@
 import { css } from '@acab/ecsstatic';
 import { color } from '@sledge-pdm/ui';
 import { Component, createEffect, Show } from 'solid-js';
-import ScrollFadeContainer from '~/components/global/common/ScrollFadeContainer';
 import { getTabContent } from '~/features/config/TabContentController';
 import { saveEditorStateImmediate } from '~/features/io/editor/save';
 import { SIDE_SECTION_WIDTH_LIMITS } from '~/stores/editor/AppearanceStore';
@@ -21,6 +20,8 @@ const sideAreaRoot = css`
   position: relative;
   display: flex;
   flex-direction: column;
+  height: 100%;
+  min-height: 0;
   box-sizing: border-box;
   overflow-x: visible;
   background-color: var(--color-background);
@@ -37,39 +38,27 @@ const resizeHandle = css`
   z-index: calc(var(--zindex-side-section) + 1);
 `;
 
-const sideAreaContentWrapper = css`
+const sideAreaContent = css`
   display: flex;
   flex-direction: column;
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  padding-top: 16px;
-  padding-bottom: 20px;
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
   overflow-y: auto;
+  overflow-x: hidden;
 
   &::-webkit-scrollbar {
-    width: 2px;
+    width: 4px;
     background-color: transparent;
   }
 
   &::-webkit-scrollbar-thumb {
-    background-color: transparent;
+    background-color: var(--color-border-secondary);
   }
 
-  &:hover::-webkit-scrollbar-thumb {
-    background-color: #888;
+  &::-webkit-scrollbar-thumb:hover {
+    background-color: var(--color-border);
   }
-`;
-
-const sideAreaContent = css`
-  display: flex;
-  flex-direction: column;
-  overflow-x: visible;
-  gap: 8px;
-  padding-left: 10px;
-  padding-right: 10px;
 `;
 
 interface Props {
@@ -132,15 +121,13 @@ const SideSectionsOverlay: Component<Props> = (props) => {
         style={{
           display: appearanceStore[props.side].content ? 'flex' : 'none',
           width: appearanceStore[props.side].content ? `${appearanceStore[props.side].width}px` : '0px',
-          'border-right': props.side === 'leftSide' && appearanceStore[props.side].content ? `1px solid ${color.borderSecondary}` : '',
-          'border-left': props.side === 'rightSide' && appearanceStore[props.side].content ? `1px solid ${color.borderSecondary}` : '',
+          'border-right': props.side === 'leftSide' && appearanceStore[props.side].content ? `1px solid ${color.border}` : '',
+          'border-left': props.side === 'rightSide' && appearanceStore[props.side].content ? `1px solid ${color.border}` : '',
         }}
       >
-        <ScrollFadeContainer class={sideAreaContentWrapper}>
-          <div class={sideAreaContent}>
-            <Show when={appearanceStore[props.side].content}>{getTabContent(appearanceStore[props.side].content!)()}</Show>
-          </div>
-        </ScrollFadeContainer>
+        <div class={sideAreaContent}>
+          <Show when={appearanceStore[props.side].content}>{getTabContent(appearanceStore[props.side].content!)()}</Show>
+        </div>
         <div
           class={resizeHandle}
           style={props.side === 'leftSide' ? { right: '-3px' } : { left: '-3px' }}

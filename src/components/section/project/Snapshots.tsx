@@ -6,18 +6,16 @@ import { project, snapshotsRev } from '~/engine';
 import { deleteSnapshot, loadSnapshot, registerCurrentProjectSnapshot } from '~/features/snapshot';
 import { enabledButton, errorButton } from '~/styles/styles';
 import { useTimeAgoText } from '~/utils/TimeUtils';
-import { sectionContent } from '../SectionStyles';
+import { sectionPinnedArea, sectionScrollArea } from '../SectionStyles';
 
-const snapshotSectionContent = css`
-  margin-top: 8px;
-  gap: 8px;
-`;
 const buttonsContainer = css`
-  display: flex;
   flex-direction: row;
   gap: 8px;
   justify-content: end;
-  margin-bottom: 4px;
+  padding: 6px 10px;
+`;
+const snapshotsScrollArea = css`
+  padding: 8px 10px 10px 10px;
 `;
 const snapshotsContainer = css`
   display: flex;
@@ -32,20 +30,20 @@ const Snapshots: Component = () => {
   });
 
   return (
-    <SectionItem title='snapshots.'>
-      <div class={clsx(sectionContent, snapshotSectionContent)}>
-        <div class={buttonsContainer}>
-          <button
-            class={enabledButton}
-            onClick={async () => {
-              await registerCurrentProjectSnapshot();
-            }}
-            title='save current project snapshot.'
-          >
-            + save.
-          </button>
-        </div>
+    <SectionItem id='project.snapshots' title='snapshots.' sizing='fill' scrollable={false} minHeight={140}>
+      <div class={clsx(sectionPinnedArea, buttonsContainer)}>
+        <button
+          class={enabledButton}
+          onClick={async () => {
+            await registerCurrentProjectSnapshot();
+          }}
+          title='save current project snapshot.'
+        >
+          + save.
+        </button>
+      </div>
 
+      <div class={clsx(sectionScrollArea, snapshotsScrollArea)}>
         <div class={snapshotsContainer}>
           <Show when={sortedSnapshotIds().length > 0} fallback={<Nothing>no snapshots.</Nothing>}>
             <For each={sortedSnapshotIds()}>{(id) => <SnapshotItem snapshotId={id} />}</For>

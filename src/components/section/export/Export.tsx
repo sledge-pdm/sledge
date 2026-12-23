@@ -15,7 +15,7 @@ export function openExportWithPath(path: string) {
 
 const Export: Component = () => {
   return (
-    <SectionItem title='export.'>
+    <SectionItem id='export.main' title='export.' sizing='fill' scrollable>
       <Show when={core.isTauri()} fallback={<ExportContentBrowser />}>
         <ExportContent />
       </Show>

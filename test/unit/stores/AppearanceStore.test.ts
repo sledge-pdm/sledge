@@ -28,6 +28,7 @@ describe('sanitizeAppearanceStore', () => {
         content: DEFAULT_TAB_CONTROLS_BY_SIDE.rightSide[0],
         width: SIDE_SECTION_WIDTH_LIMITS.rightSide.min,
       },
+      collapsedSubsections: {},
       ruler: defaultAppearanceStore.ruler,
       floatingController: defaultAppearanceStore.floatingController,
       explorerPath: undefined,
@@ -159,12 +160,13 @@ describe('sanitizeAppearanceStore', () => {
   });
 
   it("keeps stored panel widths, clamped to each side's limits", () => {
+    const inRangeLeftWidth = Math.round((SIDE_SECTION_WIDTH_LIMITS.leftSide.min + SIDE_SECTION_WIDTH_LIMITS.leftSide.max) / 2);
     const sanitized = sanitizeAppearanceStore({
-      leftSide: { controls: ['editor'], controlsVisibility: {}, width: 420 },
+      leftSide: { controls: ['editor'], controlsVisibility: {}, width: inRangeLeftWidth },
       rightSide: { controls: ['project'], controlsVisibility: {}, width: 9999 },
     });
 
-    expect(sanitized.leftSide.width).toBe(420);
+    expect(sanitized.leftSide.width).toBe(inRangeLeftWidth);
     expect(sanitized.rightSide.width).toBe(SIDE_SECTION_WIDTH_LIMITS.rightSide.max);
   });
 
@@ -190,5 +192,21 @@ describe('sanitizeAppearanceStore', () => {
     });
 
     expect(sanitized.leftSide.content).toBe('effects');
+  });
+
+  it('keeps valid boolean entries in collapsedSubsections and drops invalid entries', () => {
+    const sanitized = sanitizeAppearanceStore({
+      collapsedSubsections: {
+        'editor.images': true,
+        'editor.color': false,
+        'editor.tool': 'yes',
+        'unknown.sub': true,
+      } as any,
+    });
+
+    expect(sanitized.collapsedSubsections).toEqual({
+      'editor.images': true,
+      'editor.color': false,
+    });
   });
 });

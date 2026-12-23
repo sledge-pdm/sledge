@@ -12,7 +12,6 @@ import { revealInFileBrowser } from '~/utils/NativeOpener';
 import { core } from '~/utils/platform';
 
 const perfContent = css`
-  margin-top: 8px;
   gap: 8px;
 `;
 
@@ -361,7 +360,7 @@ const Performance: Component = () => {
 
   return (
     <>
-      <SectionItem title='capture.'>
+      <SectionItem id='performance.capture' title='capture.' sizing='fixed'>
         <div class={`${sectionContent} ${perfContent}`}>
           <input
             type='text'
@@ -424,7 +423,7 @@ const Performance: Component = () => {
         </div>
       </SectionItem>
 
-      <SectionItem title='live metrics.'>
+      <SectionItem id='performance.metrics' title='live metrics.' sizing='fixed' expandable>
         <div class={`${sectionContent} ${perfContent}`}>
           <p class={sectionSubCaption}>frame</p>
           <div class={sparkRow}>
@@ -490,7 +489,7 @@ const Performance: Component = () => {
         </div>
       </SectionItem>
 
-      <SectionItem title={`recent ops (${snap().recentOps.length}).`}>
+      <SectionItem id='performance.ops' title={`recent ops (${snap().recentOps.length}).`} sizing='fill' scrollable expandable minHeight={140}>
         <div class={`${sectionContent} ${perfContent}`}>
           <Show when={snap().recentOps.length > 0} fallback={<Nothing>no operations captured yet.</Nothing>}>
             <div class={opList}>

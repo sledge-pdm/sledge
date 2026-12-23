@@ -16,8 +16,7 @@ const presetContent = css`
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin-top: 8px;
-  padding: 0 8px;
+  padding: 0 10px 0 5px;
 `;
 
 interface Props {

@@ -6,8 +6,7 @@ import ToolConfigRow from '~/components/section/editor/tool/config/common/ToolCo
 import { toolConfigForm } from '~/components/section/editor/tool/config/common/ToolConfigStyles';
 import ToolSizeInput from '~/components/section/editor/tool/config/common/ToolSizeInput';
 import { Consts } from '~/Consts';
-import { PenPresetConfig, TOOL_CATEGORIES } from '~/features/tools/ToolTypes';
-import SizeHistoryRow from '../SizeHistoryRow';
+import { PenPresetConfig } from '~/features/tools/ToolTypes';
 
 const penSizeContainer = css`
   display: flex;
@@ -72,9 +71,9 @@ const PenToolConfig: Component<ToolConfigProps<PenPresetConfig>> = (props) => {
           </div>
         </div>
       </ToolConfigRow>
-      <ToolConfigRow>
+      {/*<ToolConfigRow>
         <SizeHistoryRow categoryId={TOOL_CATEGORIES.PEN} />
-      </ToolConfigRow>
+      </ToolConfigRow>*/}
       <ToolConfigRow label='Opacity'>
         <Slider
           labelMode='left'

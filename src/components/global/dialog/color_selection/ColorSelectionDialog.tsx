@@ -111,7 +111,7 @@ const ColorSelectionDialog: Component = () => {
       <div class={contentRoot} ref={(el) => (contentRef = el)}>
         <div class={row}>
           <p class={label}>color.</p>
-          <ColorBox color={colorSelectionStore.targetColor} sizePx={24} forceBorderColor={color.onBackground} />
+          <ColorBox color={colorSelectionStore.targetColor} sizePx={24} forceSelectionColor={color.onBackground} />
           <button
             type='button'
             class={iconButton}

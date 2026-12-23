@@ -1,24 +1,21 @@
 import { css } from '@acab/ecsstatic';
-import { clsx, ColorBox } from '@sledge-pdm/ui';
+import { color, ColorBox } from '@sledge-pdm/ui';
 import { Component } from 'solid-js';
-import { currentColor, getPaletteColor, PaletteType, selectPalette } from '~/features/color';
+import { getPaletteColor, PaletteType, selectPalette } from '~/features/color';
 import { colorStore } from '~/stores/EditorStores';
 
 export const container = css`
   display: flex;
   flex-direction: row;
 `;
-export const containerInactive = css`
-  opacity: 0.15;
-`;
 
 export const label = css`
   width: 8px;
-  color: var(--color-on-background);
+  color: var(--color-on-background-secondary);
 `;
-
-export const labelInactive = css`
-  color: var(--color-muted);
+export const labelActive = css`
+  width: 8px;
+  color: var(--color-active);
 `;
 
 interface PaletteProps {
@@ -31,17 +28,15 @@ const Palette: Component<PaletteProps> = (props) => {
 
   return (
     <div class={container}>
-      <p class={clsx(label, !isSelected() && labelInactive)}>{props.index}</p>
-      <div class={!isSelected() ? containerInactive : undefined}>
-        <ColorBox
-          color={getPaletteColor(props.paletteType)}
-          sizePx={30}
-          onClick={() => selectPalette(props.paletteType)}
-          enableUsingSelection={false}
-          currentColor={currentColor}
-          showDisabledBorder={true}
-        />
-      </div>
+      <p class={isSelected() ? labelActive : label}>{props.index}</p>
+      <ColorBox
+        color={getPaletteColor(props.paletteType)}
+        sizePx={34}
+        onClick={() => selectPalette(props.paletteType)}
+        enableUsingSelection={isSelected()}
+        currentColor={() => (isSelected() ? getPaletteColor(props.paletteType) : undefined)}
+        forceSelectionColor={isSelected() ? color.active : undefined}
+      />
     </div>
   );
 };

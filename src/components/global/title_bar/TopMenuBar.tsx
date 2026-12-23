@@ -1,6 +1,7 @@
 import { css } from '@acab/ecsstatic';
 import { color, fonts, MenuListOption } from '@sledge-pdm/ui';
 import { Component, createMemo, createSignal, onMount, Show } from 'solid-js';
+import { reconcile } from 'solid-js/store';
 import CanvasControlMenu from '~/components/global/title_bar/CanvasControlMenu';
 import { TopMenuBarItem, TopMenuBarItemProps } from '~/components/global/title_bar/TopMenuBarItem';
 import { SECTION_TAB_CONTROLS } from '~/config/SectionTabConfig';
@@ -35,8 +36,9 @@ const topMenuBarRoot = css`
   width: 100%;
   height: 28px;
   align-items: end;
-  padding-left: 16px;
+  padding-left: 14px;
   padding-right: 8px;
+  padding-bottom: 3px;
   z-index: var(--zindex-title-bar);
 `;
 
@@ -44,7 +46,7 @@ const menuListLeft = css`
   display: flex;
   flex-direction: row;
   flex-grow: 1;
-  gap: 8px;
+  gap: 4px;
 `;
 
 const menuListCanvasControls = css`
@@ -236,7 +238,7 @@ Unsaved changes will be discarded!`);
           label: 'reset to default.',
           onSelect: async () => {
             const sanitizedDefault = sanitizeAppearanceStore(createDefaultAppearanceStore());
-            setAppearanceStore(sanitizedDefault);
+            setAppearanceStore(reconcile(sanitizedDefault));
             await saveEditorStateImmediate(['appearanceStore']);
           },
           color: color.muted,

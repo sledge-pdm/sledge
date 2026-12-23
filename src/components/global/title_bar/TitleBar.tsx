@@ -33,8 +33,9 @@ const titleBarTitleContainer = css`
   flex-direction: row;
   width: 100%;
   flex: 1;
+  margin-top: 2px;
   margin-right: auto;
-  padding-left: 24px;
+  padding-left: 20px;
   align-items: center;
   overflow: hidden;
 `;
@@ -198,7 +199,7 @@ export default function TitleBar() {
           'border-bottom': isTitleLess() ? undefined : `1px solid ${color.border}`,
           // the bevel is drawn just inside that line and costs no layout, same as FoldBox / DialogContent.
           // it goes away with the background: a translucent highlight over nothing is not a bevel.
-          'box-shadow': isTitleLess() ? undefined : `inset 0 1px 0 ${color.shadowTopLight}, inset 0 -1px 0 ${color.shadowBottomShadow}`,
+          // 'box-shadow': isTitleLess() ? undefined : `inset 0 1px 0 ${color.shadowTopLight}, inset 0 -1px 0 ${color.shadowBottomShadow}`,
         }}
       >
         <Show when={!windowState.decorated}>
@@ -241,10 +242,10 @@ export default function TitleBar() {
                       <p class={titleBarProjectVersion}>V{ioStore.loadProjectVersion?.project}</p>
                     </Show>
                     {/* canvas size */}
-                    <div class={titleDivider} />
+                    {/*<div class={titleDivider} />
                     <p class={titleBarSize}>
                       {canvasSize().width} x {canvasSize().height}
-                    </p>
+                    </p>*/}
                   </Show>
                 </Show>
               </Show>

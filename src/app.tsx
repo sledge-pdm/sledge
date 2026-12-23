@@ -10,7 +10,7 @@ import { applyTheme } from '@sledge-pdm/ui';
 import { createEffect, onCleanup, onMount } from 'solid-js';
 import { isBusy } from '~/features/busy';
 import { loadGlobalConfig } from '~/features/io/config/load';
-import { logSystemError, logSystemInfo } from '~/features/log/service';
+import { logSystemInfo } from '~/features/log/service';
 import { globalConfig } from '~/stores/GlobalStores';
 import { showContextMenu } from '~/utils/contextMenu';
 import { ContextMenuItems } from '~/utils/ContextMenuItems';
@@ -33,12 +33,10 @@ export default function App() {
   const LOG_LABEL = 'App';
   // グローバルエラーハンドラーを設定
   const handleGlobalError = (event: ErrorEvent) => {
-    logSystemError('Global error caught.', { label: LOG_LABEL, details: [event.error] });
     reportCriticalError(event.error || new Error(event.message));
   };
 
   const handleUnhandledRejection = (event: PromiseRejectionEvent) => {
-    logSystemError('Unhandled promise rejection caught.', { label: LOG_LABEL, details: [event.reason] });
     reportCriticalError(event.reason instanceof Error ? event.reason : new Error(String(event.reason)));
   };
 

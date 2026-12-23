@@ -1,6 +1,6 @@
 import { css } from '@acab/ecsstatic';
 import { type ImageItem } from '@sledge-pdm/engine';
-import { Checkbox, clsx, Nothing } from '@sledge-pdm/ui';
+import { Checkbox, Nothing } from '@sledge-pdm/ui';
 import { Component, createMemo, JSX, Show } from 'solid-js';
 import ImageGrid from '~/components/section/editor/images/ImageGrid';
 import SectionItem from '~/components/section/SectionItem';
@@ -10,12 +10,24 @@ import { getImageItem, importImagesFromDialog, removeImage } from '~/features/im
 import { interactStore, setInteractStore } from '~/stores/EditorStores';
 import { core } from '~/utils/platform';
 
-const imagesSectionsContent = css`
-  margin-top: 8px;
-`;
-
 const gridContainer = css`
-  margin: 4px 0;
+  max-height: 112px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 2px;
+
+  &::-webkit-scrollbar {
+    width: 4px;
+    background-color: transparent;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background-color: var(--color-border-secondary);
+  }
+
+  &::-webkit-scrollbar-thumb:hover {
+    background-color: var(--color-border);
+  }
 `;
 
 const optionsContainer = css`
@@ -38,7 +50,11 @@ const Images: Component = () => {
 
   return (
     <SectionItem
+      id='editor.images'
       title='images.'
+      sizing='fixed'
+      expandable
+      defaultExpanded={false}
       subHeaderIcons={[
         {
           src: '/assets/icons/misc/add.png',
@@ -60,7 +76,7 @@ const Images: Component = () => {
         },
       ]}
     >
-      <div class={clsx(sectionContent, imagesSectionsContent)}>
+      <div class={sectionContent}>
         <Show when={imageIds().length > 0} fallback={<Nothing>no images.</Nothing>}>
           <div class={gridContainer}>
             <ImageGrid />

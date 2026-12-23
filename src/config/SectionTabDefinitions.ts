@@ -3,6 +3,25 @@ export type SectionSide = 'leftSide' | 'rightSide';
 export const SECTION_TAB_IDS = ['editor', 'effects', 'explorer', 'project', 'export', 'history', 'performance'] as const;
 export type SectionTab = (typeof SECTION_TAB_IDS)[number];
 
+export const SUBSECTION_IDS = [
+  'editor.color',
+  'editor.tool',
+  'editor.images',
+  'editor.layers',
+  'effects.target',
+  'effects.list',
+  'explorer.main',
+  'project.info',
+  'project.canvas',
+  'project.snapshots',
+  'export.main',
+  'history.main',
+  'performance.capture',
+  'performance.metrics',
+  'performance.ops',
+] as const;
+export type SubsectionId = (typeof SUBSECTION_IDS)[number];
+
 export const SECTION_TAB_CONTROLS = [
   { id: 'editor', defaultSide: 'leftSide', defaultOrder: 1, bottomControl: false },
   { id: 'effects', defaultSide: 'leftSide', defaultOrder: 2, bottomControl: false },

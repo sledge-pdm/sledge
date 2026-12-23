@@ -71,7 +71,7 @@ const PipetteDetail: Component<Props> = (props) => {
           </p>
         }
       >
-        <ColorBox currentColor={currentReferenceColor} color={pointingColorHex()!} sizePx={21} forceBorderColor={color.onBackground} />
+        <ColorBox currentColor={currentReferenceColor} color={pointingColorHex()!} sizePx={21} forceSelectionColor={color.onBackground} />
 
         <p
           style={{

@@ -11,15 +11,12 @@ import SectionItem from '~/components/section/SectionItem';
 import { sectionContent } from '~/components/section/SectionStyles';
 import { commitColorChange, currentColor, PaletteType } from '~/features/color';
 import { getActiveToolCategoryId, setActiveToolCategory } from '~/features/tools/ToolController';
-import { accentedButton, flexCol } from '~/styles/styles';
-
-const colorSectionContainer = css`
-  margin-top: 16px;
-`;
+import { accentedButton } from '~/styles/styles';
 
 const mainContainer = css`
   display: flex;
   flex-direction: row;
+  padding-top: 4px;
 `;
 
 const currentColorContainer = css`
@@ -34,7 +31,6 @@ const currentColorSharp = css`
   font-family: ZFB21;
   text-transform: uppercase;
   font-size: 16px;
-  font-family: ZFB21;
   opacity: 0.25;
   margin-left: 22px;
 `;
@@ -44,7 +40,6 @@ const currentColorLabel = css`
   text-transform: uppercase;
   font-size: 16px;
   padding-bottom: 1px;
-  font-family: ZFB21;
   opacity: 0.25;
   margin-right: auto;
 
@@ -69,7 +64,6 @@ const currentColorInput = css`
   font-family: ZFB21;
   text-transform: uppercase;
   font-size: 16px;
-  font-family: ZFB21;
   opacity: 1;
 `;
 
@@ -106,15 +100,17 @@ const tabItemActive = css`
 const tabSwitchContent = css`
   display: flex;
   flex-direction: column;
-  width: 164px;
-  height: 136px;
+  width: 100%;
+  flex: 1;
+  min-width: 0;
+  height: 150px;
 `;
 
 const paletteContainer = css`
   display: flex;
   flex-direction: column;
   gap: 12px;
-  margin-left: 12px;
+  margin-right: 2px;
   margin-top: 4px;
 `;
 
@@ -142,8 +138,8 @@ const Color: Component = () => {
   });
 
   return (
-    <SectionItem title='color.'>
-      <div class={clsx(sectionContent, colorSectionContainer)} style={{ width: 'fit-content' }}>
+    <SectionItem id='editor.color' title='color.' sizing='fixed'>
+      <div class={sectionContent}>
         <div class={mainContainer}>
           <div class={tabsContainer}>
             <For each={tabs}>
@@ -159,20 +155,18 @@ const Color: Component = () => {
               )}
             </For>
           </div>
-          <div class={flexCol}>
-            <div class={tabSwitchContent}>
-              <Switch>
-                <Match when={tab() === 'picker'}>
-                  <ColorPicker width={144} />
-                </Match>
-                <Match when={tab() === 'rgb'}>
-                  <RGB />
-                </Match>
-                <Match when={tab() === 'history'}>
-                  <ColorHistory />
-                </Match>
-              </Switch>
-            </div>
+          <div class={tabSwitchContent}>
+            <Switch>
+              <Match when={tab() === 'picker'}>
+                <ColorPicker width={150} />
+              </Match>
+              <Match when={tab() === 'rgb'}>
+                <RGB />
+              </Match>
+              <Match when={tab() === 'history'}>
+                <ColorHistory />
+              </Match>
+            </Switch>
           </div>
 
           <div class={paletteContainer}>

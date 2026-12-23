@@ -1,28 +1,34 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-import { getTabContent, getTabContentShownSide, isTabContentShown, showTabContent, toggleTabContent } from '~/features/config/TabContentController';
+import { reconcile } from 'solid-js/store';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  saveEditorStateImmediate: vi.fn(),
+}));
+
+vi.mock('~/features/io/editor/save', () => ({
+  saveEditorStateImmediate: mocks.saveEditorStateImmediate,
+}));
+
+import {
+  getTabContent,
+  getTabContentShownSide,
+  isSubsectionExpanded,
+  isTabContentShown,
+  setSubsectionExpanded,
+  showTabContent,
+  toggleTabContent,
+} from '~/features/config/TabContentController';
 import { appearanceStore, setAppearanceStore } from '~/stores/EditorStores';
 import { createDefaultAppearanceStore } from '~/stores/editor/AppearanceStore';
 
 function resetAppearanceState() {
-  const defaults = createDefaultAppearanceStore();
-  setAppearanceStore('leftSide', {
-    controls: [...defaults.leftSide.controls],
-    controlsVisibility: { ...defaults.leftSide.controlsVisibility },
-    content: defaults.leftSide.content,
-  });
-  setAppearanceStore('rightSide', {
-    controls: [...defaults.rightSide.controls],
-    controlsVisibility: { ...defaults.rightSide.controlsVisibility },
-    content: defaults.rightSide.content,
-  });
-  setAppearanceStore('ruler', defaults.ruler);
-  setAppearanceStore('floatingController', defaults.floatingController);
-  setAppearanceStore('explorerPath', defaults.explorerPath);
+  setAppearanceStore(reconcile(createDefaultAppearanceStore()));
 }
 
 describe('features/config/TabContentController', () => {
   beforeEach(() => {
     resetAppearanceState();
+    mocks.saveEditorStateImmediate.mockReset();
   });
 
   it('shows hidden tab content on requested side', () => {
@@ -78,5 +84,20 @@ describe('features/config/TabContentController', () => {
 
     const unknown = getTabContent('unknown' as any);
     expect(unknown()).toBeNull();
+  });
+
+  it('tracks and persists subsection collapsed state including defaultExpanded=false', () => {
+    expect(isSubsectionExpanded('editor.images')).toBe(true);
+    expect(isSubsectionExpanded('editor.images', false)).toBe(false);
+
+    setSubsectionExpanded('editor.images', true);
+    expect(isSubsectionExpanded('editor.images', false)).toBe(true);
+    expect(appearanceStore.collapsedSubsections['editor.images']).toBe(false);
+    expect(mocks.saveEditorStateImmediate).toHaveBeenCalledWith(['appearanceStore']);
+
+    setSubsectionExpanded('editor.images', false);
+    expect(isSubsectionExpanded('editor.images', false)).toBe(false);
+    expect(appearanceStore.collapsedSubsections['editor.images']).toBe(true);
+    expect(mocks.saveEditorStateImmediate).toHaveBeenCalledTimes(2);
   });
 });

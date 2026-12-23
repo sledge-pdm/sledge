@@ -13,6 +13,11 @@ import { FileLocation } from '~/types/FileLocation';
 import { exportFileName } from '~/utils/FileUtils';
 import { sectionContent, sectionSubCaption, sectionSubContent } from '../SectionStyles';
 
+const exportContentStyle = css`
+  gap: 8px;
+  padding: 12px;
+`;
+
 const qualityField = css`
   display: flex;
   flex-direction: column;
@@ -179,7 +184,7 @@ const ExportContentBrowser: Component = () => {
   };
 
   return (
-    <div class={sectionContent} style={{ gap: '8px', 'box-sizing': 'border-box', 'margin-top': '4px' }}>
+    <div class={clsx(sectionContent, exportContentStyle)}>
       <div class={flexCol}>
         <p class={sectionSubCaption}>File Name.</p>
         <div class={sectionSubContent}>
@@ -205,7 +210,7 @@ const ExportContentBrowser: Component = () => {
         </div>
       </div>
 
-      <div class={clsx(qualityField, !selectedExportType().qualityMutable && qualityFieldDisabled)} style={{ 'flex-grow': 1 }}>
+      <div class={clsx(qualityField, !selectedExportType().qualityMutable && qualityFieldDisabled)}>
         <p class={sectionSubCaption}>Quality.</p>
         <div class={sectionSubContent}>
           <Slider

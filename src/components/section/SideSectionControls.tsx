@@ -216,7 +216,7 @@ const SideSectionControls: Component<Props> = (props) => {
         }
 
         dropLineEl = ensureDropLine(listEl, dropLineEl);
-        updateDropLine(dropLineEl, listEl, candidates, toIndex, 1);
+        updateDropLine(dropLineEl, listEl, candidates, toIndex, -1);
       },
       onDragLeave: () => {
         hideDropLine(dropLineEl);
@@ -235,8 +235,8 @@ const SideSectionControls: Component<Props> = (props) => {
         // and says nothing about a vertical edge. it also has to read against the canvas area when the
         // side panel is closed, which a translucent colour composited onto this element cannot do.
         // same token as the panel's own edge so the two lines match when the panel is open.
-        'border-right': props.side === 'leftSide' ? `1px solid ${color.borderSecondary}` : 'none',
-        'border-left': props.side === 'rightSide' ? `1px solid ${color.borderSecondary}` : 'none',
+        'border-right': props.side === 'leftSide' ? `1px solid ${color.border}` : 'none',
+        'border-left': props.side === 'rightSide' ? `1px solid ${color.border}` : 'none',
       }}
     >
       <div class={controlsList}>

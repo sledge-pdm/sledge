@@ -9,32 +9,30 @@ import { toolStore } from '~/stores/EditorStores';
 import ToolItem from './ToolItem';
 
 const toolsList = css`
-  margin-top: 8px;
-  padding: 0 4px;
   display: flex;
   flex-direction: row;
-  gap: 6px;
+  gap: 2px;
 `;
 
 const toolsSectionContent = css`
-  padding-left: 0px;
-  padding-right: 0px;
+  gap: 8px;
+  padding: 8px 6px 10px 8px;
 `;
 
 const mainTools: ToolCategoryId[] = ['pen', 'eraser', 'fill', 'rectSelection', 'lassoSelection', 'autoSelection', 'move'];
 
 const Tools: Component = () => {
   return (
-    <SectionItem title='tool.'>
-      <div class={toolsList}>
-        <For each={mainTools}>
-          {(categoryId) => {
-            const isInUse = () => categoryId === toolStore.activeToolCategory;
-            return <ToolItem categoryId={categoryId} isInUse={isInUse()} />;
-          }}
-        </For>
-      </div>
+    <SectionItem id='editor.tool' title='tools.' sizing='fixed'>
       <div class={clsx(sectionContent, toolsSectionContent)}>
+        <div class={toolsList}>
+          <For each={mainTools}>
+            {(categoryId) => {
+              const isInUse = () => categoryId === toolStore.activeToolCategory;
+              return <ToolItem categoryId={categoryId} isInUse={isInUse()} />;
+            }}
+          </For>
+        </div>
         <Show when={mainTools.includes(toolStore.activeToolCategory)}>
           <div>
             <ToolPresetManager toolId={toolStore.activeToolCategory} />

@@ -1,9 +1,10 @@
 ﻿import { encode as encodeBase64 } from 'base64-arraybuffer';
 import type { InitialLoadRequest } from '~/features/io/project/ProjectLoader';
-import { logSystemError, logSystemInfo, logSystemWarn } from '~/features/log/service';
+import { pushCriticalError } from '~/features/log/criticalError';
+import { logSystemInfo } from '~/features/log/service';
 import { safeInvoke } from './TauriUtils';
 import { packr } from './msgpackr';
-import { core, dialog, window as platformWindow } from './platform';
+import { core, window as platformWindow } from './platform';
 
 export function zoomForIntegerize(dpr: number) {
   const n = Math.round(dpr - 0.01);
@@ -68,34 +69,8 @@ export async function openDevTools(windowLabel: string): Promise<void> {
   await safeInvoke('open_devtools_window', { windowLabel });
 }
 
-const alreadyShownErrors: Set<string> = new Set();
-
-export async function reportCriticalError(e: any) {
-  const errorMessage = e instanceof Error ? e.message : String(e);
-  const errorStack = e instanceof Error ? e.stack : undefined;
-  if (alreadyShownErrors.has(errorMessage)) {
-    logSystemWarn('Critical error already reported.', { label: 'WindowUtils', details: [errorMessage] });
-    return; // Avoid reporting the same error multiple times
-  }
-
-  logSystemError('Reporting critical error.', {
-    label: 'WindowUtils',
-    details: [{ message: errorMessage, stack: errorStack }],
-  });
-
-  alreadyShownErrors.add(errorMessage);
-
-  await dialog.message(
-    `Something went wrong.\n${errorMessage || '<No message available>'}
-    \n${errorStack || '<No stack trace available>'}`,
-    {
-      kind: 'warning',
-      title: 'Error',
-      okLabel: 'Continue process',
-    }
-  );
-
-  alreadyShownErrors.delete(errorMessage);
+export function reportCriticalError(e: unknown): void {
+  pushCriticalError(e);
 }
 
 export async function showMainWindow() {

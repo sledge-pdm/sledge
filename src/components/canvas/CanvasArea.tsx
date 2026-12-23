@@ -17,6 +17,7 @@ import Ruler from '~/components/canvas/hud/measures/ruler/Ruler';
 import { FloatingAreaMenu, SelectionAreaMenu } from '~/components/canvas/overlays/area_menu/CanvasAreaMenus';
 import CanvasOverlaySVG from '~/components/canvas/overlays/CanvasOverlaySVG';
 import CanvasResizeFrame from '~/components/canvas/overlays/resize_frame/CanvasResizeFrame';
+import RuntimeErrorToast from '~/components/global/error/RuntimeErrorToast';
 import SideSectionsOverlay from '~/components/section/SideSectionOverlay';
 import { globalConfig } from '~/stores/GlobalStores';
 
@@ -243,6 +244,8 @@ const CanvasArea: Component = () => {
             <CanvasControls />
             <div ref={setOuterMenuHost} style={{ position: 'absolute', inset: '0', 'pointer-events': 'none' }} />
             <CanvasError />
+
+            <RuntimeErrorToast />
           </div>
         </div>
         <SideSectionsOverlay side='rightSide' />

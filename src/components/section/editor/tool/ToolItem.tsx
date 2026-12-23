@@ -23,6 +23,7 @@ const itemRoot = css`
 const itemRootInUse = css`
   flex: 1;
   background-color: var(--color-surface);
+  border: 1px solid var(--color-border-secondary);
   padding: 0 8px;
 `;
 

@@ -10,15 +10,12 @@ import { revealInFileBrowser } from '~/utils/NativeOpener';
 import { FileInfo, fs } from '~/utils/platform';
 import { sectionContent } from '../SectionStyles';
 
-const projectContentStyle = css`
-  margin-top: 16px;
-`;
 const locationGrid = css`
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 4px 16px;
+  padding: 8px;
   overflow: hidden;
-  margin-bottom: 8px;
 `;
 
 const locationLabelStyle = css`
@@ -69,8 +66,8 @@ const Project: Component = () => {
   };
 
   return (
-    <SectionItem title='project.'>
-      <div class={`${sectionContent} ${projectContentStyle}`}>
+    <SectionItem id='project.info' title='project.' sizing='fixed'>
+      <div class={sectionContent}>
         <Show when={ioStore.savedLocation.name} fallback={<Nothing>unsaved project.</Nothing>}>
           <div class={locationGrid}>
             <p class={locationLabelStyle}>path</p>

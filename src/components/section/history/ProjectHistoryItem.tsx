@@ -1,15 +1,14 @@
 import { css } from '@acab/ecsstatic';
 import type { HistoryActionKind } from '@sledge-pdm/engine';
-import { Icon } from '@sledge-pdm/ui';
+import { clsx, Icon } from '@sledge-pdm/ui';
 import { Accessor, Component } from 'solid-js';
 import { type HistoryEntry } from '~/features/history';
 
 const historyRowStyle = css`
   display: flex;
   box-sizing: border-box;
-  height: auto;
-  gap: 8px;
-  padding: 2px 4px;
+  gap: 12px;
+  padding: 8px 10px;
   align-items: center;
   overflow: hidden;
   border-radius: 2px;
@@ -20,8 +19,12 @@ const historyRowStyle = css`
 `;
 
 const currentRowStyle = css`
-  background-color: var(--color-button-active, rgba(255, 255, 255, 0.14));
+  background-color: var(--color-surface, rgba(255, 255, 255, 0.14));
   color: var(--color-active);
+
+  & > p {
+    color: var(--color-active);
+  }
 `;
 
 const futureRowStyle = css`
@@ -29,11 +32,14 @@ const futureRowStyle = css`
 `;
 
 const indexStyle = css`
-  width: 16px;
+  font-family: ZFB03;
+  width: 14px;
+  text-align: end;
   opacity: 0.75;
 `;
 
 const descriptionStyle = css`
+  font-family: ZFB09;
   white-space: pre-line;
   text-overflow: ellipsis;
   overflow: visible;
@@ -51,7 +57,7 @@ const HistoryItemRow: Component<{
 
   return (
     <div
-      class={`${historyRowStyle} ${props.isCurrent ? currentRowStyle : ''} ${props.isFuture ? futureRowStyle : ''}`}
+      class={clsx(historyRowStyle, props.isCurrent && currentRowStyle, props.isFuture && futureRowStyle)}
       title={description()}
       onClick={() => props.onClick?.()}
     >

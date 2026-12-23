@@ -1,13 +1,13 @@
 import { css } from '@acab/ecsstatic';
 import { CleanupFn } from '@atlaskit/pragmatic-drag-and-drop/dist/types/internal-types';
 import { draggable } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
-import { Checkbox, clsx, color, Icon, Light } from '@sledge-pdm/ui';
+import { Checkbox, clsx, color } from '@sledge-pdm/ui';
 import { Component, createEffect, createMemo, createSignal, onCleanup, onMount, Show } from 'solid-js';
 import LayerPreview from '~/components/global/LayerPreview';
 import { activeLayerId, layerIds, layerSelectionEnabled, layersRev, project, selectedLayerIds } from '~/engine';
 import { isBusy } from '~/features/busy';
 import { clipboardCut, isLayerCut } from '~/features/io/clipboard/ClipboardActions';
-import { findLayerById, mergeToBelowLayer, reorderLayer, setActiveLayerId, setLayerProp, toggleLayerVisibility } from '~/features/layer';
+import { findLayerById, mergeToBelowLayer, setActiveLayerId, setLayerProp, toggleLayerVisibility } from '~/features/layer';
 import {
   clearLayersFromUser,
   deselectLayer,
@@ -26,6 +26,8 @@ import { ContextMenuItems } from '~/utils/ContextMenuItems';
 const root = css`
   width: 100%;
   position: relative;
+  isolation: isolate;
+  border-bottom: 1px solid var(--color-border-secondary);
 `;
 
 const activeBackground = css`
@@ -43,25 +45,9 @@ const content = css`
   flex-direction: row;
   height: 40px;
   cursor: pointer;
-`;
-
-const handle = css`
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  width: 12px;
-  background-color: var(--color-border);
-`;
-
-const spinner = css`
-  display: flex;
-  flex-direction: column;
-  flex-grow: 1;
-  align-items: center;
-  justify-content: center;
 
   &:hover {
-    background-color: #666;
+    background: var(--color-button-hover);
   }
 `;
 
@@ -71,19 +57,6 @@ const contentDisabled = css`
 
 const contentCutFreezed = css`
   opacity: 0.5;
-`;
-
-const contentHighlighted = css`
-  @keyframes layer-item-blink {
-    0% {
-      background-color: transparent;
-    }
-    50%,
-    100% {
-      background-color: rgba(255, 255, 0, 0.35);
-    }
-  }
-  animation: layer-item-blink 0.2s ease-in-out 0s 2;
 `;
 
 const textContent = css`
@@ -129,15 +102,6 @@ const nameInput = css`
   border-bottom: 1px solid var(--color-on-background);
 `;
 
-const activeLight = css`
-  position: absolute;
-  align-self: center;
-  right: 0px;
-  margin: var(--spacing-sm) 0;
-  margin-left: var(--spacing-sm);
-  margin-right: var(--spacing-md);
-`;
-
 const selectCheckboxContainer = css`
   display: flex;
   position: absolute;
@@ -161,7 +125,6 @@ const LayerItem: Component<LayerItemProps> = (props) => {
 
   const [isNameChanging, setNameChanging] = createSignal(false);
   const [originalName, setOriginalName] = createSignal('');
-  const [isHighlighted, setIsHighlighted] = createSignal(false);
   let activeRenameRevisionId: string | undefined;
 
   const onDetClicked = (e: MouseEvent) => {
@@ -191,24 +154,6 @@ const LayerItem: Component<LayerItemProps> = (props) => {
       activeRenameRevisionId = undefined;
       setNameChanging(false);
     }
-  };
-
-  // レイヤー移動時のハイライト効果
-  const highlightLayer = () => {
-    setIsHighlighted(true);
-    setTimeout(() => setIsHighlighted(false), 400);
-  };
-
-  const handleMoveUp = (e: MouseEvent) => {
-    e.stopPropagation();
-    reorderLayer(props.index, props.index - 1);
-    highlightLayer();
-  };
-
-  const handleMoveDown = (e: MouseEvent) => {
-    e.stopPropagation();
-    reorderLayer(props.index, props.index + 1);
-    highlightLayer();
   };
 
   createEffect(() => {
@@ -267,12 +212,7 @@ const LayerItem: Component<LayerItemProps> = (props) => {
             }}
           ></div>
           <div
-            class={clsx(
-              content,
-              !current().visible && contentDisabled,
-              isLayerCut(props.layerId) && contentCutFreezed,
-              isHighlighted() && contentHighlighted
-            )}
+            class={clsx(content, !current().visible && contentDisabled, isLayerCut(props.layerId) && contentCutFreezed)}
             onClick={onDetClicked}
             onContextMenu={async (e) => {
               e.preventDefault();
@@ -315,19 +255,6 @@ const LayerItem: Component<LayerItemProps> = (props) => {
               );
             }}
           >
-            <div
-              class={handle}
-              style={{
-                'pointer-events': current().visible ? 'auto' : 'none',
-              }}
-            >
-              <div class={spinner} onClick={handleMoveUp}>
-                <Icon src='/assets/icons/misc/triangle_7.png' base={7} color={color.surface} transform='rotate(180deg)' />
-              </div>
-              <div class={spinner} onClick={handleMoveDown}>
-                <Icon src='/assets/icons/misc/triangle_7.png' base={7} color={color.surface} />
-              </div>
-            </div>
             <Show when={layerSelectionEnabled()}>
               <div
                 class={selectCheckboxContainer}
@@ -404,9 +331,6 @@ const LayerItem: Component<LayerItemProps> = (props) => {
                 </p>
               )}
             </div>
-            <Show when={!layerSelectionEnabled()}>
-              <Light class={activeLight} on={isActive()} />
-            </Show>
           </div>
         </div>
       )}

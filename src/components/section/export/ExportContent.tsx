@@ -3,6 +3,7 @@ import { Vec2 } from '@sledge-pdm/engine';
 import { Checkbox, clsx, color, Dropdown, DropdownOption, fonts, Icon, MenuList, MenuListOption, Slider } from '@sledge-pdm/ui';
 import { Component, createEffect, createMemo, createSignal, onMount, Show } from 'solid-js';
 import { createStore } from 'solid-js/store';
+import { Portal } from 'solid-js/web';
 import { canvasSize } from '~/engine';
 import { saveEditorStateImmediate } from '~/features/io/editor/save';
 import { CanvasExportOptions, exportImage } from '~/features/io/export/export';
@@ -17,6 +18,11 @@ import { revealInFileBrowser } from '~/utils/NativeOpener';
 import { dialog, fs } from '~/utils/platform';
 import { sectionContent, sectionSubCaption, sectionSubContent } from '../SectionStyles';
 import { getRequestedExportPath } from './Export';
+
+const exportContentStyle = css`
+  gap: 8px;
+  padding: 12px;
+`;
 
 const qualityField = css`
   display: flex;
@@ -295,7 +301,7 @@ const ExportContent: Component = () => {
   );
 
   return (
-    <div class={sectionContent} style={{ gap: '8px', 'box-sizing': 'border-box', 'margin-top': '4px' }}>
+    <div class={clsx(sectionContent, exportContentStyle)}>
       <div class={flexCol}>
         <p class={sectionSubCaption}>Output Folder.</p>
         <div class={sectionSubContent}>
@@ -349,32 +355,34 @@ const ExportContent: Component = () => {
                 <Icon src={'/assets/icons/misc/triangle_7.png'} base={7} hoverColor={color.accent} />
               </div>
               <Show when={lastExportDirsMenuShown()}>
-                <MenuList
-                  options={[
-                    ...exportedFoldersOptions(),
-                    {
-                      type: 'item',
-                      label: 'clear.',
-                      color: color.muted,
-                      fontFamily: fonts.ZFB03,
-                      onSelect: async () => {
-                        setLastSettingsStore('exportedFolderPaths', []);
-                        await saveEditorStateImmediate(['lastSettingsStore']);
-                        setLastExportDirsMenuShown(false);
+                <Portal>
+                  <MenuList
+                    options={[
+                      ...exportedFoldersOptions(),
+                      {
+                        type: 'item',
+                        label: 'clear.',
+                        color: color.muted,
+                        fontFamily: fonts.ZFB03,
+                        onSelect: async () => {
+                          setLastSettingsStore('exportedFolderPaths', []);
+                          await saveEditorStateImmediate(['lastSettingsStore']);
+                          setLastExportDirsMenuShown(false);
+                        },
                       },
-                    },
-                  ]}
-                  onClose={() => setLastExportDirsMenuShown(false)}
-                  align='right'
-                  style={{
-                    position: 'fixed',
-                    top: `${menuAnchor().y + 8}px`,
-                    left: `${menuAnchor().x + 8}px`,
-                    transform: 'translateX(-100%)',
-                    width: 'fit-content',
-                    'max-width': '480px',
-                  }}
-                />
+                    ]}
+                    onClose={() => setLastExportDirsMenuShown(false)}
+                    align='right'
+                    style={{
+                      position: 'fixed',
+                      top: `${menuAnchor().y + 8}px`,
+                      left: `${menuAnchor().x + 8}px`,
+                      transform: 'translateX(-100%)',
+                      width: 'fit-content',
+                      'max-width': '480px',
+                    }}
+                  />
+                </Portal>
               </Show>
             </div>
           </div>
@@ -409,7 +417,7 @@ const ExportContent: Component = () => {
         </div>
       </div>
 
-      <div class={clsx(qualityField, !selectedExportType().qualityMutable && qualityFieldDisabled)} style={{ 'flex-grow': 1 }}>
+      <div class={clsx(qualityField, !selectedExportType().qualityMutable && qualityFieldDisabled)}>
         <p class={sectionSubCaption}>Quality.</p>
         <div class={sectionSubContent}>
           <Slider

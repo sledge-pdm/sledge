@@ -1,10 +1,13 @@
 import { css } from '@acab/ecsstatic';
-import { color, Dropdown, DropdownOption, Icon, MenuList, Nothing } from '@sledge-pdm/ui';
+import { clsx, color, Dropdown, DropdownOption, Icon, MenuList, Nothing } from '@sledge-pdm/ui';
 import { Component, createEffect, createMemo, createSignal, For, Match, onCleanup, onMount, Show, Switch } from 'solid-js';
 import { createStore } from 'solid-js/store';
+import { Portal } from 'solid-js/web';
 import Breadcrumbs from '~/components/section/explorer/Breadcrumbs';
 import FileItem, { FilesConfig } from '~/components/section/explorer/item/FileItem';
 import { getParentDirectory, normalizeDirectoryPath } from '~/components/section/explorer/utils/path';
+import SectionItem from '~/components/section/SectionItem';
+import { sectionPinnedArea, sectionScrollArea } from '~/components/section/SectionStyles';
 import { showTabContent } from '~/features/config/TabContentController';
 import { isOpenableFile } from '~/features/io/Extensions';
 import { appearanceStore, ioStore, setAppearanceStore } from '~/stores/EditorStores';
@@ -15,19 +18,12 @@ import { dialog, DirEntry, fs } from '~/utils/platform';
 import { openExportWithPath } from '../export/Export';
 import { useExplorerNavigation } from './utils/useExplorerNavigation';
 
-const explorerContainer = css`
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  padding-left: 8px;
-  gap: 8px;
+const explorerPinnedArea = css`
+  gap: 6px;
 `;
 
-const explorerInner = css`
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-bottom: 16px;
+const explorerScrollArea = css`
+  padding: 6px 10px 10px 10px;
 `;
 
 const navigationPanel = css`
@@ -220,101 +216,129 @@ const Explorer: Component = () => {
     }, 0);
   };
 
+  let menuButtonRef: HTMLDivElement | undefined;
   const [isMenuOpened, setMenuOpened] = createSignal<boolean>(false);
+  const [menuAnchor, setMenuAnchor] = createSignal<{ top: number; right: number }>({ top: 0, right: 0 });
+
+  const toggleMenu = () => {
+    const next = !isMenuOpened();
+    if (next && menuButtonRef) {
+      const rect = menuButtonRef.getBoundingClientRect();
+      setMenuAnchor({
+        top: rect.bottom + 4,
+        right: Math.max(0, window.innerWidth - rect.right),
+      });
+    }
+    setMenuOpened(next);
+  };
 
   return (
-    <div class={explorerContainer}>
-      <div class={controlsRow}>
-        {/* drive letters only exist on Windows; the buttons next to it are for every platform */}
-        <Show when={driveLetters()}>
-          <Dropdown
-            align='left'
-            wheelSpin={false}
-            options={driveLetters()!
-              .map((letter) => driveRootFromLetter(letter))
-              .filter((root): root is string => !!root)
-              .map<DropdownOption<string>>((root) => ({
-                label: root,
-                value: root,
-              }))}
-            value={driveRootFromPath(currentPath()) ?? ''}
-            onChange={async (v) => {
-              setPathDraft(v);
-              push(v);
-            }}
-          />
-        </Show>
-        <div class={controlButtonsRow}>
-          <div class={iconButton} onClick={() => enterEditMode()}>
-            <Icon src={'/assets/icons/files/edit.png'} base={8} hoverColor={color.accent} />
-          </div>
-          <div
-            class={iconButton}
-            onClick={() => {
-              const parent = getParentDirectory(currentPath());
-              if (parent) push(parent);
-            }}
-          >
-            <Icon src={'/assets/icons/files/folder_up.png'} base={8} hoverColor={color.accent} />
-          </div>
-          <div class={iconButton} onClick={() => setConfigStore('twoColumns', (v) => !v)}>
-            <Icon
-              src={configStore.twoColumns ? '/assets/icons/files/two_column.png' : '/assets/icons/files/one_column.png'}
-              base={8}
-              hoverColor={color.accent}
+    <SectionItem id='explorer.main' title='explorer.' sizing='fill' scrollable={false}>
+      <div class={clsx(sectionPinnedArea, explorerPinnedArea)}>
+        <div class={controlsRow}>
+          {/* drive letters only exist on Windows; the buttons next to it are for every platform */}
+          <Show when={driveLetters()}>
+            <Dropdown
+              align='left'
+              wheelSpin={false}
+              options={driveLetters()!
+                .map((letter) => driveRootFromLetter(letter))
+                .filter((root): root is string => !!root)
+                .map<DropdownOption<string>>((root) => ({
+                  label: root,
+                  value: root,
+                }))}
+              value={driveRootFromPath(currentPath()) ?? ''}
+              onChange={async (v) => {
+                setPathDraft(v);
+                push(v);
+              }}
             />
-          </div>
-          <div class={iconButton} title='show only files that sledge can open.' onClick={() => setConfigStore('showOnlySledgeOpenable', (v) => !v)}>
-            <Icon src={'/assets/icons/files/file_sledge.png'} base={8} color={configStore.showOnlySledgeOpenable ? color.enabled : color.muted} />
-          </div>
-          <div class={menuButtonContainer}>
+          </Show>
+          <div class={controlButtonsRow}>
+            <div class={iconButton} onClick={() => enterEditMode()}>
+              <Icon src={'/assets/icons/files/edit.png'} base={8} hoverColor={color.accent} />
+            </div>
             <div
               class={iconButton}
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                setMenuOpened(!isMenuOpened());
+              onClick={() => {
+                const parent = getParentDirectory(currentPath());
+                if (parent) push(parent);
               }}
             >
-              <Icon src={'/assets/icons/misc/vert_dots.png'} base={8} hoverColor={color.accent} />
+              <Icon src={'/assets/icons/files/folder_up.png'} base={8} hoverColor={color.accent} />
             </div>
-            <Show when={isMenuOpened()}>
-              <MenuList
-                align='right'
-                onClose={() => setMenuOpened(false)}
-                closeByOutsideClick
-                style={{ 'margin-top': '4px', 'margin-left': '-8px' }}
-                options={[
-                  {
-                    type: 'item',
-                    label: 'open in explorer',
-                    onSelect: async () => {
-                      await revealInFileBrowser(currentPath());
-                    },
-                  },
-                  {
-                    type: 'item',
-                    label: 'back to saved folder',
-                    disabled: !ioStore.savedLocation.path || !ioStore.savedLocation.name,
-                    onSelect: () => {
-                      if (ioStore.savedLocation.path) push(ioStore.savedLocation.path);
-                    },
-                  },
-                  {
-                    type: 'item',
-                    label: 'Export to this folder',
-                    onSelect: () => {
-                      showTabContent('export', 'rightSide');
-                      openExportWithPath(currentPath());
-                    },
-                  },
-                ]}
+            <div class={iconButton} onClick={() => setConfigStore('twoColumns', (v) => !v)}>
+              <Icon
+                src={configStore.twoColumns ? '/assets/icons/files/two_column.png' : '/assets/icons/files/one_column.png'}
+                base={8}
+                hoverColor={color.accent}
               />
-            </Show>
+            </div>
+            <div class={iconButton} title='show only files that sledge can open.' onClick={() => setConfigStore('showOnlySledgeOpenable', (v) => !v)}>
+              <Icon src={'/assets/icons/files/file_sledge.png'} base={8} color={configStore.showOnlySledgeOpenable ? color.enabled : color.muted} />
+            </div>
+            <div
+              ref={(el) => (menuButtonRef = el)}
+              class={menuButtonContainer}
+              onMouseDown={(e) => {
+                e.stopPropagation();
+              }}
+            >
+              <div
+                class={iconButton}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  toggleMenu();
+                }}
+              >
+                <Icon src={'/assets/icons/misc/vert_dots.png'} base={8} hoverColor={color.accent} />
+              </div>
+              <Show when={isMenuOpened()}>
+                <Portal>
+                  <MenuList
+                    align='right'
+                    onClose={() => setMenuOpened(false)}
+                    closeByOutsideClick
+                    style={{
+                      position: 'fixed',
+                      top: `${menuAnchor().top}px`,
+                      right: `${menuAnchor().right}px`,
+                      left: 'auto',
+                    }}
+                    options={[
+                      {
+                        type: 'item',
+                        label: 'open in explorer',
+                        onSelect: async () => {
+                          await revealInFileBrowser(currentPath());
+                        },
+                      },
+                      {
+                        type: 'item',
+                        label: 'back to saved folder',
+                        disabled: !ioStore.savedLocation.path || !ioStore.savedLocation.name,
+                        onSelect: () => {
+                          if (ioStore.savedLocation.path) push(ioStore.savedLocation.path);
+                        },
+                      },
+                      {
+                        type: 'item',
+                        label: 'Export to this folder',
+                        onSelect: () => {
+                          showTabContent('export', 'rightSide');
+                          openExportWithPath(currentPath());
+                        },
+                      },
+                    ]}
+                  />
+                </Portal>
+              </Show>
+            </div>
           </div>
         </div>
-      </div>
-      <div class={explorerInner}>
+
         <div class={navigationPanel}>
           <div class={navigationRow} onDblClick={() => enterEditMode()}>
             <Show when={configStore.pathEditMode} fallback={<Breadcrumbs path={currentPath()} onNavigate={(value) => push(value)} />}>
@@ -353,7 +377,9 @@ const Explorer: Component = () => {
             </Show>
           </div>
         </div>
+      </div>
 
+      <div class={clsx(sectionScrollArea, explorerScrollArea)}>
         <div class={entriesContainer}>
           <Switch
             fallback={
@@ -404,7 +430,7 @@ const Explorer: Component = () => {
           </Switch>
         </div>
       </div>
-    </div>
+    </SectionItem>
   );
 };
 

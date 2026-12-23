@@ -19,20 +19,12 @@ const menuItemText = css`
   align-content: center;
   text-align: center;
   width: 100%;
-  height: 30px;
-  padding-left: 6px;
-  padding-right: 6px;
-`;
+  padding: 6px 8px;
+  border-radius: 4px;
 
-const menuItemBackground = css`
-  display: flex;
-  flex-direction: row;
-  position: absolute;
-  align-items: center;
-  left: 0;
-  right: 0;
-  height: 26px;
-  z-index: -1;
+  &:hover {
+    background-color: var(--color-button-hover);
+  }
 `;
 
 export interface TopMenuBarItemProps {
@@ -72,7 +64,6 @@ export const TopMenuBarItem: Component<TopMenuBarItemProps> = (props) => {
       >
         {props.label}
       </a>
-      <div class={menuItemBackground} />
       <Show when={props.menu?.() && menuOpen() && !props.disabled}>
         <MenuList
           options={props.menu?.()!}

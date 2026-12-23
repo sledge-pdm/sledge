@@ -1,21 +1,39 @@
 import { css } from '@acab/ecsstatic';
-import { Component, createEffect, createSignal } from 'solid-js';
-import { centeringCanvas, changeCanvasSize, fitCanvasInVisibleArea, setRotation } from '~/features/canvas';
-import { logSystemInfo } from '~/features/log/service';
-
-import { Button, color, Dropdown, Icon } from '@sledge-pdm/ui';
+import { hexWithSharpToRGBA, isTransparent, rgbaEqual, RGBAToHex, type RGBA } from '@sledge-pdm/engine';
+import { Button, clsx, color, ColorBox, Dropdown, Icon } from '@sledge-pdm/ui';
+import { Component, createEffect, createMemo, createSignal, For } from 'solid-js';
 import SectionItem from '~/components/section/SectionItem';
 import { Consts } from '~/Consts';
-import { canvasSize, project } from '~/engine';
-import { canvasSizePresets, canvasSizePresetsDropdownOptions } from '~/features/canvas';
+import { canvasBackground, canvasSize, project } from '~/engine';
+import {
+  canvasSizePresets,
+  canvasSizePresetsDropdownOptions,
+  centeringCanvas,
+  changeCanvasSize,
+  fitCanvasInVisibleArea,
+  setRotation,
+} from '~/features/canvas';
+import { setCanvasBackground } from '~/features/layer';
+import { logSystemInfo } from '~/features/log/service';
 import { selectionManager } from '~/features/selection/SelectionManager';
 import { interactStore, setInteractStore } from '~/stores/EditorStores';
-import { sectionContent } from '../SectionStyles';
+import { sectionContent, sectionSubCaption } from '../SectionStyles';
+
+const CANVAS_BACKGROUND_PRESETS: readonly { label: string; color: RGBA }[] = [
+  { label: 'transparent', color: [0, 0, 0, 0] },
+  { label: 'white', color: [255, 255, 255, 255] },
+  { label: 'gray', color: [128, 128, 128, 255] },
+  { label: 'black', color: [0, 0, 0, 255] },
+];
+
+const matchesCanvasBackground = (target: RGBA, current: RGBA): boolean => {
+  if (isTransparent(target) && isTransparent(current)) return true;
+  return !isTransparent(target) && !isTransparent(current) && rgbaEqual(target, current);
+};
 
 const canvasContentStyle = css`
   gap: 8px;
-  margin-top: 16px;
-  padding-bottom: 20px;
+  padding-left: 12px;
 `;
 
 const frameModeButtonContainerStyle = css`
@@ -31,6 +49,7 @@ const presetRowStyle = css`
   display: flex;
   align-items: center;
   margin-bottom: 2px;
+  margin-left: 4px;
 `;
 
 const presetDropdownContainer = css`
@@ -49,6 +68,7 @@ const canvasSizeFormStyle = css`
   display: flex;
   align-items: flex-end;
   gap: var(--spacing-sm);
+  margin-left: 4px;
 `;
 
 const canvasSizeTimesStyle = css`
@@ -74,11 +94,60 @@ const canvasSizeButtonStyle = css`
   margin-left: auto;
 `;
 
+const backgroundContainer = css`
+  display: flex;
+  flex-direction: column;
+  margin-top: 8px;
+`;
+const backgroundOptionsContainer = css`
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  margin-left: 6px;
+`;
+const backgroundCustomContainer = css`
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+`;
+const hiddenColorInput = css`
+  position: absolute;
+  width: 0;
+  height: 0;
+  opacity: 0;
+  pointer-events: none;
+  border: none;
+  padding: 0;
+`;
+const backgroundCustomInput = css`
+  font-family: ZFB09;
+  font-size: 8px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  width: 60px;
+  padding: 1px 2px;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-on-background);
+
+  &:focus {
+    opacity: 1;
+    border-bottom-color: var(--color-active);
+  }
+`;
+const backgroundCustomInputInactive = css`
+  opacity: 0.6;
+`;
+
 const actionsContainer = css`
   display: flex;
   flex-direction: column;
   width: 100%;
-  margin-top: 16px;
+  margin-top: 8px;
   align-items: end;
 `;
 
@@ -89,6 +158,34 @@ const adjustZoomButtonStyle = css`
 const CanvasSettings: Component = () => {
   let widthInputRef: HTMLInputElement;
   let heightInputRef: HTMLInputElement;
+  let customColorInputRef: HTMLInputElement | undefined;
+
+  const [customHex, setCustomHex] = createSignal('#FFFFFF');
+  const [hexInputDraft, setHexInputDraft] = createSignal('#FFFFFF');
+
+  const isCustomBackground = createMemo(() => !CANVAS_BACKGROUND_PRESETS.some((preset) => matchesCanvasBackground(preset.color, canvasBackground())));
+
+  createEffect(() => {
+    const bg = canvasBackground();
+    if (!CANVAS_BACKGROUND_PRESETS.some((preset) => matchesCanvasBackground(preset.color, bg))) {
+      const hex = RGBAToHex(bg, { excludeAlpha: true, withSharp: true }).toUpperCase();
+      setCustomHex(hex);
+      setHexInputDraft(hex);
+    }
+  });
+
+  const applyCustomHex = (rawValue: string): boolean => {
+    const normalized = rawValue.trim().replace(/^#/, '');
+    if (!/^[0-9a-fA-F]{6}$/.test(normalized)) {
+      setHexInputDraft(customHex());
+      return false;
+    }
+    const hex = `#${normalized.toUpperCase()}`;
+    setCustomHex(hex);
+    setHexInputDraft(hex);
+    setCanvasBackground(hexWithSharpToRGBA(hex));
+    return true;
+  };
 
   const submitSizeChange = () => {
     const width = Number(widthInputRef.value);
@@ -161,8 +258,9 @@ const CanvasSettings: Component = () => {
   });
 
   return (
-    <SectionItem title='canvas.'>
-      <div class={`${sectionContent} ${canvasContentStyle}`}>
+    <SectionItem id='project.canvas' title='canvas.' sizing='fixed'>
+      <div class={clsx(sectionContent, canvasContentStyle)}>
+        <p class={sectionSubCaption}>size.</p>
         <div class={presetRowStyle}>
           <div class={presetDropdownContainer}>
             <p class={presetLabel}>preset</p>
@@ -241,6 +339,74 @@ const CanvasSettings: Component = () => {
           >
             apply
           </button>
+        </div>
+        <div class={backgroundContainer}>
+          <p class={sectionSubCaption}>background.</p>
+
+          <div class={backgroundOptionsContainer}>
+            <For each={CANVAS_BACKGROUND_PRESETS}>
+              {(preset) => {
+                const selected = () => matchesCanvasBackground(preset.color, canvasBackground());
+                return (
+                  <div title={preset.label} data-bg-preset={preset.label}>
+                    <ColorBox
+                      color={preset.color}
+                      sizePx={18}
+                      enableUsingSelection
+                      currentColor={canvasBackground}
+                      forceSelectionColor={selected() ? color.active : undefined}
+                      onClick={() => setCanvasBackground(preset.color)}
+                    />
+                  </div>
+                );
+              }}
+            </For>
+
+            <div class={backgroundCustomContainer}>
+              <div title='custom' data-bg-custom>
+                <ColorBox
+                  color={customHex()}
+                  sizePx={18}
+                  enableUsingSelection
+                  currentColor={() => (isCustomBackground() ? customHex() : undefined)}
+                  forceSelectionColor={isCustomBackground() ? color.active : undefined}
+                  onClick={() => customColorInputRef?.click()}
+                />
+              </div>
+              <input
+                ref={(el) => (customColorInputRef = el)}
+                type='color'
+                class={hiddenColorInput}
+                value={customHex()}
+                onInput={(e) => applyCustomHex(e.currentTarget.value)}
+                onChange={(e) => applyCustomHex(e.currentTarget.value)}
+              />
+              <input
+                type='text'
+                class={clsx(backgroundCustomInput, !isCustomBackground() && backgroundCustomInputInactive)}
+                value={hexInputDraft()}
+                maxLength={7}
+                spellcheck={false}
+                autocomplete='off'
+                aria-label='Custom canvas background hex color'
+                onInput={(e) => setHexInputDraft(e.currentTarget.value)}
+                onBlur={(e) => applyCustomHex(e.currentTarget.value)}
+                onKeyDown={(e) => {
+                  e.stopPropagation();
+                  e.stopImmediatePropagation();
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    applyCustomHex(e.currentTarget.value);
+                    e.currentTarget.blur();
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setHexInputDraft(customHex());
+                    e.currentTarget.blur();
+                  }
+                }}
+              />
+            </div>
+          </div>
         </div>
         <div class={actionsContainer}>
           <Button onClick={() => centeringCanvas()}>Center Canvas.</Button>

@@ -8,6 +8,7 @@ const root = css`
   left: 0;
   touch-action: none;
   pointer-events: none;
+  z-index: var(--zindex-canvas-overlay);
 `;
 
 const bar = css`

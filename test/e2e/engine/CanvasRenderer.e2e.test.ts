@@ -217,4 +217,76 @@ describe('CanvasRenderer + ProjectSession (e2e)', () => {
       expect(project.layers.readPixel('base', 50, 50)).toEqual([40, 220, 80, 255]);
     }
   });
+
+  it('renders 8000x8000 canvas in viewport-fixed mode without resizing backing buffer and invokes onContextRestored callback', async () => {
+    project.io.initNew({ width: 8000, height: 8000 }, { sledgeVersion: '1.0.0' });
+    const layer = project.layers.list[0];
+    const farTile = new Uint8Array(256 * 256 * 4);
+    for (let y = 0; y < 64; y++) {
+      for (let x = 0; x < 64; x++) {
+        farTile.set([20, 180, 240, 255], (y * 256 + x) * 4);
+      }
+    }
+    project.layers.applyPatch({ kind: 'layerPatch', layerId: layer.id, tiles: new Map([['30,30', farTile]]) }, { register: false });
+
+    let restoredCalls = 0;
+    const viewport = {
+      pixelWidth: 240,
+      pixelHeight: 180,
+      cssWidth: 240,
+      cssHeight: 180,
+      transform: [1, 0, 0, 1, -30 * 256 + 40, -30 * 256 + 40] as const,
+      filter: 'nearest' as const,
+      backdrop: {
+        baseColor: [255, 255, 255, 255] as RGBA,
+        checkerColor: [0, 0, 0, 16] as RGBA,
+        checkerSize: 16,
+      },
+    };
+
+    const renderer = initCanvasRenderer(canvas, {
+      width: viewport.pixelWidth,
+      height: viewport.pixelHeight,
+      onContextRestored: () => {
+        restoredCalls++;
+        renderer.render({ viewport });
+      },
+    });
+    const stats = renderer.render({ viewport });
+
+    expect(canvas.width).toBe(240);
+    expect(canvas.height).toBe(180);
+    expect(stats?.tilesEvaluated).toBeLessThanOrEqual(4);
+
+    const gl = renderer.getGLContext();
+    const px = new Uint8Array(4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.readPixels(50, canvas.height - 1 - 50, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    expect([px[0], px[1], px[2], px[3]]).toEqual([20, 180, 240, 255]);
+
+    const ext = gl.getExtension('WEBGL_lose_context');
+    if (ext) {
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('webglcontextrestored timeout')), 5000);
+        const onLost = () => {
+          setTimeout(() => ext.restoreContext(), 10);
+        };
+        const onRestored = () => {
+          clearTimeout(timer);
+          canvas.removeEventListener('webglcontextlost', onLost);
+          canvas.removeEventListener('webglcontextrestored', onRestored);
+          resolve();
+        };
+        canvas.addEventListener('webglcontextlost', onLost);
+        canvas.addEventListener('webglcontextrestored', onRestored);
+        ext.loseContext();
+      });
+      expect(restoredCalls).toBe(1);
+      expect(canvas.width).toBe(240);
+      expect(canvas.height).toBe(180);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.readPixels(50, canvas.height - 1 - 50, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      expect([px[0], px[1], px[2], px[3]]).toEqual([20, 180, 240, 255]);
+    }
+  });
 });

@@ -1,5 +1,6 @@
 import { Component, createEffect, createSignal, on, onCleanup, onMount, Show } from 'solid-js';
 import CanvasStack from './canvas/CanvasStack';
+import WebGLCanvas from './canvas/WebGLCanvas';
 import CanvasAreaInteract from './CanvasAreaInteract';
 import CanvasControls from './hud/CanvasControls';
 
@@ -76,10 +77,13 @@ const outerStrokeDetectArea = css`
 `;
 
 const canvasStackWrapper = css`
+  position: relative;
+  z-index: var(--zindex-interact-area);
   width: fit-content;
   height: fit-content;
   padding: 0;
   margin: 0;
+  pointer-events: none;
   transform-origin: 0 0;
   will-change: transform;
   backface-visibility: hidden;
@@ -216,6 +220,8 @@ const CanvasArea: Component = () => {
             cursor: interactStore.strokeAreaCursor,
           }}
         />
+
+        <WebGLCanvas />
 
         <div ref={(el) => (canvasStack = el)} class={canvasStackWrapper}>
           <CanvasStack />

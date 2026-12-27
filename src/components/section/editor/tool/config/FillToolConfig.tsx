@@ -12,7 +12,7 @@ const FillToolConfig: Component<ToolConfigProps<FillPresetConfig>> = (props) => 
       <ToolConfigRow label='Threshold'>
         <Slider
           labelMode='left'
-          labelWidth={40}
+          labelWidth={60}
           value={props.config.threshold}
           min={0}
           max={255}

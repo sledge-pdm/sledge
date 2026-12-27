@@ -1,13 +1,13 @@
 import { JSX, lazy } from 'solid-js';
 import { SECTION_TAB_IDS } from '~/config/SectionTabDefinitions';
 
-const EditorTab = lazy(() => import('~/config/SectionTabs').then((mod) => ({ default: mod.EditorTab })));
-const EffectsTab = lazy(() => import('~/config/SectionTabs').then((mod) => ({ default: mod.EffectsTab })));
-const ExplorerTab = lazy(() => import('~/config/SectionTabs').then((mod) => ({ default: mod.ExplorerTab })));
-const ProjectTab = lazy(() => import('~/config/SectionTabs').then((mod) => ({ default: mod.ProjectTab })));
-const ExportTab = lazy(() => import('~/config/SectionTabs').then((mod) => ({ default: mod.ExportTab })));
-const HistoryTab = lazy(() => import('~/config/SectionTabs').then((mod) => ({ default: mod.HistoryTab })));
-const PerformanceTab = lazy(() => import('~/config/SectionTabs').then((mod) => ({ default: mod.PerformanceTab })));
+const EditorTab = lazy(() => import('~/components/section/SectionTabs').then((mod) => ({ default: mod.EditorTab })));
+const EffectsTab = lazy(() => import('~/components/section/SectionTabs').then((mod) => ({ default: mod.EffectsTab })));
+const ExplorerTab = lazy(() => import('~/components/section/SectionTabs').then((mod) => ({ default: mod.ExplorerTab })));
+const ProjectTab = lazy(() => import('~/components/section/SectionTabs').then((mod) => ({ default: mod.ProjectTab })));
+const ExportTab = lazy(() => import('~/components/section/SectionTabs').then((mod) => ({ default: mod.ExportTab })));
+const HistoryTab = lazy(() => import('~/components/section/SectionTabs').then((mod) => ({ default: mod.HistoryTab })));
+const PerformanceTab = lazy(() => import('~/components/section/SectionTabs').then((mod) => ({ default: mod.PerformanceTab })));
 
 export const SECTION_TABS = [
   { id: SECTION_TAB_IDS[0], content: () => <EditorTab /> },

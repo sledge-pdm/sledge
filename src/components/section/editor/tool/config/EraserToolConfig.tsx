@@ -25,7 +25,7 @@ const EraserToolConfig: Component<ToolConfigProps<EraserPresetConfig>> = (props)
 
   return (
     <div class={toolConfigForm}>
-      <ToolConfigRow label='Size'>
+      <ToolConfigRow>
         <div class={eraserSizeContainer}>
           <ToolSizeInput value={props.config.size} onChange={(v) => props.onChange('size', v)} />
           <Icon
@@ -60,10 +60,10 @@ const EraserToolConfig: Component<ToolConfigProps<EraserPresetConfig>> = (props)
       {/*<ToolConfigRow>
         <SizeHistoryRow categoryId={TOOL_CATEGORIES.ERASER} />
       </ToolConfigRow>*/}
-      <ToolConfigRow label='Opacity'>
+      <ToolConfigRow>
         <Slider
           labelMode='left'
-          labelWidth={40}
+          labelWidth={60}
           value={props.config.opacity}
           min={1}
           max={100}

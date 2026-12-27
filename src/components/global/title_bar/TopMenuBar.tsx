@@ -34,11 +34,10 @@ const topMenuBarRoot = css`
   display: flex;
   flex-direction: row;
   width: 100%;
-  height: 28px;
-  align-items: end;
+  height: 32px;
+  align-items: center;
   padding-left: 14px;
   padding-right: 8px;
-  padding-bottom: 3px;
   z-index: var(--zindex-title-bar);
 `;
 
@@ -219,7 +218,7 @@ Unsaved changes will be discarded!`);
           type: 'label',
           label: 'tab',
         },
-        ...SECTION_TAB_CONTROLS.filter((control) => control.id !== 'performance' || globalConfig.debug.showPerformanceMonitor).map((control) => {
+        ...SECTION_TAB_CONTROLS.filter((control) => control.id !== 'perf' || globalConfig.debug.showPerformanceMonitor).map((control) => {
           const shown = isTabControlVisible(control.id);
           return {
             label: control.id,

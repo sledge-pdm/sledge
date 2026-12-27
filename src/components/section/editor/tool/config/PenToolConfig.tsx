@@ -1,6 +1,6 @@
 import { css } from '@acab/ecsstatic';
 import { color, Dropdown, Icon, Slider } from '@sledge-pdm/ui';
-import { Component } from 'solid-js';
+import { Component, createMemo } from 'solid-js';
 import { ToolConfigProps } from '~/components/section/editor/tool/config/common/ToolConfigProps';
 import ToolConfigRow from '~/components/section/editor/tool/config/common/ToolConfigRow';
 import { toolConfigForm } from '~/components/section/editor/tool/config/common/ToolConfigStyles';
@@ -35,9 +35,12 @@ const PenToolConfig: Component<ToolConfigProps<PenPresetConfig>> = (props) => {
     }
   };
 
+  const isMinSize = createMemo(() => props.config.size === 1);
+  const isMaxSize = createMemo(() => props.config.size === Consts.maxPenSize);
+
   return (
     <div class={toolConfigForm}>
-      <ToolConfigRow label='Size'>
+      <ToolConfigRow>
         <div class={penSizeContainer}>
           <ToolSizeInput value={props.config.size} onChange={(v) => props.onChange('size', v)} />
           <div class={penSizeControls}>
@@ -45,9 +48,9 @@ const PenToolConfig: Component<ToolConfigProps<PenPresetConfig>> = (props) => {
               class={penSizeIcon}
               src='/assets/icons/misc/minus.png'
               base={8}
-              pointerCursor
-              color={props.config.size === 1 ? color.muted : color.onBackground}
-              hoverColor={props.config.size === 1 ? color.muted : color.active}
+              pointerCursor={!isMinSize()}
+              color={isMinSize() ? color.muted : color.onBackground}
+              hoverColor={isMinSize() ? color.muted : color.active}
               onClick={(e) => addPenSizeSafe(-1)}
             />
             <Slider
@@ -63,9 +66,9 @@ const PenToolConfig: Component<ToolConfigProps<PenPresetConfig>> = (props) => {
               class={penSizeIcon}
               src='/assets/icons/misc/add.png'
               base={8}
-              pointerCursor
-              color={props.config.size === Consts.maxPenSize ? color.muted : color.onBackground}
-              hoverColor={props.config.size === Consts.maxPenSize ? color.muted : color.active}
+              pointerCursor={!isMaxSize()}
+              color={isMaxSize() ? color.muted : color.onBackground}
+              hoverColor={isMaxSize() ? color.muted : color.active}
               onClick={(e) => addPenSizeSafe(1)}
             />
           </div>
@@ -74,10 +77,10 @@ const PenToolConfig: Component<ToolConfigProps<PenPresetConfig>> = (props) => {
       {/*<ToolConfigRow>
         <SizeHistoryRow categoryId={TOOL_CATEGORIES.PEN} />
       </ToolConfigRow>*/}
-      <ToolConfigRow label='Opacity'>
+      <ToolConfigRow>
         <Slider
           labelMode='left'
-          labelWidth={40}
+          labelWidth={60}
           value={props.config.opacity}
           min={1}
           max={100}

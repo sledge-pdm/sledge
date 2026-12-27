@@ -158,7 +158,7 @@ const ColorSelectionDialog: Component = () => {
         <div class={row}>
           <p class={label}>tolerance.</p>
           <div class={sliderContainer}>
-            <Slider labelMode='left' labelWidth={40} min={0} max={255} value={colorSelectionStore.threshold} onChange={setColorSelectionThreshold} />
+            <Slider labelMode='left' labelWidth={60} min={0} max={255} value={colorSelectionStore.threshold} onChange={setColorSelectionThreshold} />
           </div>
         </div>
         <Show when={colorSelectionStore.isPipetteActive}>

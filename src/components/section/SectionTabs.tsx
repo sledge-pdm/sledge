@@ -17,7 +17,6 @@ export const EditorTab: Component = () => {
     <>
       <Color />
       <Tools />
-      <Images />
       <LayerList />
     </>
   );
@@ -52,6 +51,7 @@ export const ProjectTab: Component = () => {
     <>
       <Project />
       <CanvasSettings />
+      <Images />
       <Snapshots />
     </>
   );

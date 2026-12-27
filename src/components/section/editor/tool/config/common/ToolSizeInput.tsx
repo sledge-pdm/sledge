@@ -3,9 +3,28 @@ import { Component, createEffect, createSignal, Show } from 'solid-js';
 import { Consts } from '~/Consts';
 
 const root = css`
-  min-width: 40px;
-  width: 40px;
+  min-width: 60px;
+  width: 60px;
   white-space: nowrap;
+`;
+const sizeLabelContainer = css`
+  min-width: 0;
+  padding: 0;
+  gap: 2px;
+  display: flex;
+  align-items: end;
+`;
+const sizeValue = css`
+  font-family: ZFB03B;
+  font-size: 16px;
+  padding: 0;
+  letter-spacing: 1px;
+`;
+const sizeUnit = css`
+  font-family: ZFB08;
+  font-size: 8px;
+  padding: 0;
+  /*color: var(--color-on-background-secondary);*/
 `;
 const sizeInput = css`
   width: 100%;
@@ -41,7 +60,8 @@ const ToolSizeInput: Component<{ value: number | undefined; onChange: (value: nu
       <Show
         when={editing()}
         fallback={
-          <p
+          <div
+            class={sizeLabelContainer}
             role='button'
             tabIndex={0}
             aria-label='Edit size'
@@ -53,8 +73,9 @@ const ToolSizeInput: Component<{ value: number | undefined; onChange: (value: nu
               }
             }}
           >
-            {props.value} px
-          </p>
+            <p class={sizeValue}>{props.value}</p>
+            <p class={sizeUnit}>px</p>
+          </div>
         }
       >
         <input

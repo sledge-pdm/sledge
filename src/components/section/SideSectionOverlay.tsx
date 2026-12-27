@@ -67,7 +67,7 @@ interface Props {
 
 const SideSectionsOverlay: Component<Props> = (props) => {
   createEffect(() => {
-    if (!globalConfig.debug.showPerformanceMonitor && appearanceStore[props.side].content === 'performance') {
+    if (!globalConfig.debug.showPerformanceMonitor && appearanceStore[props.side].content === 'perf') {
       setAppearanceStore(props.side, 'content', undefined);
     }
   });

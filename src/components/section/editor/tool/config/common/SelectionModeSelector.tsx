@@ -1,4 +1,5 @@
 import { css } from '@acab/ecsstatic';
+import { color } from '@sledge-pdm/ui';
 import { For, Show, createMemo, createSignal, lazy } from 'solid-js';
 import { interactStore, setInteractStore } from '~/stores/EditorStores';
 import type { SelectionEditMode } from '~/stores/editor/InteractStore';
@@ -16,9 +17,25 @@ const container = css`
 `;
 const item = css`
   display: flex;
-  padding: 2px;
+  padding: 6px;
   cursor: pointer;
-  gap: 8px;
+  gap: 2px;
+  border-radius: 4px;
+  border: 1px solid var(--color-border);
+  &:hover {
+    background-color: var(--color-button-hover);
+  }
+`;
+const itemSelected = css`
+  display: flex;
+  padding: 6px;
+  gap: 4px;
+  border-radius: 4px;
+  border: 1px solid var(--color-border);
+  background-color: var(--color-surface);
+  &:hover {
+    background-color: var(--color-surface);
+  }
 `;
 
 const label = css`
@@ -68,7 +85,7 @@ export const SelectionModeSelector = (props: SelectionModeFieldProps) => {
       <For each={items()}>
         {(entry) => (
           <div
-            class={item}
+            class={selectedMode() === entry.mode ? itemSelected : item}
             onClick={() => {
               onSelect(entry.mode);
             }}
@@ -76,7 +93,7 @@ export const SelectionModeSelector = (props: SelectionModeFieldProps) => {
             <Show when={selectedMode() === entry.mode}>
               <p class={label}>{entry.label}</p>
             </Show>
-            <Icon src={entry.icon} base={8} color={selectedMode() === entry.mode ? 'var(--color-active)' : 'var(--color-muted)'} />
+            <Icon src={entry.icon} base={8} color={selectedMode() === entry.mode ? color.active : color.onBackground} />
           </div>
         )}
       </For>

@@ -91,6 +91,7 @@ const zoomContainer = css`
   flex-direction: column;
   align-items: center;
   gap: 8px;
+  margin-top: 8px;
 `;
 
 const zoomLabelContainer = css`
@@ -160,7 +161,7 @@ interface Props {
 
 const isControlVisible = (side: 'leftSide' | 'rightSide', item: SectionControlsItem) => {
   if (!isTabControl(item)) return true;
-  if (item === 'performance' && !globalConfig.debug.showPerformanceMonitor) return false;
+  if (item === 'perf' && !globalConfig.debug.showPerformanceMonitor) return false;
   return appearanceStore[side].controlsVisibility?.[item] !== false;
 };
 

@@ -24,7 +24,9 @@ const itemRootInUse = css`
   flex: 1;
   background-color: var(--color-surface);
   border: 1px solid var(--color-border-secondary);
-  padding: 0 8px;
+  justify-content: start;
+  gap: 6px;
+  padding: 0 4px;
 `;
 
 const icon = css`
@@ -33,8 +35,6 @@ const icon = css`
 `;
 
 const name = css`
-  /*width: 40px;*/
-  margin-left: 6px;
   flex: 1;
   font-size: var(--text-sm);
   color: var(--color-active);
@@ -60,7 +60,7 @@ const ToolItem: Component<Props> = (props: Props) => {
       />
 
       <Show when={props.isInUse}>
-        <p class={name}>{category.name}.</p>
+        <p class={name}>{category.name}</p>
       </Show>
     </div>
   );

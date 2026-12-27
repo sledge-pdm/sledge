@@ -14,8 +14,8 @@ import {
 
 // px, including the panel's border.
 export const SIDE_SECTION_WIDTH_LIMITS: Record<SectionSide, { min: number; max: number }> = {
-  leftSide: { min: 268, max: 360 },
-  rightSide: { min: 268, max: 360 },
+  leftSide: { min: 275, max: 360 },
+  rightSide: { min: 275, max: 360 },
 };
 
 export type AppearanceStore = {

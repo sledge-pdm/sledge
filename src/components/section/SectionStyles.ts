@@ -13,7 +13,7 @@ export const sectionContent = css`
   flex-direction: column;
   flex-shrink: 0;
   width: 100%;
-  padding: 8px 10px 10px 10px;
+  padding: 10px 10px 10px 10px;
   box-sizing: border-box;
 `;
 

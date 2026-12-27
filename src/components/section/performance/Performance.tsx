@@ -360,7 +360,7 @@ const Performance: Component = () => {
 
   return (
     <>
-      <SectionItem id='performance.capture' title='capture.' sizing='fixed'>
+      <SectionItem id='perf.capture' title='capture.' sizing='fixed'>
         <div class={`${sectionContent} ${perfContent}`}>
           <input
             type='text'
@@ -423,7 +423,7 @@ const Performance: Component = () => {
         </div>
       </SectionItem>
 
-      <SectionItem id='performance.metrics' title='live metrics.' sizing='fixed' expandable>
+      <SectionItem id='perf.metrics' title='live metrics.' sizing='fixed' expandable>
         <div class={`${sectionContent} ${perfContent}`}>
           <p class={sectionSubCaption}>frame</p>
           <div class={sparkRow}>
@@ -489,7 +489,7 @@ const Performance: Component = () => {
         </div>
       </SectionItem>
 
-      <SectionItem id='performance.ops' title={`recent ops (${snap().recentOps.length}).`} sizing='fill' scrollable expandable minHeight={140}>
+      <SectionItem id='perf.ops' title={`recent ops (${snap().recentOps.length}).`} sizing='fill' scrollable expandable minHeight={140}>
         <div class={`${sectionContent} ${perfContent}`}>
           <Show when={snap().recentOps.length > 0} fallback={<Nothing>no operations captured yet.</Nothing>}>
             <div class={opList}>

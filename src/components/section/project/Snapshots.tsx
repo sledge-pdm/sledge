@@ -30,7 +30,7 @@ const Snapshots: Component = () => {
   });
 
   return (
-    <SectionItem id='project.snapshots' title='snapshots.' sizing='fill' scrollable={false} minHeight={140}>
+    <SectionItem id='project.snapshots' title='snapshots.' sizing='fill' expandable defaultExpanded={false} scrollable minHeight={140}>
       <div class={clsx(sectionPinnedArea, buttonsContainer)}>
         <button
           class={enabledButton}

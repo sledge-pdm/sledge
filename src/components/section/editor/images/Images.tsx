@@ -52,9 +52,9 @@ const Images: Component = () => {
     <SectionItem
       id='editor.images'
       title='images.'
-      sizing='fixed'
+      sizing='fill'
       expandable
-      defaultExpanded={false}
+      defaultExpanded
       subHeaderIcons={[
         {
           src: '/assets/icons/misc/add.png',

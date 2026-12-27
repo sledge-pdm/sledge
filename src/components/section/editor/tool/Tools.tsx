@@ -16,7 +16,6 @@ const toolsList = css`
 
 const toolsSectionContent = css`
   gap: 8px;
-  padding: 8px 6px 10px 8px;
 `;
 
 const mainTools: ToolCategoryId[] = ['pen', 'eraser', 'fill', 'rectSelection', 'lassoSelection', 'autoSelection', 'move'];

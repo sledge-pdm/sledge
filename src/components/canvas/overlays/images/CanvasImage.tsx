@@ -230,7 +230,12 @@ const CanvasImage: Component<{ imageId: string; index: number }> = (props) => {
               transform: `rotate(${current().transform.rotation}deg)`,
             }}
           >
-            <rect class={clsx('drag-surface', overlay)} fill={'transparent'} pointer-events={'all'} style={{ cursor: 'move' }} />
+            <rect
+              class={clsx('drag-surface', overlay)}
+              fill={'transparent'}
+              pointer-events={'all'}
+              style={{ cursor: 'move', 'pointer-events': 'all' }}
+            />
             <rect
               class={clsx('border-rect', overlay)}
               fill='none'

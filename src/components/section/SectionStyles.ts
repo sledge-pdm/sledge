@@ -1,4 +1,6 @@
 import { css } from '@acab/ecsstatic';
+import { clsx } from '@sledge-pdm/ui';
+import { thinScrollbar } from '~/styles/styles';
 
 export const sectionRoot = css`
   display: flex;
@@ -27,7 +29,7 @@ export const sectionPinnedArea = css`
   border-bottom: 1px solid var(--color-border-secondary);
 `;
 
-export const sectionScrollArea = css`
+const sectionScrollAreaBase = css`
   display: flex;
   flex-direction: column;
   flex: 1 1 0;
@@ -40,20 +42,9 @@ export const sectionScrollArea = css`
   & > * {
     flex-shrink: 0;
   }
-
-  &::-webkit-scrollbar {
-    width: 4px;
-    background-color: transparent;
-  }
-
-  &::-webkit-scrollbar-thumb {
-    background-color: var(--color-border-secondary);
-  }
-
-  &::-webkit-scrollbar-thumb:hover {
-    background-color: var(--color-border);
-  }
 `;
+
+export const sectionScrollArea = clsx(sectionScrollAreaBase, thinScrollbar);
 
 export const sectionCaption = css`
   font-family: ZFB09;

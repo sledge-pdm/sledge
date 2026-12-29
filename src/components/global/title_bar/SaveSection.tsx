@@ -54,7 +54,7 @@ const saveButtonMainButton = css`
   appearance: none;
   border: none;
   background-color: inherit;
-  &:hover {
+  &:hover:not(:disabled) {
     background-color: var(--color-button-hover);
   }
   &:disabled {

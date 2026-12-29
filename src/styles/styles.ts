@@ -87,3 +87,18 @@ export const sledgeLogo = css`
   position: absolute;
   right: 2px;
 `;
+
+export const thinScrollbar = css`
+  &::-webkit-scrollbar {
+    width: 4px;
+    background-color: transparent;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background-color: var(--color-border-secondary);
+  }
+
+  &::-webkit-scrollbar-thumb:hover {
+    background-color: var(--color-border);
+  }
+`;

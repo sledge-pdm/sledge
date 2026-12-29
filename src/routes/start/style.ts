@@ -1,4 +1,6 @@
 import { css } from '@acab/ecsstatic';
+import { clsx } from '@sledge-pdm/ui';
+import { thinScrollbar } from '~/styles/styles';
 
 export const startRoot = css`
   display: flex;
@@ -79,7 +81,7 @@ export const recentFilesContainerGrid = css`
   margin-top: 12px;
 `;
 
-export const recentFilesContainerScroll = css`
+const recentFilesContainerScrollBase = css`
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -91,19 +93,9 @@ export const recentFilesContainerScroll = css`
   bottom: 0;
   overflow-y: auto;
   flex-grow: 1;
-
-  &::-webkit-scrollbar {
-    width: 4px;
-  }
-
-  &::-webkit-scrollbar-thumb {
-    background-color: transparent;
-  }
-
-  &:hover::-webkit-scrollbar-thumb {
-    background-color: #ddd;
-  }
 `;
+
+export const recentFilesContainerScroll = clsx(recentFilesContainerScrollBase, thinScrollbar);
 
 export const rightTopArea = css`
   display: flex;

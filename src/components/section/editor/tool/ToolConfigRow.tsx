@@ -1,14 +1,20 @@
 import { css } from '@acab/ecsstatic';
 import { Component, JSXElement, Show } from 'solid-js';
 
-const root = css`
+export const toolConfigForm = css`
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+`;
+
+const rowRoot = css`
   display: flex;
   flex-direction: column;
   width: 100%;
   gap: 4px;
 `;
 
-const labelContainer = css`
+const rowLabelContainer = css`
   display: flex;
   flex-direction: row;
   min-width: 60px;
@@ -18,13 +24,13 @@ const labelContainer = css`
   margin-bottom: 2px;
 `;
 
-const labelBorder = css`
+const rowLabelBorder = css`
   flex: 1;
   height: 1px;
   background-color: var(--color-border-secondary);
 `;
 
-const label = css`
+const rowLabel = css`
   font-family: ZFB11;
   vertical-align: middle;
   margin-bottom: -1px;
@@ -33,7 +39,7 @@ const label = css`
   color: var(--color-on-background-secondary);
 `;
 
-const content = css`
+const rowContent = css`
   display: flex;
   flex-direction: row;
   flex-grow: 1;
@@ -41,21 +47,16 @@ const content = css`
   margin-left: 4px;
 `;
 
-interface Props {
-  label?: string;
-  children?: JSXElement;
-}
-
-const ToolConfigRow: Component<Props> = (props) => {
+const ToolConfigRow: Component<{ label?: string; children?: JSXElement }> = (props) => {
   return (
-    <div class={root}>
+    <div class={rowRoot}>
       <Show when={props.label}>
-        <div class={labelContainer}>
-          <label class={label}>{props.label}</label>
-          <div class={labelBorder} />
+        <div class={rowLabelContainer}>
+          <label class={rowLabel}>{props.label}</label>
+          <div class={rowLabelBorder} />
         </div>
       </Show>
-      <div class={content}>{props.children}</div>
+      <div class={rowContent}>{props.children}</div>
     </div>
   );
 };

@@ -1,7 +1,7 @@
 import { css } from '@acab/ecsstatic';
 import { clsx } from '@sledge-pdm/ui';
 import { Component, For, Show } from 'solid-js';
-import ToolPresetManager from '~/components/section/editor/tool/ToolPresetManager';
+import ToolConfig from '~/components/section/editor/tool/ToolConfig';
 import SectionItem from '~/components/section/SectionItem';
 import { sectionContent } from '~/components/section/SectionStyles';
 import { ToolCategoryId } from '~/features/tools/ToolTypes';
@@ -33,9 +33,7 @@ const Tools: Component = () => {
           </For>
         </div>
         <Show when={mainTools.includes(toolStore.activeToolCategory)}>
-          <div>
-            <ToolPresetManager toolId={toolStore.activeToolCategory} />
-          </div>
+          <ToolConfig toolId={toolStore.activeToolCategory} />
         </Show>
       </div>
     </SectionItem>

@@ -7,6 +7,7 @@ const root = css`
   width: 60px;
   white-space: nowrap;
 `;
+
 const sizeLabelContainer = css`
   min-width: 0;
   padding: 0;
@@ -14,21 +15,23 @@ const sizeLabelContainer = css`
   display: flex;
   align-items: end;
 `;
+
 const sizeValue = css`
   font-family: ZFB03B;
   font-size: 16px;
   padding: 0;
   letter-spacing: 1px;
 `;
+
 const sizeUnit = css`
   font-family: ZFB08;
   font-size: 8px;
   padding: 0;
-  /*color: var(--color-on-background-secondary);*/
 `;
+
 const sizeInput = css`
   width: 100%;
-  font-family: ZFB09;
+  font-family: ZFB03B;
   font-size: 16px;
   min-width: 0;
   padding: 0;

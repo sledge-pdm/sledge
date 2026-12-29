@@ -3,10 +3,10 @@ import { CleanupFn } from '@atlaskit/pragmatic-drag-and-drop/dist/types/internal
 import { draggable, dropTargetForElements } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
 import { color, Slider } from '@sledge-pdm/ui';
 import { Component, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
-import { isTabControl, SectionControlsItem, SectionTab, SectionTabControl } from '~/config/SectionTabConfig';
 import { fitCanvasInVisibleArea, getMaxZoom, getMinZoom, zoomTowardAreaCenter } from '~/features/canvas';
 import { toggleTabContent } from '~/features/config/TabContentController';
 import { moveTabControl } from '~/features/config/TabControlController';
+import { isTabControl, type SectionControlsItem, type SectionTab } from '~/stores/editor/SidebarLayout';
 import { appearanceStore, interactStore } from '~/stores/EditorStores';
 import { globalConfig } from '~/stores/GlobalStores';
 import { ensureDropLine, getDropCandidates, getDropIndex, hideDropLine, setDraggingCursor, updateDropLine } from '~/utils/dndUtils';
@@ -111,7 +111,7 @@ const zoomSliderContainer = css`
 
 interface ItemProps {
   side: 'leftSide' | 'rightSide';
-  control: SectionTabControl | SectionTab;
+  control: SectionTab;
   draggable?: boolean;
 }
 
@@ -171,7 +171,7 @@ const SideSectionControls: Component<Props> = (props) => {
   let listEl: HTMLDivElement | undefined;
   let dropLineEl: HTMLDivElement | null = null;
 
-  const getCandidates = (containerEl: HTMLElement, sourceId: SectionTabControl) =>
+  const getCandidates = (containerEl: HTMLElement, sourceId: SectionTab) =>
     getDropCandidates(containerEl, '[data-control-id]', String(sourceId), (el) => el.dataset.controlId);
   let cleanup: CleanupFn | undefined;
 
@@ -184,7 +184,7 @@ const SideSectionControls: Component<Props> = (props) => {
         return data?.type === 'section-control';
       },
       onDrop: ({ source, location }) => {
-        const data = source.data as { type?: string; id?: SectionTabControl; fromSide?: 'leftSide' | 'rightSide' };
+        const data = source.data as { type?: string; id?: SectionTab; fromSide?: 'leftSide' | 'rightSide' };
         if (data?.type !== 'section-control' || !data.id || !data.fromSide || !listEl) return;
 
         const fromSide = data.fromSide;
@@ -205,7 +205,7 @@ const SideSectionControls: Component<Props> = (props) => {
         hideDropLine(dropLineEl);
       },
       onDrag: ({ source, location }) => {
-        const data = source.data as { type?: string; id?: SectionTabControl; fromSide?: 'leftSide' | 'rightSide' };
+        const data = source.data as { type?: string; id?: SectionTab; fromSide?: 'leftSide' | 'rightSide' };
         if (data?.type !== 'section-control' || !data.id || !data.fromSide || !listEl) return;
         const candidates = getCandidates(listEl, data.id);
         const toIndex = getDropIndex(candidates, location.current.input.clientY);

@@ -10,7 +10,6 @@ vi.mock('~/features/io/editor/save', () => ({
 }));
 
 import {
-  getTabContent,
   getTabContentShownSide,
   isSubsectionExpanded,
   isTabContentShown,
@@ -76,14 +75,6 @@ describe('features/config/TabContentController', () => {
     expect(getTabContentShownSide('effects')).toBe('leftSide');
     expect(isTabContentShown('history')).toBe(false);
     expect(getTabContentShownSide('history')).toBeUndefined();
-  });
-
-  it('returns fallback null content renderer for unknown tab id', () => {
-    const known = getTabContent('editor');
-    expect(typeof known).toBe('function');
-
-    const unknown = getTabContent('unknown' as any);
-    expect(unknown()).toBeNull();
   });
 
   it('tracks and persists subsection collapsed state including defaultExpanded=false', () => {

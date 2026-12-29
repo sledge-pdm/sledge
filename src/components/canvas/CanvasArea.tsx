@@ -1,13 +1,12 @@
 import { Component, createEffect, createSignal, on, onCleanup, onMount, Show } from 'solid-js';
-import CanvasStack from './canvas/CanvasStack';
+import { StrokeCanvas } from './canvas/StrokeCanvas';
+import WebGLCanvas from './canvas/WebGLCanvas';
 import CanvasAreaInteract from './CanvasAreaInteract';
 import CanvasControls from './hud/CanvasControls';
 
 import { css } from '@acab/ecsstatic';
-import { canvasSize } from '~/engine';
 import { centeringCanvas, fitCanvasInVisibleArea } from '~/features/canvas';
 import { coordinateTransform } from '~/features/canvas/transform/UnifiedCoordinateTransform';
-import { logSystemWarn } from '~/features/log/service';
 import { appearanceStore, interactStore } from '~/stores/EditorStores';
 import { window as platformWindow, UnlistenFn } from '~/utils/platform';
 
@@ -16,6 +15,7 @@ import Cursor from '~/components/canvas/hud/Cursor';
 import Ruler from '~/components/canvas/hud/measures/ruler/Ruler';
 import { FloatingAreaMenu, SelectionAreaMenu } from '~/components/canvas/overlays/area_menu/CanvasAreaMenus';
 import CanvasOverlaySVG from '~/components/canvas/overlays/CanvasOverlaySVG';
+import { CanvasImages } from '~/components/canvas/overlays/images/CanvasImages';
 import CanvasResizeFrame from '~/components/canvas/overlays/resize_frame/CanvasResizeFrame';
 import RuntimeErrorToast from '~/components/global/error/RuntimeErrorToast';
 import SideSectionsOverlay from '~/components/section/SideSectionOverlay';
@@ -63,26 +63,6 @@ const canvasAreaWrapper = css`
   height: 100%;
   overflow: hidden;
   touch-action: none;
-  z-index: var(--zindex-zoom-pan-wrapper);
-`;
-
-const outerStrokeDetectArea = css`
-  position: absolute;
-  top: 0;
-  left: 0;
-  bottom: 0;
-  right: 0;
-  touch-action: none;
-`;
-
-const canvasStackWrapper = css`
-  width: fit-content;
-  height: fit-content;
-  padding: 0;
-  margin: 0;
-  transform-origin: 0 0;
-  will-change: transform;
-  backface-visibility: hidden;
 `;
 
 const canvasOverlayRoot = css`
@@ -90,7 +70,6 @@ const canvasOverlayRoot = css`
   inset: 0;
   overflow: visible;
   pointer-events: none;
-  z-index: var(--zindex-canvas-overlay);
 `;
 
 const centerMarker = css`
@@ -102,60 +81,12 @@ const centerMarker = css`
   background-color: red;
 `;
 
-const toMatrix3dString = (matrix: DOMMatrix): string => {
-  if (matrix.is2D) {
-    const { a, b, c, d, e, f } = matrix;
-    return `matrix3d(${a},${b},0,0,${c},${d},0,0,0,0,1,0,${e},${f},0,1)`;
-  }
-  const toArray = typeof matrix.toFloat64Array === 'function' ? Array.from(matrix.toFloat64Array()) : [];
-  if (toArray.length === 16) {
-    return `matrix3d(${toArray.join(',')})`;
-  }
-  // 最低限 matrix() を返すフォールバック
-  return matrix.toString();
-};
-
 const CanvasArea: Component = () => {
   let wrapper: HTMLDivElement;
-  let canvasStack: HTMLDivElement;
   const [outerMenuHost, setOuterMenuHost] = createSignal<HTMLDivElement | undefined>();
 
   let interact: CanvasAreaInteract | undefined = undefined;
   let unlistenOnResized: Promise<UnlistenFn> | undefined;
-
-  let lastTransformMatrix = '';
-
-  const updateTransform = () => {
-    if (!canvasStack) return;
-    try {
-      const matrix = coordinateTransform.getTransformMatrix();
-      const matrixString = toMatrix3dString(matrix);
-
-      if (lastTransformMatrix !== matrixString) {
-        canvasStack.style.transform = matrixString;
-        lastTransformMatrix = matrixString;
-      }
-    } catch (error) {
-      logSystemWarn('Transform update failed.', { label: 'CanvasArea', details: [error] });
-      const currentOffsetX = interactStore.offsetOrigin.x + interactStore.offset.x;
-      const currentOffsetY = interactStore.offsetOrigin.y + interactStore.offset.y;
-      const currentZoom = interactStore.zoom;
-      canvasStack.style.transform = `translate3d(${currentOffsetX}px, ${currentOffsetY}px, 0px) scale3d(${currentZoom}, ${currentZoom}, 1)`;
-    }
-  };
-
-  createEffect(() => {
-    interactStore.zoom;
-    interactStore.offset.x;
-    interactStore.offset.y;
-    interactStore.offsetOrigin.x;
-    interactStore.offsetOrigin.y;
-    interactStore.rotation;
-    interactStore.horizontalFlipped;
-    interactStore.verticalFlipped;
-    canvasSize();
-    updateTransform();
-  });
 
   createEffect(
     on(
@@ -185,10 +116,8 @@ const CanvasArea: Component = () => {
 
     fitCanvasInVisibleArea();
 
-    interact = new CanvasAreaInteract(canvasStack, wrapper);
+    interact = new CanvasAreaInteract(wrapper);
     interact.setInteractListeners();
-
-    updateTransform();
   });
   onCleanup(() => {
     unlistenOnResized?.then((callback) => callback());
@@ -208,26 +137,17 @@ const CanvasArea: Component = () => {
           e.stopImmediatePropagation();
         }}
       >
-        {/* The area to detect stroke (outerStrokeDetectArea + StrokeCanvas = Entire Area) */}
-        <div
-          id='outer-stroke-detect-area'
-          class={outerStrokeDetectArea}
-          style={{
-            cursor: interactStore.strokeAreaCursor,
-          }}
-        />
-
-        <div ref={(el) => (canvasStack = el)} class={canvasStackWrapper}>
-          <CanvasStack />
-        </div>
+        <WebGLCanvas />
+        <StrokeCanvas />
 
         <div id='canvas-overlay-root' class={canvasOverlayRoot}>
+          <CanvasOverlaySVG />
+          <CanvasImages />
+          <SelectionAreaMenu outerHost={outerMenuHost} />
+          <FloatingAreaMenu outerHost={outerMenuHost} />
           <Show when={interactStore.isCanvasSizeFrameMode}>
             <CanvasResizeFrame />
           </Show>
-          <CanvasOverlaySVG />
-          <SelectionAreaMenu outerHost={outerMenuHost} />
-          <FloatingAreaMenu outerHost={outerMenuHost} />
         </div>
         <Cursor />
       </div>

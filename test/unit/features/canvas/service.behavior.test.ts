@@ -4,27 +4,8 @@ import { defaultInteractStore } from '~/stores/editor/InteractStore';
 import { interactStore, setInteractStore } from '~/stores/EditorStores';
 
 const mocks = vi.hoisted(() => ({
-  getMaxTextureSize: vi.fn(),
-  dialogMessage: vi.fn(),
   clearCache: vi.fn(),
 }));
-
-vi.mock('~/webgl/CanvasRenderer', () => ({
-  canvasRenderer: {
-    getMaxTextureSize: mocks.getMaxTextureSize,
-  },
-}));
-
-vi.mock('~/utils/platform', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('~/utils/platform')>();
-  return {
-    ...actual,
-    dialog: {
-      ...actual.dialog,
-      message: mocks.dialogMessage,
-    },
-  };
-});
 
 vi.mock('~/features/canvas/transform/UnifiedCoordinateTransform', () => ({
   coordinateTransform: {
@@ -41,10 +22,7 @@ describe('features/canvas/service behavior', () => {
   let elements: Record<string, any>;
 
   beforeEach(() => {
-    mocks.getMaxTextureSize.mockReset();
-    mocks.dialogMessage.mockReset();
     mocks.clearCache.mockReset();
-    mocks.getMaxTextureSize.mockReturnValue(undefined);
 
     project.io.initNew({ width: 100, height: 50 });
     setInteractStore({
@@ -69,20 +47,17 @@ describe('features/canvas/service behavior', () => {
     (globalThis as any).document = originalDocument;
   });
 
-  it('isValidCanvasSize rejects buffers beyond WebGL safety limit and shows warning', () => {
-    mocks.getMaxTextureSize.mockReturnValue(1000);
+  it('isValidCanvasSize enforces finite Consts min/max canvas bounds without legacy single-buffer area cap', () => {
+    expect(isValidCanvasSize({ width: 1, height: 1 })).toBe(true);
+    expect(isValidCanvasSize({ width: 400, height: 400 })).toBe(true);
+    expect(isValidCanvasSize({ width: 8000, height: 8000 })).toBe(true);
 
-    const ok = isValidCanvasSize({ width: 400, height: 400 });
-
-    expect(ok).toBe(false);
-    expect(mocks.dialogMessage).toHaveBeenCalledTimes(1);
-  });
-
-  it('isValidCanvasSize accepts in-range values when WebGL limit is not available', () => {
-    const ok = isValidCanvasSize({ width: 400, height: 400 });
-
-    expect(ok).toBe(true);
-    expect(mocks.dialogMessage).not.toHaveBeenCalled();
+    expect(isValidCanvasSize({ width: 0, height: 100 })).toBe(false);
+    expect(isValidCanvasSize({ width: 100, height: 0 })).toBe(false);
+    expect(isValidCanvasSize({ width: 8001, height: 100 })).toBe(false);
+    expect(isValidCanvasSize({ width: 100, height: 8001 })).toBe(false);
+    expect(isValidCanvasSize({ width: Number.NaN, height: 100 })).toBe(false);
+    expect(isValidCanvasSize({ width: Number.POSITIVE_INFINITY, height: 100 })).toBe(false);
   });
 
   it('setZoom/setOffset/setRotation update interact store only when actual value changes', () => {

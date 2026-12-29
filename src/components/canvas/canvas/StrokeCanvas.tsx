@@ -3,7 +3,7 @@ import { Vec2 } from '@sledge-pdm/engine';
 import { batch, Component, createSignal, onCleanup, onMount } from 'solid-js';
 import CanvasAreaInteract from '~/components/canvas/CanvasAreaInteract';
 import { VERBOSE_LOG_ENABLED } from '~/Consts';
-import { canvasSize, project, setActiveStrokeFinalizer } from '~/engine';
+import { project, setActiveStrokeFinalizer } from '~/engine';
 import { isBusy } from '~/features/busy';
 import CanvasToolOperator, { DrawState } from '~/features/canvas/CanvasToolOperator';
 import { coordinateTransform } from '~/features/canvas/transform/UnifiedCoordinateTransform';
@@ -23,6 +23,7 @@ import { window as platformWindow, UnlistenFn } from '~/utils/platform';
 
 const strokeArea = css`
   position: absolute;
+  inset: 0;
   touch-action: none;
   pointer-events: all;
   z-index: var(--zindex-interact-area);
@@ -65,7 +66,6 @@ export const StrokeCanvas: Component = () => {
   const operator = new CanvasToolOperator(() => activeLayer().id);
 
   const [isInStroke, setIsInStroke] = createSignal<boolean>(false);
-  const handledPointerDown = new WeakSet<PointerEvent>();
   let lastStrokeCanvasPosition: Vec2 | undefined = undefined;
 
   function openGesture() {
@@ -125,8 +125,6 @@ export const StrokeCanvas: Component = () => {
   }
 
   function handlePointerDown(e: PointerEvent) {
-    if (handledPointerDown.has(e)) return;
-    handledPointerDown.add(e);
     const start = VERBOSE_LOG_ENABLED ? performance.now() : 0;
     logDebug(`handlePointerDown start`);
     if (!isDrawableClick(e)) {
@@ -274,21 +272,16 @@ export const StrokeCanvas: Component = () => {
     return canvasPosition.x >= 0 && canvasPosition.y >= 0 && canvasPosition.x <= width && canvasPosition.y <= height;
   }
 
-  let innerArea: HTMLDivElement;
-  let outerArea: HTMLDivElement | null = null;
+  let strokeAreaEl: HTMLDivElement;
   let unlistenFocusChanged: UnlistenFn | undefined = undefined;
 
   function isPointerOnStrokeDetectArea(target: EventTarget | null): boolean {
     if (!target || !(target instanceof Node)) return false;
-    if (innerArea && innerArea.contains(target)) return true;
-    return !!outerArea && outerArea.contains(target);
+    return !!strokeAreaEl && strokeAreaEl.contains(target);
   }
 
   onMount(() => {
-    outerArea = document.getElementById('outer-stroke-detect-area') as HTMLDivElement | null;
-
-    innerArea!.addEventListener('pointerdown', handlePointerDown);
-    outerArea!.addEventListener('pointerdown', handlePointerDown);
+    strokeAreaEl!.addEventListener('pointerdown', handlePointerDown);
 
     window.addEventListener('pointerup', handlePointerUp);
     window.addEventListener('pointermove', handlePointerMove);
@@ -322,8 +315,7 @@ export const StrokeCanvas: Component = () => {
       // the component is going away with a gesture still open; let go of its session so nothing stays
       // exclusive on behalf of a listener that no longer exists.
       closeGesture();
-      innerArea?.removeEventListener('pointerdown', handlePointerDown);
-      outerArea?.removeEventListener('pointerdown', handlePointerDown);
+      strokeAreaEl?.removeEventListener('pointerdown', handlePointerDown);
 
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointermove', handlePointerMove);
@@ -338,10 +330,8 @@ export const StrokeCanvas: Component = () => {
     <div
       id='interact-area'
       class={strokeArea}
-      ref={(el) => (innerArea = el)}
+      ref={(el) => (strokeAreaEl = el)}
       style={{
-        width: `${canvasSize().width}px`,
-        height: `${canvasSize().height}px`,
         cursor: interactStore.strokeAreaCursor,
       }}
       onContextMenu={(e) => {

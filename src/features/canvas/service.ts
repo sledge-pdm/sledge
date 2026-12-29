@@ -4,42 +4,11 @@ import { project } from '~/engine';
 import { coordinateTransform } from '~/features/canvas/transform/UnifiedCoordinateTransform';
 import { interactStore, setInteractStore } from '~/stores/EditorStores';
 import { WindowPos } from '~/types/CoordinateTypes';
-import { dialog } from '~/utils/platform';
-import { canvasRenderer } from '~/webgl/CanvasRenderer';
 
 export function isValidCanvasSize(size: Size2D): boolean {
+  if (!Number.isFinite(size.width) || !Number.isFinite(size.height)) return false;
   if (size.width < Consts.minCanvasWidth || Consts.maxCanvasWidth < size.width) return false;
   if (size.height < Consts.minCanvasHeight || Consts.maxCanvasHeight < size.height) return false;
-
-  const maxTextureSize = canvasRenderer?.getMaxTextureSize();
-  if (maxTextureSize) {
-    // WebGL制限の計算: 描画バッファは最大テクスチャサイズの1/8に制限される
-    // 理論上限: sqrt(maxTextureSize² / 8) ≈ 5792 pixels per side (for 16384 max texture size)
-    // 実際の制限: 理論上限 - 安全マージン ≈ 5759 pixels per side
-    const theoreticalMaxSideLength = Math.sqrt((maxTextureSize * maxTextureSize) / 8);
-    const safeSideLength = theoreticalMaxSideLength - Consts.webGLTextureSizeLimitMargin;
-    const bufferSizeLimit = safeSideLength * safeSideLength * 4; // width * height * 4 bytes (RGBA)
-
-    const requestedBufferSize = size.width * size.height * 4; // RGBA bytes
-
-    if (requestedBufferSize > bufferSizeLimit) {
-      const maxSidePixels = Math.floor(safeSideLength);
-      dialog.message(
-        `Canvas size exceeds WebGL drawing buffer limitations.
-
-Requested: ${size.width}×${size.height} (${(requestedBufferSize / 1024 / 1024).toFixed(2)} MB)
-Maximum: ${maxSidePixels}×${maxSidePixels} (${(bufferSizeLimit / 1024 / 1024).toFixed(2)} MB)
-
-• Your GPU's MAX_TEXTURE_SIZE: ${maxTextureSize}`,
-        {
-          kind: 'warning',
-          title: 'Canvas Size Limitation',
-        }
-      );
-      return false;
-    }
-  }
-
   return true;
 }
 

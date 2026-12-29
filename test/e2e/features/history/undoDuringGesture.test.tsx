@@ -64,11 +64,7 @@ describe('undo pressed mid-gesture (e2e)', () => {
     document.body.innerHTML = '';
   });
 
-  /** @description the DOM StrokeCanvas expects around it: it reads the outer area out of the document. */
   const mountStrokeCanvas = () => {
-    const outer = document.createElement('div');
-    outer.id = 'outer-stroke-detect-area';
-    root.appendChild(outer);
     dispose = render(() => <StrokeCanvas />, root);
     return root.querySelector('#interact-area') as HTMLDivElement;
   };

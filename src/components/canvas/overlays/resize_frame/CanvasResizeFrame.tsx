@@ -117,6 +117,7 @@ export const CanvasResizeFrame: Component = () => {
             'shape-rendering': 'geometricPrecision',
             overflow: 'visible',
             'pointer-events': 'all',
+            'z-index': 'var(--zindex-canvas-resize-frame)',
           }}
         >
           <rect

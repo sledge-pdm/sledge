@@ -5,16 +5,12 @@ export const Consts = {
   maxCanvasWidth: 8000,
   maxCanvasHeight: 8000,
 
-  webGLTextureSizeLimitMargin: 100,
-
   projectThumbnailSize: 500,
 
   globalConfigFileName: 'global.json',
   editorStateFileName: 'editor_state.json',
 
   fileItemIndent: 8,
-
-  webGLFullUploadThresholdPercent: 15,
 
   maxSizeHistoryLength: 8,
   maxColorHistoryLength: 80,

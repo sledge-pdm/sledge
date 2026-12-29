@@ -2,7 +2,6 @@ import { encode as encodeWebp } from '@jsquash/webp';
 import { createOpacityMask, type Layer, maskToSvgPath, toUint8Array } from '@sledge-pdm/engine';
 import { project } from '~/engine';
 import { EXPORT_TYPES, type ExportableTypes } from '~/features/io/export/types';
-import { canvasRenderer } from '~/webgl/CanvasRenderer';
 
 export type ExportTarget = 'canvas' | Layer;
 
@@ -27,8 +26,7 @@ function normalizeBlobQuality(quality?: number): number | undefined {
 function readExportRgba(target: ExportTarget): { buffer: Uint8ClampedArray<ArrayBuffer>; width: number; height: number } {
   const { width, height } = project.canvas.size;
   if (target === 'canvas') {
-    const includeBackground = canvasRenderer ? canvasRenderer.getIncludeBackground() : true;
-    const buffer = project.canvas.readCompositedRgba({ includeBackground }) as Uint8ClampedArray<ArrayBuffer>;
+    const buffer = project.canvas.readCompositedRgba() as Uint8ClampedArray<ArrayBuffer>;
     return { buffer, width, height };
   }
   const buffer = project.layers.readRgba(target.id) as Uint8ClampedArray<ArrayBuffer>;

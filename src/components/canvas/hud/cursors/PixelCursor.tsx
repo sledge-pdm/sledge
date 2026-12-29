@@ -13,6 +13,7 @@ const root = css`
   backdrop-filter: invert();
   touch-action: none;
   pointer-events: none;
+  z-index: calc(var(--zindex-canvas-error-overlay) - 1);
 `;
 
 interface Props {

@@ -75,7 +75,7 @@ const itemContainer = css`
   align-items: center;
   cursor: pointer;
   pointer-events: all;
-  z-index: var(--zindex-canvas-overlay);
+  z-index: calc(var(--zindex-canvas-resize-frame) + 10);
 `;
 
 const dividerStyle = css`

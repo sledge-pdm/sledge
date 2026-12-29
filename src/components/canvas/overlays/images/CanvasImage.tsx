@@ -5,19 +5,23 @@ import { Component, createEffect, createMemo, onCleanup, onMount, Show } from 's
 import { FrameHandles, FrameRect, normalizeFrameRect, OnCanvasFrameInteract } from '~/components/canvas/overlays/OnCanvasFrameInteract';
 import { imagesRev, project, selectedImageId } from '~/engine';
 import { isBusy } from '~/features/busy';
+import { coordinateTransform } from '~/features/canvas/transform/UnifiedCoordinateTransform';
 import { buildImageContextMenu, cloneImageItem, selectImage, updateImage, useImageBlobUrl } from '~/features/images';
 import { interactStore } from '~/stores/EditorStores';
 import { showContextMenu } from '~/utils/contextMenu';
 
 const imageRoot = css`
   position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   overflow: visible;
   pointer-events: all;
-  z-index: var(--zindex-canvas-images);
+  z-index: var(--zindex-canvas-image);
 `;
 
 const imageContainer = css`
@@ -56,7 +60,6 @@ const svgRoot = css`
 `;
 
 const CanvasImage: Component<{ imageId: string; index: number }> = (props) => {
-  let containerRef: HTMLDivElement | undefined;
   let svgRef: SVGSVGElement | undefined;
   let itemInteract: OnCanvasFrameInteract | undefined;
 
@@ -77,14 +80,27 @@ const CanvasImage: Component<{ imageId: string; index: number }> = (props) => {
     return current ? Math.abs(current.base.height * current.transform.scaleY) : 0;
   });
 
+  const screenFrame = createMemo(() => {
+    const current = item();
+    if (!current) return undefined;
+    const zoom = Math.max(interactStore.zoom, 1e-6);
+    // Apply canvas orientation while keeping element coordinates in screen pixels (1:1 scale)
+    // so borders, handles, and menu icons stay crisp without inverse-zoom scaling.
+    const matrix = coordinateTransform
+      .getTransformMatrix()
+      .translate(current.transform.x, current.transform.y)
+      .scale(1 / zoom);
+    return {
+      width: viewWidth() * zoom,
+      height: viewHeight() * zoom,
+      transform: matrix.toString(),
+    };
+  });
+
   let itemOnDragStart: ImageItem | undefined;
   let activeRevisionId: string | undefined;
 
   onMount(() => {
-    if (containerRef) {
-      containerRef.style.willChange = 'transform';
-      containerRef.style.backfaceVisibility = 'hidden';
-    }
     if (!svgRef) return;
 
     itemInteract = new OnCanvasFrameInteract(
@@ -183,12 +199,11 @@ const CanvasImage: Component<{ imageId: string; index: number }> = (props) => {
         <div
           class={imageRoot}
           id={props.imageId}
-          ref={(el) => (containerRef = el)}
           style={{
             display: current().visible || isSelected() ? 'flex' : 'none',
-            width: `${viewWidth()}px`,
-            height: `${viewHeight()}px`,
-            transform: `translate(${current().transform.x}px, ${current().transform.y}px)`,
+            width: `${screenFrame()!.width}px`,
+            height: `${screenFrame()!.height}px`,
+            transform: screenFrame()!.transform,
             cursor: isSelected() ? 'all-scroll' : undefined,
           }}
           tabIndex={props.index}
@@ -230,13 +245,18 @@ const CanvasImage: Component<{ imageId: string; index: number }> = (props) => {
               transform: `rotate(${current().transform.rotation}deg)`,
             }}
           >
-            <rect class={clsx('drag-surface', overlay)} fill={'transparent'} pointer-events={'all'} style={{ cursor: 'move' }} />
+            <rect
+              class={clsx('drag-surface', overlay)}
+              fill={'transparent'}
+              pointer-events={'all'}
+              style={{ cursor: 'move', 'pointer-events': 'all' }}
+            />
             <rect
               class={clsx('border-rect', overlay)}
               fill='none'
               stroke-opacity={isSelected() ? 1 : 0.15}
               stroke={color.selectionBorder}
-              stroke-width={1 / interactStore.zoom}
+              stroke-width={1}
               vector-effect={'non-scaling-stroke'}
               pointer-events='none'
             />
@@ -245,12 +265,12 @@ const CanvasImage: Component<{ imageId: string; index: number }> = (props) => {
               edge
               corner
               rotate
-              size={8 / interactStore.zoom}
+              size={8}
               visible={isSelected()}
               elementProps={{
                 stroke: 'black',
                 fill: 'white',
-                'stroke-width': `${1 / interactStore.zoom}px`,
+                'stroke-width': '1px',
               }}
             />
           </svg>
@@ -268,8 +288,7 @@ const CanvasImage: Component<{ imageId: string; index: number }> = (props) => {
                 position: 'absolute',
                 top: 0,
                 left: 0,
-                'transform-origin': '0 0',
-                transform: `scale(${1 / interactStore.zoom}) translate(8px, 8px) `,
+                transform: 'translate(8px, 8px)',
                 opacity: isSelected() ? 1 : 0.5,
                 'pointer-events': 'all',
                 cursor: 'pointer',

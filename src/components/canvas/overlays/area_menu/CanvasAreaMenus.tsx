@@ -16,7 +16,7 @@ const container = css`
   border: 1px solid var(--color-on-background);
   background-color: var(--color-surface);
   pointer-events: all;
-  z-index: var(--zindex-canvas-overlay);
+  z-index: var(--zindex-selection-menu);
 `;
 
 const itemStyle = css`
@@ -29,7 +29,7 @@ const itemStyle = css`
   padding: 6px;
   gap: 6px;
   background-color: var(--color-surface);
-  z-index: var(--zindex-canvas-overlay);
+  z-index: var(--zindex-selection-menu);
   &:hover {
     filter: brightness(0.85);
   }
@@ -203,7 +203,7 @@ const AnchoredCanvasMenu: Component<AnchoredCanvasMenuProps> = (props) => {
           'pointer-events': 'all',
           'transform-origin': '100% 0',
           transform: `rotate(${interactStore.rotation}deg) translate3d(0px, 4px, 0px)`,
-          'z-index': 'var(--zindex-canvas-overlay)',
+          'z-index': 'var(--zindex-selection-menu)',
           'will-change': 'transform',
         }}
       >
@@ -222,7 +222,7 @@ const AnchoredCanvasMenu: Component<AnchoredCanvasMenuProps> = (props) => {
                 top: `${outerPos()?.y ?? 0}px`,
                 opacity: 0.8,
                 'pointer-events': 'all',
-                'z-index': 'var(--zindex-canvas-overlay)',
+                'z-index': 'var(--zindex-selection-menu)',
                 visibility: outerVisibility(),
               }}
             >

@@ -152,17 +152,12 @@ class CanvasAreaInteract {
   public updateCursor = (cursor: 'auto' | 'default' | 'move') => {
     if (this.lastCursor === cursor) return;
     this.lastCursor = cursor;
-    this.canvasStack.style.cursor = cursor;
     this.wrapperRef.style.cursor = cursor;
   };
 
-  constructor(
-    private canvasStack: HTMLDivElement,
-    private wrapperRef: HTMLDivElement
-  ) {
+  constructor(private wrapperRef: HTMLDivElement) {
     // UAジェスチャ（パン/ズーム/長押し右クリック等）を無効化
     this.wrapperRef.style.touchAction = 'none';
-    this.canvasStack.style.touchAction = 'none';
   }
 
   static isDragKey(e: PointerEvent): boolean {

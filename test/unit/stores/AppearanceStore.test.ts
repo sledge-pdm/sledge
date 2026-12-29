@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_TAB_CONTROLS_BY_SIDE } from '~/config/SectionTabConfig';
 import { defaultAppearanceStore, sanitizeAppearanceStore, SIDE_SECTION_WIDTH_LIMITS } from '~/stores/editor/AppearanceStore';
+import { DEFAULT_TAB_CONTROLS_BY_SIDE } from '~/stores/editor/SidebarLayout';
 
 describe('sanitizeAppearanceStore', () => {
   it('returns defaults when state is undefined', () => {
@@ -23,7 +23,7 @@ describe('sanitizeAppearanceStore', () => {
           project: true,
           export: true,
           history: true,
-          performance: true,
+          perf: true,
         },
         content: DEFAULT_TAB_CONTROLS_BY_SIDE.rightSide[0],
         width: SIDE_SECTION_WIDTH_LIMITS.rightSide.min,
@@ -69,7 +69,7 @@ describe('sanitizeAppearanceStore', () => {
       project: true,
       export: true,
       history: true,
-      performance: true,
+      perf: true,
     });
     expect(sanitized.leftSide.content).toBe(DEFAULT_TAB_CONTROLS_BY_SIDE.leftSide[0]);
     expect(sanitized.rightSide.content).toBe('project');
@@ -82,7 +82,7 @@ describe('sanitizeAppearanceStore', () => {
     });
 
     expect(sanitized.leftSide.controls).toEqual(['editor', 'effects', 'spacer', 'explorer']);
-    expect(sanitized.rightSide.controls).toEqual(['history', 'project', 'export', 'spacer', 'performance']);
+    expect(sanitized.rightSide.controls).toEqual(['history', 'project', 'export', 'spacer', 'perf']);
   });
 
   it('keeps the stored spacer position and one spacer per side', () => {
@@ -92,7 +92,7 @@ describe('sanitizeAppearanceStore', () => {
     });
 
     expect(sanitized.leftSide.controls).toEqual(['spacer', 'editor', 'effects', 'explorer']);
-    expect(sanitized.rightSide.controls).toEqual(['project', 'spacer', 'export', 'history', 'performance']);
+    expect(sanitized.rightSide.controls).toEqual(['project', 'spacer', 'export', 'history', 'perf']);
     expect(sanitized.leftSide.controlsVisibility).toEqual({ editor: true, effects: true, explorer: true });
   });
 

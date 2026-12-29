@@ -1,8 +1,8 @@
 import { css } from '@acab/ecsstatic';
-import { Dropdown, ToggleSwitch } from '@sledge-pdm/ui';
+import { Dropdown } from '@sledge-pdm/ui';
 import { Component, Show } from 'solid-js';
-import ConfigItem from '~/components/config/ConfigItem';
-import { configFormFieldControlLabel, configFormFieldHeader } from '~/components/config/ConfigStyles';
+import ConfigItem, { ConfigToggle } from '~/components/config/ConfigItem';
+import { configFormFieldHeader } from '~/components/config/ConfigStyles';
 import { globalConfig, setGlobalConfig } from '~/stores/GlobalStores';
 import { flexCol } from '~/styles/styles';
 
@@ -15,14 +15,7 @@ const DebugConfigSection: Component = () => {
     <>
       <p class={configFormFieldHeader}>MONITOR.</p>
       <ConfigItem label='show performance tab' tips='show the performance section tab in the sidebar and enable performance sampling.'>
-        <ToggleSwitch
-          labelMode='none'
-          checked={globalConfig.debug.showPerformanceMonitor}
-          onChange={(v) => setGlobalConfig('debug', 'showPerformanceMonitor', v)}
-        />
-        <label class={configFormFieldControlLabel} style={{ 'padding-left': 'var(--spacing-sm)' }}>
-          {globalConfig.debug.showPerformanceMonitor ? 'enabled' : 'disabled'}.
-        </label>
+        <ConfigToggle checked={globalConfig.debug.showPerformanceMonitor} onChange={(v) => setGlobalConfig('debug', 'showPerformanceMonitor', v)} />
       </ConfigItem>
 
       <p class={configFormFieldHeader}>UPDATES.</p>

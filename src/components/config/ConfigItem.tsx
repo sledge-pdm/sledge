@@ -1,6 +1,7 @@
-import { Icon } from '@sledge-pdm/ui';
+import { Icon, ToggleSwitch } from '@sledge-pdm/ui';
 import { Component, JSXElement, Show } from 'solid-js';
 import {
+  configFormFieldControlLabel,
   configFormFieldControlWrapper,
   configFormFieldItem,
   configFormFieldLabel,
@@ -28,6 +29,17 @@ const ConfigItem: Component<Props> = (props) => {
       </div>
       <div class={configFormFieldControlWrapper}>{props.children}</div>
     </div>
+  );
+};
+
+export const ConfigToggle: Component<{ checked: boolean; onChange: (checked: boolean) => void }> = (props) => {
+  return (
+    <>
+      <ToggleSwitch labelMode='none' checked={props.checked} onChange={props.onChange} />
+      <label class={configFormFieldControlLabel} style={{ 'padding-left': 'var(--spacing-sm)' }}>
+        {props.checked ? 'enabled' : 'disabled'}.
+      </label>
+    </>
   );
 };
 

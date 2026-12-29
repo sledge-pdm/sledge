@@ -1,5 +1,5 @@
 import { css } from '@acab/ecsstatic';
-import { Component, createMemo, createSignal, For, Match, Show, Switch } from 'solid-js';
+import { Component, createEffect, createMemo, createSignal, For, Match, Show, Switch } from 'solid-js';
 import ColorPicker from '~/components/section/editor/color/tabs/ColorPicker';
 
 import { hexToRGBA, RGBAToHex } from '@sledge-pdm/engine';
@@ -129,6 +129,14 @@ const Color: Component = () => {
   const [tab, setTab] = createSignal<string>(tabs[0]);
 
   const [isColorInput, setIsColorInput] = createSignal(false);
+  let colorInputRef: HTMLInputElement | undefined;
+
+  createEffect(() => {
+    if (isColorInput()) {
+      colorInputRef?.focus();
+      colorInputRef?.setSelectionRange(0, 6);
+    }
+  });
 
   const displayColorHex = createMemo(() => {
     return RGBAToHex(currentColor(), {
@@ -185,9 +193,6 @@ const Color: Component = () => {
                 title='click to input color code.'
                 onClick={() => {
                   setIsColorInput(true);
-                  const colorInput = document.getElementById('color-input') as HTMLInputElement;
-                  colorInput?.focus();
-                  colorInput?.setSelectionRange(0, 6);
                 }}
               >
                 {displayColorHex()}
@@ -198,15 +203,16 @@ const Color: Component = () => {
               class={currentColorForm}
               onSubmit={(e) => {
                 e.preventDefault();
-                const colorInput = document.getElementById('color-input') as HTMLInputElement;
-                const rgba = hexToRGBA(colorInput.value);
-                commitColorChange(rgba);
+                if (colorInputRef) {
+                  const rgba = hexToRGBA(colorInputRef.value);
+                  commitColorChange(rgba);
+                }
 
                 setIsColorInput(false);
               }}
             >
               <input
-                id='color-input'
+                ref={(el) => (colorInputRef = el)}
                 class={currentColorInput}
                 value={displayColorHex()}
                 autocomplete='off'

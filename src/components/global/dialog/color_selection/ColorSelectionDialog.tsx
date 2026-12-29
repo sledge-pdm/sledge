@@ -1,7 +1,7 @@
 import { css } from '@acab/ecsstatic';
 import { color, ColorBox, Dialog, Icon, RadioButton, Slider } from '@sledge-pdm/ui';
 import { Component, createEffect, createMemo, Show } from 'solid-js';
-import { SelectionModeSelector } from '~/components/section/editor/tool/config/common/SelectionModeSelector';
+import { SelectionModeSelector } from '~/components/global/common/SelectionModeSelector';
 import { isBusy } from '~/features/busy';
 import {
   applyColorSelection,
@@ -34,12 +34,6 @@ const label = css`
   width: 72px;
   color: var(--color-muted);
   flex-shrink: 0;
-`;
-
-const targetText = css`
-  min-width: 48px;
-  color: var(--color-on-background);
-  text-transform: lowercase;
 `;
 
 const iconButton = css`
@@ -95,7 +89,6 @@ const ColorSelectionDialog: Component = () => {
   }));
 
   const isCanvasTarget = createMemo(() => colorSelectionStore.target === 'canvas');
-  const targetTextValue = createMemo(() => (isCanvasTarget() ? 'canvas.' : 'layer.'));
 
   // この Dialog は Portal で body 直下へ出るため、エディターにかかる modal の inert が届かない。
   // タイトルバー（移動と閉じる）は害がないので残し、操作部分だけを落とす。
@@ -158,7 +151,7 @@ const ColorSelectionDialog: Component = () => {
         <div class={row}>
           <p class={label}>tolerance.</p>
           <div class={sliderContainer}>
-            <Slider labelMode='left' labelWidth={40} min={0} max={255} value={colorSelectionStore.threshold} onChange={setColorSelectionThreshold} />
+            <Slider labelMode='left' labelWidth={60} min={0} max={255} value={colorSelectionStore.threshold} onChange={setColorSelectionThreshold} />
           </div>
         </div>
         <Show when={colorSelectionStore.isPipetteActive}>

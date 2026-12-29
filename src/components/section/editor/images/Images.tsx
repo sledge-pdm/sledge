@@ -11,23 +11,7 @@ import { interactStore, setInteractStore } from '~/stores/EditorStores';
 import { core } from '~/utils/platform';
 
 const gridContainer = css`
-  max-height: 112px;
-  overflow-y: auto;
-  overflow-x: hidden;
   padding: 2px;
-
-  &::-webkit-scrollbar {
-    width: 4px;
-    background-color: transparent;
-  }
-
-  &::-webkit-scrollbar-thumb {
-    background-color: var(--color-border-secondary);
-  }
-
-  &::-webkit-scrollbar-thumb:hover {
-    background-color: var(--color-border);
-  }
 `;
 
 const optionsContainer = css`
@@ -52,9 +36,9 @@ const Images: Component = () => {
     <SectionItem
       id='editor.images'
       title='images.'
-      sizing='fixed'
+      sizing='fill'
       expandable
-      defaultExpanded={false}
+      defaultExpanded
       subHeaderIcons={[
         {
           src: '/assets/icons/misc/add.png',

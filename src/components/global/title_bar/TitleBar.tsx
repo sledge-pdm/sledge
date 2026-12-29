@@ -35,7 +35,7 @@ const titleBarTitleContainer = css`
   flex: 1;
   margin-top: 2px;
   margin-right: auto;
-  padding-left: 20px;
+  padding-left: 16px;
   align-items: center;
   overflow: hidden;
 `;

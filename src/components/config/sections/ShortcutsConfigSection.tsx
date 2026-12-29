@@ -20,6 +20,7 @@ const root = css`
   flex-direction: column;
   margin-top: 16px;
 `;
+
 const row = css`
   display: flex;
   flex-direction: row;
@@ -29,11 +30,13 @@ const row = css`
   align-items: center;
   padding: 8px 8px;
 `;
+
 const rowName = css`
   font-family: ZFB09;
   font-size: 8px;
   width: 50%;
 `;
+
 const rowValue = css`
   font-family: ZFB08;
   font-size: 8px;
@@ -42,18 +45,14 @@ const rowValue = css`
   height: 100%;
 `;
 
-interface Props {
-  onKeyConfigChange?: () => void;
-}
-
-const KeyConfigSettings: Component<Props> = (props) => {
+const ShortcutsConfigSection: Component = () => {
   const [recordingName, setRecordingName] = createSignal<KeyConfigCommands | undefined>(undefined);
   const [recordedEntry, setRecordedEntry] = createSignal<KeyConfigEntry | undefined>(undefined);
 
   const handleOnKeyDown = (e: KeyboardEvent) => {
     if (!(e.target instanceof HTMLElement) || e.target.closest('input')) return;
 
-    if (!recordingName) return;
+    if (!recordingName()) return;
     if (isRecordAbortKey(e)) {
       endRecord(false);
       return;
@@ -78,7 +77,6 @@ const KeyConfigSettings: Component<Props> = (props) => {
     if (!name) return;
     if (save) {
       saveKeyConfigEntry(name, recordedEntry());
-      props.onKeyConfigChange?.();
     }
     setRecordedEntry(undefined);
     setRecordingName(undefined);
@@ -102,7 +100,7 @@ const KeyConfigSettings: Component<Props> = (props) => {
                 <p class={rowName}>{name}</p>
                 <a
                   class={rowValue}
-                  onClick={(e) => {
+                  onClick={() => {
                     if (!isRecording()) startRecord(name as KeyConfigCommands);
                   }}
                   style={{
@@ -110,7 +108,7 @@ const KeyConfigSettings: Component<Props> = (props) => {
                     'pointer-events': isRecording() ? 'none' : 'all',
                   }}
                 >
-                  {name === recordingName()
+                  {isRecording()
                     ? `rec. [${parseKeyConfigEntry(recordedEntry()) ?? 'press any keys'}]`
                     : parseKeyConfigEntry((entry as KeyConfigEntry[])[0])}
                 </a>
@@ -133,7 +131,6 @@ const KeyConfigSettings: Component<Props> = (props) => {
 
           if (confirmed) {
             restoreDefaultKeyConfig();
-            props.onKeyConfigChange?.();
             dialog.message('restore succeeded.');
           }
         }}
@@ -144,4 +141,4 @@ const KeyConfigSettings: Component<Props> = (props) => {
   );
 };
 
-export default KeyConfigSettings;
+export default ShortcutsConfigSection;

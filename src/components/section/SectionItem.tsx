@@ -2,8 +2,8 @@ import { css } from '@acab/ecsstatic';
 import { clsx } from '@sledge-pdm/ui';
 import { Component, createSignal, JSX } from 'solid-js';
 import { SectionSubHeader, SubHeaderIcon } from '~/components/section/SubHeader';
-import { type SubsectionId } from '~/config/SectionTabConfig';
 import { isSubsectionExpanded, setSubsectionExpanded } from '~/features/config/TabContentController';
+import { type SubsectionId } from '~/stores/editor/SidebarLayout';
 import { sectionRoot, sectionScrollArea } from './SectionStyles';
 
 export type SectionSizing = 'fixed' | 'fill';

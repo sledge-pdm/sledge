@@ -1,10 +1,8 @@
 // Controller to manage tab content (not controls).
 
-import { JSX } from 'solid-js';
-import { SectionSide, SectionTab, SubsectionId } from '~/config/SectionTabConfig';
-import { SECTION_TABS } from '~/config/SectionTabContents';
 import { saveEditorStateImmediate } from '~/features/io/editor/save';
 import { appearanceStore, setAppearanceStore } from '~/stores/EditorStores';
+import type { SectionSide, SectionTab, SubsectionId } from '~/stores/editor/SidebarLayout';
 
 export const showTabContent = (tab: SectionTab, appearSide: SectionSide) => {
   const shownSide = getTabContentShownSide(tab);
@@ -37,14 +35,6 @@ export const getTabContentShownSide = (tab: SectionTab): SectionSide | undefined
   if (appearanceStore.leftSide.content === tab) return 'leftSide';
   if (appearanceStore.rightSide.content === tab) return 'rightSide';
   return undefined;
-};
-
-export const getTabContent = (tab: SectionTab): (() => JSX.Element) => {
-  const foundTab = SECTION_TABS.find((t) => t.id === tab);
-  if (foundTab) {
-    return foundTab.content;
-  }
-  return () => null;
 };
 
 export const isSubsectionExpanded = (id: SubsectionId, defaultExpanded = true): boolean => {

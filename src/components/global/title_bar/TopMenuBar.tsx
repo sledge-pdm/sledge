@@ -4,7 +4,6 @@ import { Component, createMemo, createSignal, onMount, Show } from 'solid-js';
 import { reconcile } from 'solid-js/store';
 import CanvasControlMenu from '~/components/global/title_bar/CanvasControlMenu';
 import { TopMenuBarItem, TopMenuBarItemProps } from '~/components/global/title_bar/TopMenuBarItem';
-import { SECTION_TAB_CONTROLS } from '~/config/SectionTabConfig';
 import { isBusy } from '~/features/busy';
 import { fitCanvasInVisibleArea } from '~/features/canvas';
 import { isTabControlVisible, toggleTabControlVisibility } from '~/features/config/TabControlController';
@@ -19,6 +18,7 @@ import { flipAllLayer, rotateAllLayer } from '~/features/layer/service';
 import { openColorSelectionDialog } from '~/features/selection/color_selection';
 import { selectionManager } from '~/features/selection/SelectionManager';
 import { createDefaultAppearanceStore, sanitizeAppearanceStore } from '~/stores/editor/AppearanceStore';
+import { SIDEBAR_TABS } from '~/stores/editor/SidebarLayout';
 import { appearanceStore, ioStore, setAppearanceStore } from '~/stores/EditorStores';
 import { globalConfig } from '~/stores/GlobalStores';
 import { ContextMenuItems } from '~/utils/ContextMenuItems';
@@ -34,11 +34,10 @@ const topMenuBarRoot = css`
   display: flex;
   flex-direction: row;
   width: 100%;
-  height: 28px;
-  align-items: end;
-  padding-left: 14px;
+  height: 32px;
+  align-items: center;
+  padding-left: 8px;
   padding-right: 8px;
-  padding-bottom: 3px;
   z-index: var(--zindex-title-bar);
 `;
 
@@ -219,7 +218,7 @@ Unsaved changes will be discarded!`);
           type: 'label',
           label: 'tab',
         },
-        ...SECTION_TAB_CONTROLS.filter((control) => control.id !== 'performance' || globalConfig.debug.showPerformanceMonitor).map((control) => {
+        ...SIDEBAR_TABS.filter((control) => control.id !== 'perf' || globalConfig.debug.showPerformanceMonitor).map((control) => {
           const shown = isTabControlVisible(control.id);
           return {
             label: control.id,

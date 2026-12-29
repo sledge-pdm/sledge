@@ -3,31 +3,30 @@ import {
   DEFAULT_TAB_CONTROLS_BY_SIDE,
   insertControlAtDefaultPlacement,
   isTabControl,
-  SECTION_TAB_CONTROLS,
-  SectionControlsItem,
-  SectionTab,
-  SectionTabControl,
+  SIDEBAR_TABS,
   SUBSECTION_IDS,
+  type SectionControlsItem,
   type SectionSide,
+  type SectionTab,
   type SubsectionId,
-} from '~/config/SectionTabDefinitions';
+} from '~/stores/editor/SidebarLayout';
 
 // px, including the panel's border.
 export const SIDE_SECTION_WIDTH_LIMITS: Record<SectionSide, { min: number; max: number }> = {
-  leftSide: { min: 268, max: 360 },
-  rightSide: { min: 268, max: 360 },
+  leftSide: { min: 275, max: 360 },
+  rightSide: { min: 275, max: 360 },
 };
 
 export type AppearanceStore = {
   leftSide: {
     controls: SectionControlsItem[];
-    controlsVisibility: Partial<Record<SectionTabControl, boolean>>;
+    controlsVisibility: Partial<Record<SectionTab, boolean>>;
     content?: SectionTab;
     width: number;
   };
   rightSide: {
     controls: SectionControlsItem[];
-    controlsVisibility: Partial<Record<SectionTabControl, boolean>>;
+    controlsVisibility: Partial<Record<SectionTab, boolean>>;
     content?: SectionTab;
     width: number;
   };
@@ -60,7 +59,7 @@ export const createDefaultAppearanceStore = (): AppearanceStore => ({
 
 export const defaultAppearanceStore: AppearanceStore = createDefaultAppearanceStore();
 
-const tabSideMap = new Map<SectionTabControl, SectionSide>(SECTION_TAB_CONTROLS.map((tab) => [tab.id as SectionTabControl, tab.defaultSide]));
+const tabSideMap = new Map<SectionTab, SectionSide>(SIDEBAR_TABS.map((tab) => [tab.id, tab.defaultSide]));
 const validSubsectionIds = new Set<string>(SUBSECTION_IDS);
 
 export const sanitizeAppearanceStore = (state?: Partial<AppearanceStore>): AppearanceStore => {
@@ -72,7 +71,7 @@ export const sanitizeAppearanceStore = (state?: Partial<AppearanceStore>): Appea
   const leftRaw = filterValid(state?.leftSide?.controls);
   const rightRaw = filterValid(state?.rightSide?.controls);
 
-  const seen = new Set<SectionTabControl>();
+  const seen = new Set<SectionTab>();
   // controls are unique across both sides, while each side keeps its own spacer.
   const dedupe = (arr: SectionControlsItem[]) => {
     let hasSpacer = false;
@@ -92,7 +91,7 @@ export const sanitizeAppearanceStore = (state?: Partial<AppearanceStore>): Appea
   let rightControls = ensureSpacer(dedupe([...rightRaw]));
 
   // Add any missing controls to their default side at their default placement
-  SECTION_TAB_CONTROLS.forEach((def) => {
+  SIDEBAR_TABS.forEach((def) => {
     if (!seen.has(def.id)) {
       if (def.defaultSide === 'leftSide') {
         leftControls = insertControlAtDefaultPlacement(leftControls, def.id);
@@ -103,11 +102,8 @@ export const sanitizeAppearanceStore = (state?: Partial<AppearanceStore>): Appea
     }
   });
 
-  const buildVisibility = (
-    controls: SectionControlsItem[],
-    source?: Partial<Record<SectionTabControl, boolean>>
-  ): Partial<Record<SectionTabControl, boolean>> => {
-    const result: Partial<Record<SectionTabControl, boolean>> = {};
+  const buildVisibility = (controls: SectionControlsItem[], source?: Partial<Record<SectionTab, boolean>>): Partial<Record<SectionTab, boolean>> => {
+    const result: Partial<Record<SectionTab, boolean>> = {};
     controls.filter(isTabControl).forEach((c) => {
       const vis = source?.[c];
       result[c] = typeof vis === 'boolean' ? vis : true;
@@ -119,7 +115,7 @@ export const sanitizeAppearanceStore = (state?: Partial<AppearanceStore>): Appea
   const rightVisibility = buildVisibility(rightControls, state?.rightSide?.controlsVisibility);
 
   const pickContent = (content: SectionTab | undefined, controls: SectionControlsItem[], fallback?: SectionTab) =>
-    content && controls.includes(content as SectionTabControl) ? content : (controls.find(isTabControl) ?? fallback);
+    content && controls.includes(content) ? content : (controls.find(isTabControl) ?? fallback);
 
   const leftContent = pickContent(state?.leftSide?.content, leftControls, base.leftSide.content);
   const rightContent = pickContent(state?.rightSide?.content, rightControls, base.rightSide.content);

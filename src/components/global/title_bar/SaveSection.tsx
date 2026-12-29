@@ -53,12 +53,12 @@ const saveButtonMainButton = css`
   pointer-events: all;
   appearance: none;
   border: none;
-  &:hover {
+  background-color: inherit;
+  &:hover:not(:disabled) {
     background-color: var(--color-button-hover);
   }
   &:disabled {
     cursor: default;
-    background-color: transparent;
   }
 `;
 

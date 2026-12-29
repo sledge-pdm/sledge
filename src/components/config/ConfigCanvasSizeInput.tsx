@@ -45,7 +45,7 @@ const canvasSizeButtonStyle = css`
   margin-left: auto;
 `;
 
-const CanvasSizeInput: Component<Props> = (props) => {
+const ConfigCanvasSizeInput: Component<Props> = (props) => {
   const [width, setWidth] = createSignal(props.value.width);
   const [height, setHeight] = createSignal(props.value.height);
 
@@ -124,4 +124,4 @@ const CanvasSizeInput: Component<Props> = (props) => {
   );
 };
 
-export default CanvasSizeInput;
+export default ConfigCanvasSizeInput;

@@ -1,9 +1,8 @@
 import { css } from '@acab/ecsstatic';
-import { For, Show, createMemo, createSignal, lazy } from 'solid-js';
+import { clsx, color, Icon } from '@sledge-pdm/ui';
+import { createMemo, createSignal, For, Show } from 'solid-js';
 import { interactStore, setInteractStore } from '~/stores/EditorStores';
 import type { SelectionEditMode } from '~/stores/editor/InteractStore';
-
-const Icon = lazy(() => import('@sledge-pdm/ui').then((mod) => ({ default: mod.Icon })));
 
 const container = css`
   display: flex;
@@ -14,11 +13,27 @@ const container = css`
   gap: 8px;
   min-height: 24px;
 `;
+
 const item = css`
   display: flex;
-  padding: 2px;
+  padding: 6px;
   cursor: pointer;
-  gap: 8px;
+  gap: 4px;
+  border-radius: 4px;
+  border: 1px solid var(--color-border);
+
+  &:hover {
+    background-color: var(--color-button-hover);
+  }
+`;
+
+const itemSelected = css`
+  cursor: default;
+  background-color: var(--color-surface);
+
+  &:hover {
+    background-color: var(--color-surface);
+  }
 `;
 
 const label = css`
@@ -41,8 +56,8 @@ type SelectionModeFieldProps = {
 
 export const SelectionModeSelector = (props: SelectionModeFieldProps) => {
   const [localMode, setLocalMode] = createSignal<SelectionEditMode>(props.defaultValue ?? interactStore.selectionEditMode);
-  const modes = createMemo(() => props.modes ?? MODE_ITEMS.map((item) => item.mode));
-  const items = createMemo(() => MODE_ITEMS.filter((item) => modes().includes(item.mode)));
+  const modes = createMemo(() => props.modes ?? MODE_ITEMS.map((entry) => entry.mode));
+  const items = createMemo(() => MODE_ITEMS.filter((entry) => modes().includes(entry.mode)));
   const usesExternalState = createMemo(
     () => props.value !== undefined || props.defaultValue !== undefined || props.onSelectMode !== undefined || props.modes !== undefined
   );
@@ -66,19 +81,17 @@ export const SelectionModeSelector = (props: SelectionModeFieldProps) => {
   return (
     <div class={container}>
       <For each={items()}>
-        {(entry) => (
-          <div
-            class={item}
-            onClick={() => {
-              onSelect(entry.mode);
-            }}
-          >
-            <Show when={selectedMode() === entry.mode}>
-              <p class={label}>{entry.label}</p>
-            </Show>
-            <Icon src={entry.icon} base={8} color={selectedMode() === entry.mode ? 'var(--color-active)' : 'var(--color-muted)'} />
-          </div>
-        )}
+        {(entry) => {
+          const isSelected = () => selectedMode() === entry.mode;
+          return (
+            <div class={clsx(item, isSelected() && itemSelected)} onClick={() => onSelect(entry.mode)}>
+              <Show when={isSelected()}>
+                <p class={label}>{entry.label}</p>
+              </Show>
+              <Icon src={entry.icon} base={8} color={isSelected() ? color.active : color.onBackground} />
+            </div>
+          );
+        }}
       </For>
     </div>
   );

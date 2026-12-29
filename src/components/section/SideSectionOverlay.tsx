@@ -1,11 +1,12 @@
 import { css } from '@acab/ecsstatic';
-import { color } from '@sledge-pdm/ui';
+import { clsx, color } from '@sledge-pdm/ui';
 import { Component, createEffect, Show } from 'solid-js';
-import { getTabContent } from '~/features/config/TabContentController';
+import { SectionTabContent } from '~/components/section/SectionTabs';
 import { saveEditorStateImmediate } from '~/features/io/editor/save';
 import { SIDE_SECTION_WIDTH_LIMITS } from '~/stores/editor/AppearanceStore';
 import { appearanceStore, setAppearanceStore } from '~/stores/EditorStores';
 import { globalConfig } from '~/stores/GlobalStores';
+import { thinScrollbar } from '~/styles/styles';
 
 const container = css`
   display: flex;
@@ -38,7 +39,7 @@ const resizeHandle = css`
   z-index: calc(var(--zindex-side-section) + 1);
 `;
 
-const sideAreaContent = css`
+const sideAreaContentBase = css`
   display: flex;
   flex-direction: column;
   flex: 1 1 0;
@@ -46,20 +47,9 @@ const sideAreaContent = css`
   width: 100%;
   overflow-y: auto;
   overflow-x: hidden;
-
-  &::-webkit-scrollbar {
-    width: 4px;
-    background-color: transparent;
-  }
-
-  &::-webkit-scrollbar-thumb {
-    background-color: var(--color-border-secondary);
-  }
-
-  &::-webkit-scrollbar-thumb:hover {
-    background-color: var(--color-border);
-  }
 `;
+
+const sideAreaContent = clsx(sideAreaContentBase, thinScrollbar);
 
 interface Props {
   side: 'leftSide' | 'rightSide';
@@ -67,7 +57,7 @@ interface Props {
 
 const SideSectionsOverlay: Component<Props> = (props) => {
   createEffect(() => {
-    if (!globalConfig.debug.showPerformanceMonitor && appearanceStore[props.side].content === 'performance') {
+    if (!globalConfig.debug.showPerformanceMonitor && appearanceStore[props.side].content === 'perf') {
       setAppearanceStore(props.side, 'content', undefined);
     }
   });
@@ -126,7 +116,7 @@ const SideSectionsOverlay: Component<Props> = (props) => {
         }}
       >
         <div class={sideAreaContent}>
-          <Show when={appearanceStore[props.side].content}>{getTabContent(appearanceStore[props.side].content!)()}</Show>
+          <Show when={appearanceStore[props.side].content}>{(tab) => <SectionTabContent tab={tab()} />}</Show>
         </div>
         <div
           class={resizeHandle}

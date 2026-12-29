@@ -36,7 +36,7 @@ const topMenuBarRoot = css`
   width: 100%;
   height: 32px;
   align-items: center;
-  padding-left: 14px;
+  padding-left: 8px;
   padding-right: 8px;
   z-index: var(--zindex-title-bar);
 `;

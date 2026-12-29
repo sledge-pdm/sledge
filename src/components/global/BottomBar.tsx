@@ -1,9 +1,10 @@
 import { css } from '@acab/ecsstatic';
 import { color, Slider } from '@sledge-pdm/ui';
-import { Component, createEffect, createMemo, onMount } from 'solid-js';
+import { Component, createEffect, onMount } from 'solid-js';
 import ThemeToggle from '~/components/global/ThemeToggle';
 import { rotateInAreaCenter } from '~/features/canvas';
 import { resetBottomBarText } from '~/features/log/bottomBar';
+import { LogKind } from '~/stores/editor/LogStore';
 import { interactStore, logStore, toolStore } from '~/stores/EditorStores';
 
 const bottomInfoRoot = css`
@@ -13,11 +14,11 @@ const bottomInfoRoot = css`
   flex-wrap: wrap;
   background-color: var(--color-controls);
   border-top: 1px solid var(--color-border);
-  box-shadow:
+  /* box-shadow:
     inset 0 1px 0 var(--color-shadow-top-light),
-    inset 0 -1px 0 var(--color-shadow-bottom-shadow);
-  height: 18px;
-  padding-left: 8px;
+    inset 0 -1px 0 var(--color-shadow-bottom-shadow); */
+  height: 16px;
+  padding-left: 16px; /* same as titlebar shift */
   z-index: var(--zindex-bottom-info);
   pointer-events: all;
   overflow-y: visible;
@@ -30,6 +31,13 @@ const bottomInfoContainer = css`
   width: 100%;
   align-items: center;
   gap: var(--spacing-md);
+`;
+
+const bottomInfoText = css`
+  font-family: k12x8;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 `;
 
 const bottomInfoContainerRight = css`
@@ -50,6 +58,18 @@ const sliderContainer = css`
   overflow: visible;
 `;
 
+const rotationLabel = css`
+  width: 72px;
+`;
+
+const TEXT_COLOR_BY_KIND: Readonly<Record<LogKind, string>> = {
+  persistent: color.muted,
+  info: color.onBackground,
+  success: color.enabled,
+  warn: color.warn,
+  error: color.error,
+};
+
 const BottomBar: Component = () => {
   onMount(() => {
     resetBottomBarText();
@@ -60,36 +80,18 @@ const BottomBar: Component = () => {
     resetBottomBarText();
   });
 
-  const textColor = createMemo<string>(() => {
-    switch (logStore?.bottomBarKind) {
-      case 'persistent':
-      default:
-        return color.muted;
-      case 'info':
-        return color.onBackground;
-      case 'success':
-        return color.enabled;
-      case 'warn':
-        return color.warn;
-      case 'error':
-        return color.error;
-    }
-  });
+  const textColor = () => TEXT_COLOR_BY_KIND[logStore?.bottomBarKind] ?? TEXT_COLOR_BY_KIND.persistent;
 
   return (
     <div id='bottom-info' class={bottomInfoRoot}>
       <div class={bottomInfoContainer}>
         {/** <p style={{ width: '56px' }}>x{interactStore.zoomByReference}</p> */}
-        <p style={{ color: textColor(), overflow: 'hidden', 'white-space': 'nowrap', 'text-overflow': 'ellipsis' }}>{logStore.bottomBarText}</p>
+        <p class={bottomInfoText} style={{ color: textColor() }}>
+          {logStore.bottomBarText}
+        </p>
         <div class={bottomInfoContainerRight}>
           <div class={sliderContainer}>
-            <p
-              style={{
-                width: '72px',
-              }}
-            >
-              {interactStore.rotation.toFixed(1)}°
-            </p>
+            <p class={rotationLabel}>{interactStore.rotation.toFixed(1)}°</p>
             <Slider
               labelMode='none'
               appearance='simple'

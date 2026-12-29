@@ -6,9 +6,9 @@ import About from './routes/about/index';
 import Editor from './routes/editor/index';
 import Home from './routes/start/index';
 
-import { applyTheme } from '@sledge-pdm/ui';
 import { createEffect, onCleanup, onMount } from 'solid-js';
 import { isBusy } from '~/features/busy';
+import { applyAppTheme } from '~/features/config/theme';
 import { loadGlobalConfig } from '~/features/io/config/load';
 import { logSystemInfo } from '~/features/log/service';
 import { globalConfig } from '~/stores/GlobalStores';
@@ -42,10 +42,18 @@ export default function App() {
 
   let unlistenOnSettingsSaved: UnlistenFn | undefined;
   let unlistenThemeChanged: UnlistenFn | undefined;
+  let schemeMediaQuery: MediaQueryList | undefined;
+  const handleSchemeMediaChange = (e: MediaQueryListEvent) => {
+    if (globalConfig.general.theme === 'os') {
+      applyThemeToHtml(e.matches ? 'dark' : 'light');
+    }
+  };
 
   onMount(async () => {
     window.addEventListener('error', handleGlobalError);
     window.addEventListener('unhandledrejection', handleUnhandledRejection);
+    schemeMediaQuery = window.matchMedia?.('(prefers-color-scheme: dark)');
+    schemeMediaQuery?.addEventListener?.('change', handleSchemeMediaChange);
 
     unlistenOnSettingsSaved = await listenEvent('onSettingsSaved', () => {
       loadGlobalConfig();
@@ -74,15 +82,16 @@ export default function App() {
   onCleanup(() => {
     window.removeEventListener('error', handleGlobalError);
     window.removeEventListener('unhandledrejection', handleUnhandledRejection);
+    schemeMediaQuery?.removeEventListener?.('change', handleSchemeMediaChange);
     unlistenOnSettingsSaved?.();
     unlistenThemeChanged?.();
   });
 
   const applyThemeToHtml = (osTheme?: 'dark' | 'light') => {
     if (osTheme && globalConfig.general.theme === 'os') {
-      applyTheme(osTheme);
+      applyAppTheme(osTheme);
     } else {
-      applyTheme(globalConfig.general.theme);
+      applyAppTheme(globalConfig.general.theme);
     }
   };
 

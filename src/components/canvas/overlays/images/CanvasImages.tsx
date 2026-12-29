@@ -1,5 +1,5 @@
 import { Component, For, onCleanup, onMount } from 'solid-js';
-import { canvasSize, imageIds, project } from '~/engine';
+import { imageIds, project } from '~/engine';
 import CanvasImage from './CanvasImage';
 
 export const CanvasImages: Component = () => {
@@ -24,10 +24,7 @@ export const CanvasImages: Component = () => {
       ref={rootRef}
       style={{
         position: 'absolute',
-        top: 0,
-        left: 0,
-        width: `${canvasSize().width}px`,
-        height: `${canvasSize().height}px`,
+        inset: 0,
         'z-index': 'var(--zindex-canvas-images)',
         'pointer-events': 'none',
         'touch-action': 'none',

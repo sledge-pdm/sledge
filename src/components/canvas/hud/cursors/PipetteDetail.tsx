@@ -21,7 +21,7 @@ const pipetteDetailContainer = css`
   gap: 8px;
   border: 1px solid var(--color-border);
   background-color: var(--color-background);
-  z-index: var(--zindex-canvas-overlay);
+  z-index: calc(var(--zindex-canvas-error-overlay) - 1);
 `;
 
 interface Props {

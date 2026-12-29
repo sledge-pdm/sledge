@@ -46,7 +46,11 @@ describe('on-canvas frame interactions (browser)', () => {
   const entry = () => project.images.items[0];
   const frameDelta = (x: number, y: number) => {
     const matrix = svg.getScreenCTM()!;
-    return { x: matrix.a * x + matrix.c * y, y: matrix.b * x + matrix.d * y };
+    const zoom = interactStore.zoom;
+    return {
+      x: (matrix.a * x + matrix.c * y) * zoom,
+      y: (matrix.b * x + matrix.d * y) * zoom,
+    };
   };
   const captureForDispatchedEvents = () => {
     // Synthetic events do not establish a native active pointer. Capture ownership is
@@ -68,14 +72,7 @@ describe('on-canvas frame interactions (browser)', () => {
       },
       { register: false, select: true }
     );
-    dispose = render(
-      () => (
-        <div style={{ position: 'absolute', 'transform-origin': '0 0', transform: coordinateTransform.getTransformMatrix().toString() }}>
-          <CanvasImage imageId={entry().id} index={0} />
-        </div>
-      ),
-      area
-    );
+    dispose = render(() => <CanvasImage imageId={entry().id} index={0} />, area);
     svg = area.querySelector('svg')!;
     captureForDispatchedEvents();
   };
@@ -256,7 +253,7 @@ describe('on-canvas frame interactions (browser)', () => {
 
   it('leaves touch and Ctrl-pan to the canvas and does not move on hover afterward', () => {
     mountImage();
-    pan = new CanvasAreaInteract(area.firstElementChild as HTMLDivElement, area);
+    pan = new CanvasAreaInteract(area);
     vi.spyOn(area, 'setPointerCapture').mockImplementation(() => {});
     vi.spyOn(area, 'releasePointerCapture').mockImplementation(() => {});
     pan.setInteractListeners();
@@ -340,5 +337,30 @@ describe('on-canvas frame interactions (browser)', () => {
     expectPoint(center(handle('nw')), fixed);
     expect(interactStore.canvasSizeFrameSize).toEqual({ width: 560, height: 440 });
     expect(interactStore.canvasSizeFrameOffset).toEqual({ x: 0, y: 0 });
+  });
+
+  it('tracks live zoom and orientation changes directly on CanvasImage with constant handle screen size', () => {
+    mountImage(0);
+
+    for (const view of [
+      { zoom: 0.25, rotation: 0, horizontalFlipped: false, verticalFlipped: false },
+      { zoom: 4, rotation: 0, horizontalFlipped: false, verticalFlipped: false },
+      { zoom: 2, rotation: 35, horizontalFlipped: true, verticalFlipped: false },
+    ]) {
+      setInteractStore(view);
+      const expectedSE = coordinateTransform.canvasToWindow(CanvasPos.create(200, 140));
+      expectPoint(center(handle('se')), expectedSE);
+
+      // Handle size and rotate-handle offset remain constant in screen pixels across zoom levels
+      const nCenter = center(handle('n'));
+      const rCenter = center(handle('r'));
+      expect(Math.hypot(rCenter.x - nCenter.x, rCenter.y - nCenter.y)).toBeCloseTo(16, 1);
+
+      if (view.rotation === 0) {
+        const rect = handle('se').getBoundingClientRect();
+        expect(rect.width).toBeCloseTo(8, 0);
+        expect(rect.height).toBeCloseTo(8, 0);
+      }
+    }
   });
 });

@@ -2,7 +2,6 @@ import { Component, JSX, Show } from 'solid-js';
 import { isBusy } from '~/features/busy';
 import { normalizeRotation } from '~/features/canvas';
 import { coordinateTransform } from '~/features/canvas/transform/UnifiedCoordinateTransform';
-import { interactStore } from '~/stores/EditorStores';
 import { WindowPos } from '~/types/CoordinateTypes';
 import CanvasAreaInteract from '../CanvasAreaInteract';
 
@@ -83,14 +82,7 @@ export const FrameHandles: Component<FrameHandlesProps> = (props) => {
         <Handle x={'0'} y={'100%'} data-pos='sw' visible={props.visible} size={props.size} elementProps={props.elementProps} />
       </Show>
       <Show when={props.rotate}>
-        <Handle
-          x={'50%'}
-          y={`-${16 / interactStore.zoom}px`}
-          data-pos='r'
-          visible={props.visible}
-          size={props.size}
-          elementProps={props.elementProps}
-        />
+        <Handle x={'50%'} y={'-16px'} data-pos='r' visible={props.visible} size={props.size} elementProps={props.elementProps} />
       </Show>
     </>
   );

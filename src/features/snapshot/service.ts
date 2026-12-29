@@ -5,14 +5,12 @@ import { settleInFlightInteractions } from '~/features/canvas/interactionGuard';
 import { logSystemError, logSystemWarn } from '~/features/log/service';
 import { dialog } from '~/utils/platform';
 import { calcThumbnailSize } from '~/utils/ThumbnailUtils';
-import { canvasRenderer } from '~/webgl/CanvasRenderer';
 
 function renderCurrentThumbnail(): { rgba: Uint8Array; size: Size2D } | undefined {
   try {
     const canvasSize: Size2D = project.canvas.size;
     const thumbSize = calcThumbnailSize(canvasSize.width, canvasSize.height);
-    const includeBackground = canvasRenderer ? canvasRenderer.getIncludeBackground() : true;
-    const rendered = project.canvas.renderThumbnailRgba(thumbSize, { includeBackground });
+    const rendered = project.canvas.renderThumbnailRgba(thumbSize);
     if (!rendered) return undefined;
     return {
       rgba: new Uint8Array(rendered.rgba.buffer, rendered.rgba.byteOffset, rendered.rgba.byteLength),

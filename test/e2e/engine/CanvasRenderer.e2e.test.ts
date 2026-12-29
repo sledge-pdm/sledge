@@ -96,7 +96,6 @@ describe('CanvasRenderer + ProjectSession (e2e)', () => {
     fillRect(seed, 8, 0, 0, 8, 8, [255, 0, 0, 128]);
     project.layers.replaceRgba('a', seed, { register: false });
 
-    canvasRenderer!.setIncludeBackground(false);
     canvasRenderer!.render();
     const composite = canvasRenderer!.getCompositor().renderToRgba(project.buildRenderScene({ includeBackground: false }));
     const px = pixelAt(composite, 8, 4, 4);
@@ -288,5 +287,30 @@ describe('CanvasRenderer + ProjectSession (e2e)', () => {
       gl.readPixels(50, canvas.height - 1 - 50, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
       expect([px[0], px[1], px[2], px[3]]).toEqual([20, 180, 240, 255]);
     }
+
+    // Loading a new project releases cached GPU atlas pages and renders the new project cleanly (R2)
+    expect(renderer.getCompositor().getCacheStats().atlasPages).toBeGreaterThan(0);
+    project.io.initNew({ width: 64, height: 64 }, { sledgeVersion: '1.0.0' });
+    expect(renderer.getCompositor().getCacheStats().atlasPages).toBe(0);
+    expect(renderer.getCompositor().getCacheStats().hotRgbaTiles).toBe(0);
+    expect(renderer.getCompositor().getCacheStats().freePoolSlots).toBe(0);
+
+    const smallLayer = project.layers.list[0];
+    const smallBuf = new Uint8ClampedArray(64 * 64 * 4);
+    fillRect(smallBuf, 64, 0, 0, 64, 64, [240, 60, 120, 255]);
+    project.layers.replaceRgba(smallLayer.id, smallBuf, { register: false });
+    const smallViewport = {
+      ...viewport,
+      pixelWidth: 64,
+      pixelHeight: 64,
+      cssWidth: 64,
+      cssHeight: 64,
+      transform: [1, 0, 0, 1, 0, 0] as const,
+    };
+    renderer.render({ viewport: smallViewport });
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.readPixels(16, canvas.height - 1 - 16, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    expect([px[0], px[1], px[2], px[3]]).toEqual([240, 60, 120, 255]);
+    expect(gl.getError()).toBe(0);
   });
 });

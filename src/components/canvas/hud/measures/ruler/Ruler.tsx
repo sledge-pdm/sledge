@@ -12,7 +12,7 @@ const rulerRoot = css`
   left: 0;
   width: 100%;
   height: 100%;
-  z-index: var(--zindex-canvas-overlay);
+  z-index: calc(var(--zindex-canvas-resize-frame) + 10);
   pointer-events: none;
 `;
 
@@ -24,7 +24,7 @@ const vertRulerContainer = css`
   height: 100%;
   /* background-color: var(--color-surface); */
   /* border-right: 1px solid var(--color-border); */
-  z-index: var(--zindex-canvas-overlay);
+  z-index: calc(var(--zindex-canvas-resize-frame) + 10);
   overflow: hidden;
 `;
 
@@ -36,7 +36,7 @@ const horzRulerContainer = css`
   height: 16px;
   /* background-color: var(--color-surface); */
   /* border-bottom: 1px solid var(--color-border); */
-  z-index: var(--zindex-canvas-overlay);
+  z-index: calc(var(--zindex-canvas-resize-frame) + 10);
   overflow: hidden;
 `;
 

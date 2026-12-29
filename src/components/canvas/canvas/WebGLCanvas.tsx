@@ -4,6 +4,7 @@ import { Component, createEffect, on, onCleanup, onMount } from 'solid-js';
 import { canvasRenderRev, canvasSize, project } from '~/engine';
 import type { CanvasRenderingMode } from '~/features/canvas/model';
 import { coordinateTransform } from '~/features/canvas/transform/UnifiedCoordinateTransform';
+import { getThemeAppliedRev } from '~/features/config/theme';
 import { logSystemError, logSystemInfo } from '~/features/log/service';
 import { perfCollector } from '~/features/perf';
 import { initPerfRuntimeBridge } from '~/features/perf/runtimeBridge';
@@ -268,24 +269,10 @@ const WebGLCanvas: Component = () => {
     };
     watchDpr();
 
-    const schemeQuery = window.matchMedia?.('(prefers-color-scheme: dark)');
-    const onThemeStyleMaybeChanged = () => {
-      if (disposed) return;
-      if (refreshBackdropColor()) {
-        markViewportDirty();
-      }
-    };
-    schemeQuery?.addEventListener?.('change', onThemeStyleMaybeChanged);
-
-    const rootStyleObserver = new MutationObserver(onThemeStyleMaybeChanged);
-    rootStyleObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
-
     onCleanup(() => {
       cssObserver.disconnect();
       dpObserver?.disconnect();
       dprMediaQuery?.removeEventListener?.('change', onDprChange);
-      schemeQuery?.removeEventListener?.('change', onThemeStyleMaybeChanged);
-      rootStyleObserver.disconnect();
     });
   });
 
@@ -296,13 +283,11 @@ const WebGLCanvas: Component = () => {
   });
 
   createEffect(() => {
-    globalConfig.general.theme;
-    queueMicrotask(() => {
-      if (disposed) return;
-      if (refreshBackdropColor()) {
-        markViewportDirty();
-      }
-    });
+    getThemeAppliedRev();
+    if (disposed) return;
+    if (refreshBackdropColor()) {
+      markViewportDirty();
+    }
   });
 
   createEffect(

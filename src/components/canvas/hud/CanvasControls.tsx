@@ -21,7 +21,7 @@ const undoRedoContainer = css`
   align-content: center;
   align-items: center;
   padding: 12px;
-  z-index: var(--zindex-canvas-overlay);
+  z-index: calc(var(--zindex-canvas-resize-frame) + 10);
   pointer-events: auto;
 `;
 
@@ -130,7 +130,7 @@ const CanvasControls: Component = () => {
       </div>
 
       <Show when={interactStore.isCanvasSizeFrameMode}>
-        <div class={bottomRightNav} style={{ 'z-index': 'var(--zindex-canvas-overlay)' }}>
+        <div class={bottomRightNav} style={{ 'z-index': 'calc(var(--zindex-canvas-resize-frame) + 10)' }}>
           <FrameResizeMenu />
         </div>
       </Show>

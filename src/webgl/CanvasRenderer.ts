@@ -45,7 +45,7 @@ export function getWebGLContext(): WebGL2RenderingContext | null {
 export class CanvasRenderer {
   private readonly compositor: WebGLTileCompositor;
   private readonly onContextRestoredCallback?: () => void;
-  private includeBackground = true;
+  private unsubscribeProject?: () => void;
   private lastViewport: ViewportRenderSpec | undefined;
   private disposed = false;
 
@@ -77,15 +77,17 @@ export class CanvasRenderer {
         }
       },
     });
+    this.unsubscribeProject = project.subscribe((ev) => {
+      if (ev.kind === 'load') {
+        this.invalidateTileCache({ releaseMemory: true });
+      }
+    });
     this.resizeViewport(width, height);
   }
 
-  public setIncludeBackground(include: boolean): void {
-    this.includeBackground = include;
-  }
-
-  public getIncludeBackground(): boolean {
-    return this.includeBackground;
+  public invalidateTileCache(options?: { releaseMemory?: boolean }): void {
+    if (this.disposed) return;
+    this.compositor.invalidateTileCache(options);
   }
 
   public getGLContext(): WebGL2RenderingContext {
@@ -115,20 +117,12 @@ export class CanvasRenderer {
       this.lastViewport = options.viewport;
     }
 
-    const scene = project.buildRenderScene({ includeBackground: this.includeBackground });
+    const scene = project.buildRenderScene();
     return this.compositor.compose(scene, {
       useCompositeCache: options?.useCompositeCache ?? true,
       visibleRect: options?.visibleRect,
       overlays: collectRenderOverlays(),
       viewport: options?.viewport ?? this.lastViewport,
-    });
-  }
-
-  public readPixelsTopDown(): Uint8ClampedArray {
-    this.checkDisposed();
-    return project.canvas.readCompositedRgba({
-      includeBackground: this.includeBackground,
-      overlays: collectRenderOverlays(),
     });
   }
 
@@ -138,6 +132,8 @@ export class CanvasRenderer {
 
   public dispose(): void {
     if (this.disposed) return;
+    this.unsubscribeProject?.();
+    this.unsubscribeProject = undefined;
     this.compositor.dispose();
     this.lastViewport = undefined;
     this.disposed = true;

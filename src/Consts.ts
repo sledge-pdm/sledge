@@ -12,8 +12,6 @@ export const Consts = {
 
   fileItemIndent: 8,
 
-  webGLFullUploadThresholdPercent: 15,
-
   maxSizeHistoryLength: 8,
   maxColorHistoryLength: 80,
 };

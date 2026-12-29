@@ -1,8 +1,8 @@
-import { Dropdown, Slider, ToggleSwitch } from '@sledge-pdm/ui';
+import { Dropdown, Slider } from '@sledge-pdm/ui';
 import { Component } from 'solid-js';
-import ConfigItem from '~/components/config/ConfigItem';
+import ConfigItem, { ConfigToggle } from '~/components/config/ConfigItem';
 import ConfigNumberInput from '~/components/config/ConfigNumberInput';
-import { configFormFieldControlLabel, configFormFieldHeader } from '~/components/config/ConfigStyles';
+import { configFormFieldHeader } from '~/components/config/ConfigStyles';
 import { maxLayerCountConfig } from '~/config/GlobalConfig';
 import { globalConfig, setGlobalConfig } from '~/stores/GlobalStores';
 
@@ -28,20 +28,10 @@ const CanvasConfigSection: Component = () => {
         />
       </ConfigItem>
       <ConfigItem label='show pointed pixel' tips='whether if shows pointed pixel as rect.'>
-        <ToggleSwitch
-          labelMode='none'
-          checked={globalConfig.editor.showPointedPixel}
-          onChange={(v) => setGlobalConfig('editor', 'showPointedPixel', v)}
-        />
-        <label class={configFormFieldControlLabel} style={{ 'padding-left': 'var(--spacing-sm)' }}>
-          {globalConfig.editor.showPointedPixel ? 'enabled' : 'disabled'}.
-        </label>
+        <ConfigToggle checked={globalConfig.editor.showPointedPixel} onChange={(v) => setGlobalConfig('editor', 'showPointedPixel', v)} />
       </ConfigItem>
       <ConfigItem label='use raw pointer update' tips='use higher frequency pointer tracking.'>
-        <ToggleSwitch labelMode='none' checked={globalConfig.editor.useRawMove} onChange={(v) => setGlobalConfig('editor', 'useRawMove', v)} />
-        <label class={configFormFieldControlLabel} style={{ 'padding-left': 'var(--spacing-sm)' }}>
-          {globalConfig.editor.useRawMove ? 'enabled' : 'disabled'}.
-        </label>
+        <ConfigToggle checked={globalConfig.editor.useRawMove} onChange={(v) => setGlobalConfig('editor', 'useRawMove', v)} />
       </ConfigItem>
 
       <p class={configFormFieldHeader}>ZOOM / ROTATE.</p>

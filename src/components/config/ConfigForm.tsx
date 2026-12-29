@@ -1,12 +1,12 @@
 import { css } from '@acab/ecsstatic';
 import { clsx, Light } from '@sledge-pdm/ui';
 import { Component, createEffect, createSignal, For, Match, on, onCleanup, onMount, Show, Switch } from 'solid-js';
-import { ConfigSections } from '~/components/config/ConfigSections';
 import CanvasConfigSection from '~/components/config/sections/CanvasConfigSection';
 import DebugConfigSection from '~/components/config/sections/DebugConfigSection';
 import GeneralConfigSection from '~/components/config/sections/GeneralConfigSection';
 import PerformanceConfigSection from '~/components/config/sections/PerformanceConfigSection';
 import ProtectionConfigSection from '~/components/config/sections/ProtectionConfigSection';
+import ShortcutsConfigSection from '~/components/config/sections/ShortcutsConfigSection';
 import StartupConfigSection from '~/components/config/sections/StartupConfigSection';
 import { GlobalConfig } from '~/config/GlobalConfig';
 import { Consts } from '~/Consts';
@@ -14,13 +14,15 @@ import { loadGlobalConfig } from '~/features/io/config/load';
 import { resetToDefaultConfig } from '~/features/io/config/reset';
 import { saveGlobalSettings } from '~/features/io/config/save';
 import { globalConfig } from '~/stores/GlobalStores';
-import { accentedButton } from '~/styles/styles';
+import { accentedButton, thinScrollbar } from '~/styles/styles';
 import { normalizeJoin } from '~/utils/FileUtils';
 import { revealInFileBrowser } from '~/utils/NativeOpener';
 import { dialog, path, UnlistenFn } from '~/utils/platform';
 import { listenEvent } from '~/utils/TauriUtils';
 import { openWindow } from '~/utils/WindowUtils';
-import KeyConfigSettings from './KeyConfigSettings';
+
+const CONFIG_SECTIONS = ['GENERAL', 'PERFORMANCE', 'CANVAS', 'STARTUP', 'PROTECTION', 'SHORTCUTS', 'DEBUG'] as const;
+type ConfigSection = (typeof CONFIG_SECTIONS)[number];
 
 // Ecsstatic styles
 const configFormRoot = css`
@@ -70,7 +72,7 @@ const configFormSectionLabel = css`
   }
 `;
 
-const configFormFields = css`
+const configFormFieldsBase = css`
   display: flex;
   flex-direction: column;
   position: absolute;
@@ -81,20 +83,9 @@ const configFormFields = css`
   overflow-y: scroll;
   box-sizing: border-box;
   gap: var(--spacing-xl);
-
-  &::-webkit-scrollbar {
-    width: 2px;
-    background-color: transparent;
-  }
-
-  &::-webkit-scrollbar-thumb {
-    background-color: transparent;
-  }
-
-  &:hover::-webkit-scrollbar-thumb {
-    background-color: #888;
-  }
 `;
+
+const configFormFields = clsx(configFormFieldsBase, thinScrollbar);
 
 const configFormScrollContent = css`
   display: flex;
@@ -135,11 +126,13 @@ const configFormAbout = css`
 `;
 
 interface Props {
-  onClose?: () => void;
+  onLoaded?: () => void;
+  onLoadError?: (error: unknown) => void;
 }
 
 const ConfigForm: Component<Props> = (props) => {
-  const [currentSection, setSection] = createSignal<ConfigSections>(ConfigSections.General);
+  const [configLoaded, setConfigLoaded] = createSignal(false);
+  const [currentSection, setSection] = createSignal<ConfigSection>('GENERAL');
   const [isSaved, setIsSaved] = createSignal(false);
   const [isDirty, setIsDirty] = createSignal(false);
 
@@ -163,24 +156,9 @@ const ConfigForm: Component<Props> = (props) => {
     }
   };
 
-  const onKeyConfigChange = () => checkDirty();
-
   const checkDirty = () => {
     if (!originalConfig) return;
-    if (
-      JSON.stringify({
-        ...originalConfig,
-        misc: undefined,
-      }) !==
-      JSON.stringify({
-        ...globalConfig,
-        misc: undefined,
-      })
-    ) {
-      setIsDirty(true);
-    } else {
-      setIsDirty(false);
-    }
+    setIsDirty(JSON.stringify(originalConfig) !== JSON.stringify(globalConfig));
   };
 
   let originalConfig: GlobalConfig | undefined;
@@ -213,11 +191,15 @@ const ConfigForm: Component<Props> = (props) => {
   );
 
   onMount(async () => {
-    await loadGlobalConfig();
-
-    originalConfig = JSON.parse(JSON.stringify(globalConfig));
-
-    unlistenOnSettingSaved = await listenEvent('onSettingsSaved', () => rebaseOriginal(loadGlobalConfig));
+    try {
+      await loadGlobalConfig();
+      originalConfig = JSON.parse(JSON.stringify(globalConfig));
+      setConfigLoaded(true);
+      props.onLoaded?.();
+      unlistenOnSettingSaved = await listenEvent('onSettingsSaved', () => rebaseOriginal(loadGlobalConfig));
+    } catch (e) {
+      props.onLoadError?.(e);
+    }
   });
 
   onCleanup(() => {
@@ -225,82 +207,84 @@ const ConfigForm: Component<Props> = (props) => {
   });
 
   return (
-    <div class={configFormRoot}>
-      <div class={configFormSections}>
-        <For each={Object.values(ConfigSections)}>
-          {(section) => (
-            <div
-              class={clsx(configFormSectionItem, section === currentSection() && configFormSectionItemSelected)}
-              onClick={() => setSection(section)}
-            >
-              <Light on={section === currentSection()} color='var(--color-accent)' />
-              <a class={configFormSectionLabel} style={section === currentSection() ? { color: 'var(--color-accent)' } : {}}>
-                {section.toUpperCase()}.
-              </a>
-            </div>
-          )}
-        </For>
-      </div>
-      <div class={configFormFields}>
-        <div class={configFormScrollContent}>
-          <Switch>
-            <Match when={currentSection() === ConfigSections.General}>
-              <GeneralConfigSection />
-            </Match>
-            <Match when={currentSection() === ConfigSections.Performance}>
-              <PerformanceConfigSection />
-            </Match>
-            <Match when={currentSection() === ConfigSections.Canvas}>
-              <CanvasConfigSection />
-            </Match>
-            <Match when={currentSection() === ConfigSections.Startup}>
-              <StartupConfigSection />
-            </Match>
-            <Match when={currentSection() === ConfigSections.Protection}>
-              <ProtectionConfigSection />
-            </Match>
-            <Match when={currentSection() === ConfigSections.Shortcuts}>
-              <KeyConfigSettings onKeyConfigChange={onKeyConfigChange} />
-            </Match>
-            <Match when={currentSection() === ConfigSections.Debug}>
-              <DebugConfigSection />
-            </Match>
-          </Switch>
+    <Show when={configLoaded()}>
+      <div class={configFormRoot}>
+        <div class={configFormSections}>
+          <For each={CONFIG_SECTIONS}>
+            {(section) => (
+              <div
+                class={clsx(configFormSectionItem, section === currentSection() && configFormSectionItemSelected)}
+                onClick={() => setSection(section)}
+              >
+                <Light on={section === currentSection()} color='var(--color-accent)' />
+                <a class={configFormSectionLabel} style={section === currentSection() ? { color: 'var(--color-accent)' } : {}}>
+                  {section}.
+                </a>
+              </div>
+            )}
+          </For>
+        </div>
+        <div class={configFormFields}>
+          <div class={configFormScrollContent}>
+            <Switch>
+              <Match when={currentSection() === 'GENERAL'}>
+                <GeneralConfigSection />
+              </Match>
+              <Match when={currentSection() === 'PERFORMANCE'}>
+                <PerformanceConfigSection />
+              </Match>
+              <Match when={currentSection() === 'CANVAS'}>
+                <CanvasConfigSection />
+              </Match>
+              <Match when={currentSection() === 'STARTUP'}>
+                <StartupConfigSection />
+              </Match>
+              <Match when={currentSection() === 'PROTECTION'}>
+                <ProtectionConfigSection />
+              </Match>
+              <Match when={currentSection() === 'SHORTCUTS'}>
+                <ShortcutsConfigSection />
+              </Match>
+              <Match when={currentSection() === 'DEBUG'}>
+                <DebugConfigSection />
+              </Match>
+            </Switch>
+          </div>
+        </div>
+
+        <div class={configFormInfoAreaTop}>
+          <Show when={!isDirty() && isSaved()}>
+            <p>SAVED!</p>
+          </Show>
+          <button class={accentedButton} disabled={!isDirty()} onClick={manualSave}>
+            {isDirty() ? 'save' : 'no changes'}.
+          </button>
+        </div>
+
+        <div class={configFormInfoAreaBottom}>
+          <a class={configFormLink} onClick={loadDefaults}>
+            reset to default.
+          </a>
+          <a
+            class={configFormLink}
+            onClick={async () => {
+              await revealInFileBrowser(normalizeJoin(await path.appConfigDir(), Consts.globalConfigFileName));
+            }}
+          >
+            Open Config File.
+          </a>
+
+          <a
+            class={configFormAbout}
+            onClick={() => {
+              openWindow('about');
+            }}
+          >
+            about.
+          </a>
         </div>
       </div>
-
-      <div class={configFormInfoAreaTop}>
-        <Show when={!isDirty() && isSaved()}>
-          <p>SAVED!</p>
-        </Show>
-        <button class={accentedButton} disabled={!isDirty()} onClick={manualSave}>
-          {isDirty() ? 'save' : 'no changes'}.
-        </button>
-      </div>
-
-      <div class={configFormInfoAreaBottom}>
-        <a class={configFormLink} onClick={loadDefaults}>
-          reset to default.
-        </a>
-        <a
-          class={configFormLink}
-          onClick={async () => {
-            await revealInFileBrowser(normalizeJoin(await path.appConfigDir(), Consts.globalConfigFileName));
-          }}
-        >
-          Open Config File.
-        </a>
-
-        <a
-          class={configFormAbout}
-          onClick={() => {
-            openWindow('about');
-          }}
-        >
-          about.
-        </a>
-      </div>
-    </div>
+    </Show>
   );
 };
 

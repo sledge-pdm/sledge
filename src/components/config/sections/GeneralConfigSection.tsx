@@ -5,6 +5,7 @@ import ConfigItem from '~/components/config/ConfigItem';
 import { configFormFieldHeader } from '~/components/config/ConfigStyles';
 import { saveGlobalSettings } from '~/features/io/config/save';
 import { globalConfig, setGlobalConfig } from '~/stores/GlobalStores';
+import { dialog } from '~/utils/platform';
 
 const skippedVersionsContainer = css`
   display: flex;
@@ -24,7 +25,7 @@ const GeneralConfigSection: Component = () => {
   const resetSkippedVersions = async () => {
     setGlobalConfig('general', 'skippedVersions', []);
     await saveGlobalSettings(true);
-    alert('Reset all skipped versions.');
+    await dialog.message('Reset all skipped versions.');
   };
 
   return (
